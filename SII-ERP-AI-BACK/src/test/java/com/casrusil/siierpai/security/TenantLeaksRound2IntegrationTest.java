@@ -1,6 +1,9 @@
 package com.casrusil.siierpai.security;
 
 import com.casrusil.siierpai.modules.ai_assistant.application.tools.SustainabilityReportTool;
+import com.casrusil.siierpai.modules.fleet.domain.model.Vehicle;
+import com.casrusil.siierpai.modules.fleet.domain.model.VehicleStatus;
+import com.casrusil.siierpai.modules.fleet.domain.port.out.VehicleRepository;
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
 import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceType;
 import com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceRepository;
@@ -47,6 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Segunda ronda de fugas (AUDITORIA-FRONT-3, sección CRÍTICO), con dos empresas reales.
  * <ul>
+ * <li>C4: la flota es por empresa; los vehículos de ejemplo de V2 no los ve nadie.</li>
  * <li>C5: el score verde y los reportes de huella suman solo la empresa del usuario.</li>
  * <li>C6: ninguna respuesta de usuarios contiene el hash de la contraseña.</li>
  * </ul>
@@ -64,6 +68,7 @@ class TenantLeaksRound2IntegrationTest extends BaseIntegrationTest {
     @Autowired private CompanyRepository companyRepository;
     @Autowired private UserRepository userRepository;
 
+    @Autowired private VehicleRepository vehicleRepository;
     @Autowired private InvoiceRepository invoiceRepository;
     @Autowired private SustainabilityRecordRepository sustainabilityRecordRepository;
     @Autowired private SustainabilityReportTool sustainabilityReportTool;
@@ -95,6 +100,46 @@ class TenantLeaksRound2IntegrationTest extends BaseIntegrationTest {
                 UserRole.ADMIN, companyB));
         tokenA = jwtTokenProvider.generateToken(adminA.getId(), companyA, UserRole.ADMIN);
         tokenB = jwtTokenProvider.generateToken(userB.getId(), companyB, UserRole.ADMIN);
+    }
+
+    // ------------------------------------------------------------------ C4
+
+    @Test
+    void c4_metricasDeFlota_soloVehiculosDeLaPropiaEmpresa() throws Exception {
+        String stamp = UUID.randomUUID().toString().substring(0, 6);
+        Vehicle a1 = vehicleRepository.save(vehicle(companyA, "A1" + stamp, VehicleStatus.AVAILABLE));
+        vehicleRepository.save(vehicle(companyA, "A2" + stamp, VehicleStatus.IN_USE));
+        Vehicle b1 = vehicleRepository.save(vehicle(companyB, "B1" + stamp, VehicleStatus.OUT_OF_SERVICE));
+
+        var metricsA = objectMapper.readTree(body(get("/api/v1/fleet/metrics"), tokenA));
+        assertEquals(2, metricsA.path("totalVehicles").asInt(), metricsA.toString());
+        assertEquals(2, metricsA.path("activeVehicles").asInt(), metricsA.toString());
+        assertEquals(1, metricsA.path("enRoute").asInt(), metricsA.toString());
+        assertEquals(0, metricsA.path("maintenanceScheduled").asInt(), "A cuenta el vehículo de B en mantención");
+
+        var metricsB = objectMapper.readTree(body(get("/api/v1/fleet/metrics"), tokenB));
+        assertEquals(1, metricsB.path("totalVehicles").asInt(), metricsB.toString());
+        assertEquals(1, metricsB.path("maintenanceScheduled").asInt(), metricsB.toString());
+
+        // Búsquedas por id/patente de otra empresa no encuentran nada.
+        assertTrue(vehicleRepository.findById(companyB, a1.getId()).isEmpty());
+        assertTrue(vehicleRepository.findByLicensePlate(companyA, b1.getLicensePlate()).isEmpty());
+        assertTrue(vehicleRepository.findById(companyA, a1.getId()).isPresent());
+    }
+
+    @Test
+    void c4_empresaNueva_noVeLosVehiculosDeEjemploDeV2() throws Exception {
+        // La base de test corre Flyway completo, así que los 3 vehículos de V2 existen.
+        var metrics = objectMapper.readTree(body(get("/api/v1/fleet/metrics"), tokenA));
+        assertEquals(0, metrics.path("totalVehicles").asInt(), "Una empresa nueva ve la flota de ejemplo: " + metrics);
+
+        // Tampoco autorizan cargas OCPP: no tienen empresa.
+        assertTrue(vehicleRepository.findOwnedByRfidTagForChargerAuthorization("RFID001").isEmpty());
+    }
+
+    private static Vehicle vehicle(CompanyId company, String plate, VehicleStatus status) {
+        return Vehicle.builder().id(UUID.randomUUID()).companyId(company).licensePlate(plate).brand("Marca")
+                .model("Modelo").year(2024).rfidTag("RF-" + plate).status(status).batteryLevel(50).build();
     }
 
     // ------------------------------------------------------------------ C5

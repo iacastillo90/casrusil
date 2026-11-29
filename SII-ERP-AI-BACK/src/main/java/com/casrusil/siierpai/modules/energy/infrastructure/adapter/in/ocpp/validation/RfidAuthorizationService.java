@@ -62,7 +62,8 @@ public class RfidAuthorizationService {
         }
 
         // Buscar vehículo por RFID tag
-        Optional<Vehicle> vehicleOpt = vehicleRepository.findByRfidTag(idTag);
+        // Solo vehículos con empresa: los de ejemplo de V2 no autorizan cargas (C4)
+        Optional<Vehicle> vehicleOpt = vehicleRepository.findOwnedByRfidTagForChargerAuthorization(idTag);
 
         if (vehicleOpt.isEmpty()) {
             logger.warn("IdTag no encontrado en base de datos: {}", idTag);

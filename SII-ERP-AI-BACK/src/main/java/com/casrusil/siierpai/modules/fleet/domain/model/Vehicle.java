@@ -1,5 +1,7 @@
 package com.casrusil.siierpai.modules.fleet.domain.model;
 
+import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
+
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.UUID;
@@ -11,6 +13,8 @@ import java.util.UUID;
 public class Vehicle {
 
     private final UUID id;
+    /** Empresa dueña (C4). Null solo en los vehículos de ejemplo de V2. */
+    private final CompanyId companyId;
     private final String licensePlate;
     private final String brand;
     private final String model;
@@ -24,6 +28,7 @@ public class Vehicle {
 
     private Vehicle(Builder builder) {
         this.id = Objects.requireNonNull(builder.id, "Vehicle ID cannot be null");
+        this.companyId = builder.companyId;
         this.licensePlate = Objects.requireNonNull(builder.licensePlate, "License plate cannot be null");
         this.brand = builder.brand;
         this.model = builder.model;
@@ -68,6 +73,10 @@ public class Vehicle {
 
     public UUID getId() {
         return id;
+    }
+
+    public CompanyId getCompanyId() {
+        return companyId;
     }
 
     public String getLicensePlate() {
@@ -118,6 +127,7 @@ public class Vehicle {
 
     public static class Builder {
         private UUID id;
+        private CompanyId companyId;
         private String licensePlate;
         private String brand;
         private String model;
@@ -131,6 +141,11 @@ public class Vehicle {
 
         public Builder id(UUID id) {
             this.id = id;
+            return this;
+        }
+
+        public Builder companyId(CompanyId companyId) {
+            this.companyId = companyId;
             return this;
         }
 
