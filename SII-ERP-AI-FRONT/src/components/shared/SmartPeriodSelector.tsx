@@ -27,7 +27,10 @@ export function SmartPeriodSelector({ value, onChange, className }: Props) {
 
     // Generar últimos 12 meses para el select rápido
     const last12Months = Array.from({ length: 12 }, (_, i) => {
+        // Día 1 antes de restar meses: un 29-31 caería en el mes siguiente (29 nov - 9
+        // meses = "29 feb" → 1 mar) y se repetiría la clave del Select.
         const d = new Date();
+        d.setDate(1);
         d.setMonth(d.getMonth() - i);
         return d;
     });
