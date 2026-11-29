@@ -45,10 +45,12 @@ public class CompanyCertificate {
         return companyId;
     }
 
+    @com.fasterxml.jackson.annotation.JsonIgnore // C6: nunca se serializa hacia afuera
     public byte[] getCertificateData() {
         return certificateData;
     }
 
+    @com.fasterxml.jackson.annotation.JsonIgnore // C6: nunca se serializa hacia afuera
     public String getPassword() {
         return password;
     }

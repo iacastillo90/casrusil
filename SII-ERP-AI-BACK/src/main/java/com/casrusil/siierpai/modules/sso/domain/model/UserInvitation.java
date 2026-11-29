@@ -94,6 +94,7 @@ public class UserInvitation {
         return role;
     }
 
+    @com.fasterxml.jackson.annotation.JsonIgnore // C6: nunca se serializa hacia afuera
     public String getToken() {
         return token;
     }
