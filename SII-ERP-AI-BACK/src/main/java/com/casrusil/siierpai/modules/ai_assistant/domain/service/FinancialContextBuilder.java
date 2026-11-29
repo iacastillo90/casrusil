@@ -171,7 +171,8 @@ public class FinancialContextBuilder {
                 // 6. Métricas de Sostenibilidad (Nuevo)
                 LocalDateTime startMonth = currentMonth.atDay(1).atStartOfDay();
                 LocalDateTime endMonth = currentMonth.atEndOfMonth().atTime(23, 59, 59);
-                BigDecimal monthlyCarbon = sustainabilityRepository.sumCarbonFootprintBetween(startMonth, endMonth);
+                BigDecimal monthlyCarbon = sustainabilityRepository.sumCarbonFootprintBetween(companyId.getValue(),
+                                startMonth, endMonth);
                 if (monthlyCarbon == null)
                         monthlyCarbon = BigDecimal.ZERO;
 

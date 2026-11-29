@@ -1,6 +1,16 @@
 package com.casrusil.siierpai.security;
 
+import com.casrusil.siierpai.modules.ai_assistant.application.tools.SustainabilityReportTool;
+import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
+import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceType;
+import com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceRepository;
+import com.casrusil.siierpai.modules.invoicing.infrastructure.persistence.entity.InvoiceEntity;
 import com.casrusil.siierpai.modules.sso.domain.model.Company;
+import com.casrusil.siierpai.modules.sustainability.infrastructure.persistence.entity.SustainabilityRecordEntity;
+import com.casrusil.siierpai.modules.sustainability.infrastructure.persistence.repository.SustainabilityRecordRepository;
+import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
 import com.casrusil.siierpai.modules.sso.domain.model.User;
 import com.casrusil.siierpai.modules.sso.domain.model.UserRole;
 import com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository;
@@ -19,8 +29,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -31,6 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Segunda ronda de fugas (AUDITORIA-FRONT-3, sección CRÍTICO), con dos empresas reales.
  * <ul>
+ * <li>C5: el score verde y los reportes de huella suman solo la empresa del usuario.</li>
  * <li>C6: ninguna respuesta de usuarios contiene el hash de la contraseña.</li>
  * </ul>
  */
@@ -46,6 +63,12 @@ class TenantLeaksRound2IntegrationTest extends BaseIntegrationTest {
     @Autowired private JwtTokenProvider jwtTokenProvider;
     @Autowired private CompanyRepository companyRepository;
     @Autowired private UserRepository userRepository;
+
+    @Autowired private InvoiceRepository invoiceRepository;
+    @Autowired private SustainabilityRecordRepository sustainabilityRecordRepository;
+    @Autowired private SustainabilityReportTool sustainabilityReportTool;
+    @Autowired private EntityManager entityManager;
+    @Autowired private ObjectMapper objectMapper;
 
     @MockitoBean private EmailService emailService;
 
@@ -72,6 +95,47 @@ class TenantLeaksRound2IntegrationTest extends BaseIntegrationTest {
                 UserRole.ADMIN, companyB));
         tokenA = jwtTokenProvider.generateToken(adminA.getId(), companyA, UserRole.ADMIN);
         tokenB = jwtTokenProvider.generateToken(userB.getId(), companyB, UserRole.ADMIN);
+    }
+
+    // ------------------------------------------------------------------ C5
+
+    @Test
+    void c5_scoreVerde_soloSumaLaHuellaDeLaPropiaEmpresa() throws Exception {
+        // A emite poco (100 kg, bajo el umbral de 500 → 85). B emite mucho (9.000 kg → 60).
+        // Antes se sumaban ambas (9.100 kg) y A también recibía 60.
+        footprint(companyA, 1001L, "Papelería", "100.00");
+        footprint(companyB, 2001L, "Combustible", "9000.00");
+
+        assertEquals(85, greenScore(tokenA), "A recibe un score calculado con la huella de B");
+        assertEquals(60, greenScore(tokenB));
+    }
+
+    @Test
+    void c5_reporteDeHuellaDeLaIa_soloVeLaPropiaEmpresa() {
+        footprint(companyA, 1002L, "Papelería", "100.00");
+        footprint(companyB, 2002L, "Combustible", "9000.00");
+        YearMonth now = YearMonth.now();
+
+        AtomicReference<String> report = new AtomicReference<>();
+        CompanyContext.runInCompanyContext(companyA,
+                () -> report.set(sustainabilityReportTool.getCarbonFootprintReport(now.getYear(), now.getMonthValue())));
+
+        assertTrue(report.get().contains("Papelería"), report.get());
+        assertFalse(report.get().contains("Combustible"), "El reporte de A muestra categorías de B: " + report.get());
+        assertFalse(report.get().contains("9100") || report.get().contains("9.100"), report.get());
+    }
+
+    private void footprint(CompanyId company, long folio, String category, String kg) {
+        Invoice invoice = invoiceRepository.save(Invoice.create(company, InvoiceType.FACTURA_ELECTRONICA, folio,
+                "11111111-1", "22222222-2", LocalDate.now(), new BigDecimal("100"), new BigDecimal("19"),
+                new BigDecimal("119"), List.of()));
+        sustainabilityRecordRepository.saveAndFlush(new SustainabilityRecordEntity(UUID.randomUUID(),
+                entityManager.getReference(InvoiceEntity.class, invoice.getId()), new BigDecimal(kg), category, 0.9));
+    }
+
+    private int greenScore(String token) throws Exception {
+        return objectMapper.readTree(body(get("/api/v1/financial-shield/health"), token))
+                .path("greenScore").path("score").asInt(-1);
     }
 
     // ------------------------------------------------------------------ C6

@@ -1,5 +1,7 @@
 package com.casrusil.siierpai.modules.ai_assistant.application.tools;
 
+import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
+
 import com.casrusil.siierpai.modules.sustainability.infrastructure.persistence.repository.SustainabilityRecordRepository;
 import dev.langchain4j.agent.tool.Tool;
 import org.springframework.stereotype.Component;
@@ -30,7 +32,8 @@ public class EfficiencyAdvisorTool {
         LocalDateTime end = LocalDateTime.now();
         LocalDateTime start = end.minusMonths(3);
 
-        List<Object[]> topCategories = sustainabilityRepository.findTopEmittingCategoriesBetween(start, end);
+        List<Object[]> topCategories = sustainabilityRepository.findTopEmittingCategoriesBetween(
+                CompanyContext.requireCompanyId().getValue(), start, end);
 
         if (topCategories.isEmpty()) {
             return "No hay suficientes datos de huella de carbono reciente para generar sugerencias.";
