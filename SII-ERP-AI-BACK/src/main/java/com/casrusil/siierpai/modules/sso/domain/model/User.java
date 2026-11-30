@@ -147,6 +147,7 @@ public class User {
         this.fullName = fullName;
     }
 
+    @com.fasterxml.jackson.annotation.JsonIgnore // C6: nunca se serializa hacia afuera
     public String getPasswordHash() {
         return passwordHash;
     }

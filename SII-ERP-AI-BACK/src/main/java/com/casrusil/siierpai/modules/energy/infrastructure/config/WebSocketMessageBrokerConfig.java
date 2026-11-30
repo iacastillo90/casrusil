@@ -9,6 +9,11 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 /**
  * WebSocket configuration for real-time monitoring and messaging.
  */
+// P6 / ronda 2: el broker STOMP difunde en /topic/* (métricas del dashboard, alertas, sesiones,
+// estado de estaciones) a cualquier suscriptor, sin separar empresas. El front no lo usa: con el
+// flag de la P0 apagado no se registran /ws/dashboard, /ws/alerts ni /ws/metrics (404).
+// El WebSocket OCPP de los cargadores (WebSocketConfig) no cambia.
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "app.features.energy-admin", name = "enabled", havingValue = "true", matchIfMissing = false)
 @Configuration
 @EnableWebSocketMessageBroker
 public class WebSocketMessageBrokerConfig implements WebSocketMessageBrokerConfigurer {

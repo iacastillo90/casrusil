@@ -5,6 +5,7 @@ import com.casrusil.siierpai.modules.energy.domain.model.monitoring.DashboardMet
 import com.casrusil.siierpai.modules.energy.domain.model.monitoring.MetricSnapshot;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
@@ -18,8 +19,27 @@ public class WebSocketEventPublisher {
 
     private final SimpMessagingTemplate messagingTemplate;
 
-    public WebSocketEventPublisher(SimpMessagingTemplate messagingTemplate) {
-        this.messagingTemplate = messagingTemplate;
+    /**
+     * Sin broker STOMP (flag app.features.energy-admin apagado) no hay template y las
+     * publicaciones no hacen nada: ningún cliente puede suscribirse.
+     */
+    public WebSocketEventPublisher(ObjectProvider<SimpMessagingTemplate> messagingTemplate) {
+        SimpMessagingTemplate template = messagingTemplate.getIfAvailable();
+        this.messagingTemplate = template != null ? template : NoOpMessagingTemplate.INSTANCE;
+    }
+
+    /** Template que descarta los mensajes cuando el broker está apagado. */
+    private static final class NoOpMessagingTemplate extends SimpMessagingTemplate {
+        static final NoOpMessagingTemplate INSTANCE = new NoOpMessagingTemplate();
+
+        private NoOpMessagingTemplate() {
+            super((message, timeout) -> true);
+        }
+
+        @Override
+        protected void doSend(String destination, org.springframework.messaging.Message<?> message) {
+            // broker apagado: no hay suscriptores
+        }
     }
 
     /**

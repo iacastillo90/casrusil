@@ -9,6 +9,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DateRange } from "react-day-picker";
+import { lastMonths } from "@/lib/periods";
 
 export interface PeriodRange {
     from: Date;
@@ -25,12 +26,8 @@ interface Props {
 export function SmartPeriodSelector({ value, onChange, className }: Props) {
     const [mode, setMode] = useState<'MONTH' | 'RANGE'>(value.mode);
 
-    // Generar últimos 12 meses para el select rápido
-    const last12Months = Array.from({ length: 12 }, (_, i) => {
-        const d = new Date();
-        d.setMonth(d.getMonth() - i);
-        return d;
-    });
+    // Últimos 12 meses para el select rápido (sin repetir mes los días 29-31).
+    const last12Months = lastMonths(12);
 
     const handleMonthSelect = (monthStr: string) => {
         const date = parseISO(monthStr);

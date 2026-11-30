@@ -1,5 +1,7 @@
 package com.casrusil.siierpai.modules.ai_assistant.application.tools;
 
+import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
+
 import com.casrusil.siierpai.modules.sustainability.infrastructure.persistence.repository.SustainabilityRecordRepository;
 import dev.langchain4j.agent.tool.Tool;
 import org.springframework.stereotype.Component;
@@ -29,11 +31,12 @@ public class SustainabilityReportTool {
         LocalDateTime start = targetMonth.atDay(1).atStartOfDay();
         LocalDateTime end = targetMonth.atEndOfMonth().atTime(23, 59, 59);
 
-        BigDecimal totalFootprint = sustainabilityRepository.sumCarbonFootprintBetween(start, end);
+        java.util.UUID companyId = CompanyContext.requireCompanyId().getValue();
+        BigDecimal totalFootprint = sustainabilityRepository.sumCarbonFootprintBetween(companyId, start, end);
         if (totalFootprint == null)
             totalFootprint = BigDecimal.ZERO;
 
-        List<Object[]> topCategories = sustainabilityRepository.findTopEmittingCategoriesBetween(start, end);
+        List<Object[]> topCategories = sustainabilityRepository.findTopEmittingCategoriesBetween(companyId, start, end);
 
         StringBuilder report = new StringBuilder();
         report.append(String.format("Reporte de Sostenibilidad para %s:\n", targetMonth));

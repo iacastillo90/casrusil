@@ -24,9 +24,10 @@ public class GreenCreditScoringService {
     }
 
     public GreenScore calculateScore(CompanyId companyId) {
-        // 1. Obtener huella de carbono de los últimos 6 meses (Dato Real)
+        // 1. Huella de carbono de los últimos 6 meses, solo de esta empresa (C5)
         LocalDateTime now = LocalDateTime.now();
-        BigDecimal totalFootprint = sustainabilityRepository.sumCarbonFootprintBetween(now.minusMonths(6), now);
+        BigDecimal totalFootprint = sustainabilityRepository.sumCarbonFootprintBetween(companyId.getValue(),
+                now.minusMonths(6), now);
 
         if (totalFootprint == null)
             totalFootprint = BigDecimal.ZERO;

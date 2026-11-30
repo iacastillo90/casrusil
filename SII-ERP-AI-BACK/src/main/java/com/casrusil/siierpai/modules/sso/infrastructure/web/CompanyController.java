@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 
 import com.casrusil.siierpai.modules.sso.application.service.CompanyManagementService;
 import com.casrusil.siierpai.modules.sso.domain.model.Company;
+import com.casrusil.siierpai.modules.sso.infrastructure.web.dto.CompanyUserResponse;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import org.springframework.http.ResponseEntity;
@@ -70,12 +71,15 @@ public class CompanyController {
     }
 
     @GetMapping("/users")
-    public ResponseEntity<java.util.List<com.casrusil.siierpai.modules.sso.domain.model.User>> getUsers() {
+    public ResponseEntity<java.util.List<CompanyUserResponse>> getUsers() {
         CompanyId companyId = CompanyContext.getCompanyId();
         if (companyId == null) {
             return ResponseEntity.status(403).build();
         }
-        return ResponseEntity.ok(userService.getUsersByCompany(companyId));
+        // C6: nunca la entidad User (trae passwordHash), solo el DTO.
+        return ResponseEntity.ok(userService.getUsersByCompany(companyId).stream()
+                .map(CompanyUserResponse::from)
+                .toList());
     }
 
     public record UpdateCompanyRequest(String razonSocial, String email, String commercialAddress, String website,

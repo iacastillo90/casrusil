@@ -3,6 +3,7 @@ package com.casrusil.siierpai.modules.fleet.infrastructure.web;
 import com.casrusil.siierpai.modules.fleet.domain.model.Vehicle;
 import com.casrusil.siierpai.modules.fleet.domain.model.VehicleStatus;
 import com.casrusil.siierpai.modules.fleet.domain.port.out.VehicleRepository;
+import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,8 +16,8 @@ import java.util.List;
 /**
  * Métricas agregadas de la flota.
  *
- * <p>NOTA: la entidad {@code VehicleEntity} todavía no tiene {@code companyId},
- * por lo que estas métricas son globales y no por empresa.</p>
+ * <p>Las métricas son siempre de la empresa del JWT (C4, migración V5): los
+ * vehículos de otras empresas y los de ejemplo sin empresa no cuentan.</p>
  */
 @RestController
 @RequestMapping("/api/v1/fleet")
@@ -28,7 +29,8 @@ public class FleetController {
 
     @GetMapping("/metrics")
     public ResponseEntity<FleetMetrics> getMetrics() {
-        List<Vehicle> vehicles = vehicleRepository.findAll();
+        // C4: solo los vehículos de la empresa del JWT.
+        List<Vehicle> vehicles = vehicleRepository.findByCompany(CompanyContext.requireCompanyId());
 
         long total = vehicles.size();
         long enRoute = count(vehicles, VehicleStatus.IN_USE);

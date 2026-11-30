@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import com.casrusil.siierpai.modules.sso.application.service.SsoUserManagementService;
 import com.casrusil.siierpai.modules.sso.domain.model.User;
 import com.casrusil.siierpai.modules.sso.domain.model.UserRole;
+import com.casrusil.siierpai.modules.sso.infrastructure.web.dto.CompanyUserResponse;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import com.casrusil.siierpai.shared.domain.valueobject.UserId;
 import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
@@ -48,20 +49,21 @@ public class SsoUserController {
     }
 
     @PostMapping
-    public ResponseEntity<User> createUser(@Valid @RequestBody CreateUserRequest request) {
+    public ResponseEntity<CompanyUserResponse> createUser(@Valid @RequestBody CreateUserRequest request) {
         CompanyId companyId = CompanyContext.getCompanyId();
         if (companyId == null) {
             return ResponseEntity.status(403).build();
         }
         User user = userService.createUser(request.email(), request.fullName(), request.password(), request.role(),
                 companyId);
-        return ResponseEntity.ok(user);
+        return ResponseEntity.ok(CompanyUserResponse.from(user));
     }
 
     @PutMapping("/{id}/role")
-    public ResponseEntity<User> updateRole(@PathVariable UUID id, @Valid @RequestBody UpdateRoleRequest request) {
+    public ResponseEntity<CompanyUserResponse> updateRole(@PathVariable UUID id,
+            @Valid @RequestBody UpdateRoleRequest request) {
         User user = userService.updateUser(new UserId(id), null, request.role());
-        return ResponseEntity.ok(user);
+        return ResponseEntity.ok(CompanyUserResponse.from(user));
     }
 
     /**
