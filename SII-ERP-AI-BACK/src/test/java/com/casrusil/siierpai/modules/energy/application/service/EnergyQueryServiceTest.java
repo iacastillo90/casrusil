@@ -27,15 +27,15 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * Métricas de energía: pico real a partir de sesiones de carga y filtrado por
- * empresa (no se deben leer sesiones de otras empresas).
+ * empresa con {@code company_id} (C7 / P6): nunca se consulta otra empresa.
  */
 class EnergyQueryServiceTest {
 
@@ -101,20 +101,20 @@ class EnergyQueryServiceTest {
         ChargingSession fast = session(LocalDateTime.now().minusMinutes(30), 30, 25.0); // 50 kW
 
         when(stationRepository.findByCompanyId(companyId.value())).thenReturn(List.of(station));
-        when(sessionRepository.findCompletedByStationIds(anyList(), any(), any()))
+        when(sessionRepository.findCompletedBetween(eq(companyId.value()), any(), any()))
                 .thenReturn(List.of(slow, fast));
 
         Double peak = ScopedValue.where(CompanyContext.COMPANY_ID, companyId).call(
                 service::getPeakAveragePowerTodayByCompany);
 
         assertEquals(50.0, peak, 2.0);
-        verify(sessionRepository, never()).findCompletedBetween(any(), any());
+        verify(sessionRepository, never()).findCompletedBetween(argThat(id -> !companyId.value().equals(id)), any(), any());
     }
 
     @Test
     void peakIsNullWhenThereAreNoSessions() throws Exception {
         when(stationRepository.findByCompanyId(companyId.value())).thenReturn(List.of(station(UUID.randomUUID())));
-        when(sessionRepository.findCompletedByStationIds(anyList(), any(), any())).thenReturn(List.of());
+        when(sessionRepository.findCompletedBetween(eq(companyId.value()), any(), any())).thenReturn(List.of());
 
         Double peak = ScopedValue.where(CompanyContext.COMPANY_ID, companyId).call(
                 service::getPeakAveragePowerTodayByCompany);
@@ -125,7 +125,7 @@ class EnergyQueryServiceTest {
     @Test
     void peakIsNullWhenSessionsHaveNoMeasurableDuration() throws Exception {
         when(stationRepository.findByCompanyId(companyId.value())).thenReturn(List.of(station(UUID.randomUUID())));
-        when(sessionRepository.findCompletedByStationIds(anyList(), any(), any()))
+        when(sessionRepository.findCompletedBetween(eq(companyId.value()), any(), any()))
                 .thenReturn(List.of(session(LocalDateTime.now(), 0, 10.0)));
 
         Double peak = ScopedValue.where(CompanyContext.COMPANY_ID, companyId).call(
@@ -137,24 +137,40 @@ class EnergyQueryServiceTest {
     @Test
     void todayConsumptionUsesCompanyStationsOnly() throws Exception {
         when(stationRepository.findByCompanyId(companyId.value())).thenReturn(List.of(station(UUID.randomUUID())));
-        when(sessionRepository.findCompletedByStationIds(anyList(), any(), any()))
+        when(sessionRepository.findCompletedBetween(eq(companyId.value()), any(), any()))
                 .thenReturn(List.of(session(LocalDateTime.now().minusHours(1), 60, 12.5)));
 
         double consumption = ScopedValue.where(CompanyContext.COMPANY_ID, companyId).call(
                 service::getTodayConsumptionByCompany);
 
         assertEquals(12.5, consumption, 0.001);
-        verify(sessionRepository, never()).findCompletedBetween(any(), any());
+        verify(sessionRepository, never()).findCompletedBetween(argThat(id -> !companyId.value().equals(id)), any(), any());
     }
 
     @Test
-    void recentSessionsUseCompanyStationsOnly() {
-        UUID stationId = UUID.randomUUID();
-        when(stationRepository.findByCompanyId(companyId.value())).thenReturn(List.of(station(stationId)));
-        when(sessionRepository.findRecentByStationIds(anyList(), anyInt())).thenReturn(List.of());
+    void recentSessionsAreFilteredByCompany() throws Exception {
+        when(sessionRepository.findRecentByCompanyId(companyId.value(), 10)).thenReturn(List.of());
 
         assertDoesNotThrow(() -> ScopedValue.where(CompanyContext.COMPANY_ID, companyId).call(
                 () -> service.getRecentSessionsByCompany(10)));
-        verify(sessionRepository, never()).findCompletedBetween(any(), any());
+        verify(sessionRepository).findRecentByCompanyId(companyId.value(), 10);
+    }
+
+    @Test
+    void recentSessionsLimitIsClampedTo50() throws Exception {
+        ScopedValue.where(CompanyContext.COMPANY_ID, companyId).call(() -> service.getRecentSessionsByCompany(500));
+        verify(sessionRepository).findRecentByCompanyId(companyId.value(), 50);
+    }
+
+    @Test
+    void alertsAndActiveSessionsAreFilteredByCompany() throws Exception {
+        when(alertRepository.findByCompanyId(companyId.value())).thenReturn(List.of());
+        when(sessionRepository.countActiveByCompanyId(companyId.value())).thenReturn(3L);
+
+        int active = ScopedValue.where(CompanyContext.COMPANY_ID, companyId).call(service::getActiveSessionsByCompany);
+        ScopedValue.where(CompanyContext.COMPANY_ID, companyId).call(service::getAlertsByCompany);
+
+        assertEquals(3, active);
+        verify(alertRepository).findByCompanyId(companyId.value());
     }
 }

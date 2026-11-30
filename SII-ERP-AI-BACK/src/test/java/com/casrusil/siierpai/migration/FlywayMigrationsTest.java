@@ -19,8 +19,9 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Verifica las migraciones de datos V3 (plan de cuentas) y V4 (pay_periods)
- * contra PostgreSQL real, partiendo de V1/V2.
+ * Verifica las migraciones de datos V3 (plan de cuentas), V4 (pay_periods) y
+ * V6 (company_id en energía) contra PostgreSQL real, partiendo de V1/V2.
+ * Un solo flujo porque las migraciones avanzan sobre la misma base.
  */
 class FlywayMigrationsTest {
 
@@ -94,6 +95,64 @@ class FlywayMigrationsTest {
              ResultSet rs = ps.executeQuery()) {
             rs.next();
             assertEquals("2026-11", rs.getString(1));
+        }
+
+        energyBackfillAssignsCompanyFromStation();
+    }
+
+    /** V6 (C7 / P6): backfill de company_id desde la estación, y huérfanos sin empresa. */
+    private void energyBackfillAssignsCompanyFromStation() throws Exception {
+        migrateTo("5");
+
+        UUID company = UUID.randomUUID();
+        UUID station = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
+        UUID orphanSession = UUID.randomUUID();
+        UUID alertBySession = UUID.randomUUID();
+        UUID alertByStation = UUID.randomUUID();
+        UUID systemAlert = UUID.randomUUID();
+        exec("insert into public.charging_stations (id, active, company_id, created_at, name, status) "
+                + "values (?, true, ?, now(), 'Estación V6', 'OPERATIONAL')", station, company);
+        exec("insert into public.charging_sessions (id, charger_ocpp_id, connector_number, started_at, station_id, "
+                + "status, user_id) values (?, 'OCPP-V6', 1, now(), ?, 'COMPLETED', ?)", session, station, UUID.randomUUID());
+        exec("insert into public.charging_sessions (id, charger_ocpp_id, connector_number, started_at, station_id, "
+                + "status, user_id) values (?, 'OCPP-V6', 1, now(), ?, 'COMPLETED', ?)",
+                orphanSession, UUID.randomUUID(), UUID.randomUUID());
+        exec("insert into public.energy_measurements (energy_kwh, measured_at, session_id) values (1.5, now(), ?)", session);
+        exec("insert into public.energy_alerts (id, acknowledged, created_at, message, severity, title, type, session_id) "
+                + "values (?, false, now(), 'm', 'WARNING', 't', 'STATION_OFFLINE', ?)", alertBySession, session);
+        exec("insert into public.energy_alerts (id, acknowledged, created_at, message, severity, title, type, station_id) "
+                + "values (?, false, now(), 'm', 'WARNING', 't', 'STATION_OFFLINE', ?)", alertByStation, station);
+        exec("insert into public.energy_alerts (id, acknowledged, created_at, message, severity, title, type) "
+                + "values (?, false, now(), 'm', 'INFO', 't', 'STATION_OFFLINE')", systemAlert);
+
+        migrateTo("6");
+
+        assertEquals(company, companyOf("charging_sessions", "id", session));
+        assertEquals(null, companyOf("charging_sessions", "id", orphanSession));
+        assertEquals(company, companyOf("energy_measurements", "session_id", session));
+        assertEquals(company, companyOf("energy_alerts", "id", alertBySession));
+        assertEquals(company, companyOf("energy_alerts", "id", alertByStation));
+        assertEquals(null, companyOf("energy_alerts", "id", systemAlert));
+    }
+
+    private static void exec(String sql, Object... params) throws Exception {
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            for (int i = 0; i < params.length; i++) {
+                ps.setObject(i + 1, params[i]);
+            }
+            ps.executeUpdate();
+        }
+    }
+
+    private static UUID companyOf(String table, String keyColumn, UUID key) throws Exception {
+        try (PreparedStatement ps = connection.prepareStatement(
+                "select company_id from public." + table + " where " + keyColumn + " = ?")) {
+            ps.setObject(1, key);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return (UUID) rs.getObject(1);
+            }
         }
     }
 

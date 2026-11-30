@@ -29,6 +29,7 @@ public class ChargingSessionMapper {
                 domain.getStatus(),
                 domain.getStartedAt());
 
+        entity.setCompanyId(domain.getCompanyId());
         entity.setEndedAt(domain.getEndedAt());
         entity.setStopReason(domain.getStopReason());
 
@@ -82,6 +83,7 @@ public class ChargingSessionMapper {
                 OcppIdentifier.of(entity.getChargerOcppId()),
                 ConnectorId.of(entity.getConnectorNumber()),
                 entity.getUserId(),
+                entity.getCompanyId(),
                 entity.getStartedAt(),
                 entity.getEndedAt(),
                 entity.getStatus(),

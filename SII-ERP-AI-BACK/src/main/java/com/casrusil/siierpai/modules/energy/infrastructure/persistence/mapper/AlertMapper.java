@@ -25,6 +25,7 @@ public class AlertMapper {
         entity.setMessage(domain.getMessage());
         entity.setStationId(domain.getStationId() != null ? domain.getStationId().getValue() : null);
         entity.setSessionId(domain.getSessionId() != null ? domain.getSessionId().getValue() : null);
+        entity.setCompanyId(domain.getCompanyId());
         entity.setAcknowledged(domain.isAcknowledged());
         entity.setAcknowledgedAt(domain.getAcknowledgedAt());
         entity.setAcknowledgedBy(domain.getAcknowledgedBy());
@@ -45,6 +46,7 @@ public class AlertMapper {
                 .message(entity.getMessage())
                 .stationId(entity.getStationId() != null ? StationId.of(entity.getStationId()) : null)
                 .sessionId(entity.getSessionId() != null ? SessionId.of(entity.getSessionId()) : null)
+                .companyId(entity.getCompanyId())
                 .acknowledged(entity.isAcknowledged())
                 .acknowledgedAt(entity.getAcknowledgedAt())
                 .acknowledgedBy(entity.getAcknowledgedBy())

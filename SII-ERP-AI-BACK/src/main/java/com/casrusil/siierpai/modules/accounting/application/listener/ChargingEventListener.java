@@ -64,10 +64,6 @@ public class ChargingEventListener {
         @Value("${ocpp.pricing.cost-per-kwh:80.0}")
         private BigDecimal costPerKwh;
 
-        // CompanyId por defecto (TODO: obtener del contexto de seguridad)
-        @Value("${app.default-company-id:00000000-0000-0000-0000-000000000000}")
-        private UUID defaultCompanyId;
-
         public ChargingEventListener(
                         AccountingEntryService accountingEntryService,
                         com.casrusil.siierpai.modules.energy.application.service.pricing.DynamicPricingService dynamicPricingService,
@@ -149,6 +145,13 @@ public class ChargingEventListener {
         }
 
         private void createChargingAccountingEntry(ChargingSessionCompletedEvent event) {
+                // C7 / P6: el asiento va a la empresa dueña de la estación. Antes iba a una
+                // empresa fija (app.default-company-id). Sin empresa no se adivina: el evento
+                // va a la Dead Letter Queue para reproceso.
+                if (event.getCompanyId() == null) {
+                        throw new IllegalStateException("La sesión de carga no tiene empresa; no se contabiliza");
+                }
+
                 AccountingEntryBuilder builder = new AccountingEntryBuilder();
 
                 BigDecimal totalEnergyKwh = event.getTotalEnergyKwh();
@@ -206,7 +209,7 @@ public class ChargingEventListener {
 
                 // Crear el asiento contable
                 AccountingEntry entry = new AccountingEntry(
-                                CompanyId.of(defaultCompanyId),
+                                CompanyId.of(event.getCompanyId()),
                                 LocalDate.now(), // Fecha contable = hoy
                                 String.format("Carga Eléctrica - Sesión %s",
                                                 event.getSessionId().getValue().toString().substring(0, 8)),

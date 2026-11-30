@@ -22,6 +22,11 @@ public class ChargingSession {
     private final OcppIdentifier chargerOcppId;
     private final ConnectorId connectorId;
     private final UUID userId; // Usuario que inició la sesión
+    /**
+     * Empresa dueña de la estación (C7 / P6). Toda consulta por empresa filtra por
+     * este valor. Puede ser null solo en sesiones huérfanas anteriores a V6.
+     */
+    private final UUID companyId;
     private final LocalDateTime startedAt;
 
     private ChargingSessionStatus status;
@@ -37,6 +42,7 @@ public class ChargingSession {
         this.chargerOcppId = Objects.requireNonNull(builder.chargerOcppId, "ChargerOcppId no puede ser nulo");
         this.connectorId = Objects.requireNonNull(builder.connectorId, "ConnectorId no puede ser nulo");
         this.userId = Objects.requireNonNull(builder.userId, "UserId no puede ser nulo");
+        this.companyId = builder.companyId;
         this.startedAt = Objects.requireNonNull(builder.startedAt, "StartedAt no puede ser nulo");
         this.status = builder.status != null ? builder.status : ChargingSessionStatus.INITIATED;
         this.intermediateMeasurements = new ArrayList<>();
@@ -168,6 +174,7 @@ public class ChargingSession {
             OcppIdentifier chargerOcppId,
             ConnectorId connectorId,
             UUID userId,
+            UUID companyId,
             LocalDateTime startedAt,
             LocalDateTime endedAt,
             ChargingSessionStatus status,
@@ -179,6 +186,7 @@ public class ChargingSession {
                 .chargerOcppId(chargerOcppId)
                 .connectorId(connectorId)
                 .userId(userId)
+                .companyId(companyId)
                 .startedAt(startedAt)
                 .status(status != null ? status : ChargingSessionStatus.INITIATED));
         session.endedAt = endedAt;
@@ -216,6 +224,10 @@ public class ChargingSession {
 
     public UUID getUserId() {
         return userId;
+    }
+
+    public UUID getCompanyId() {
+        return companyId;
     }
 
     public LocalDateTime getStartedAt() {
@@ -258,6 +270,7 @@ public class ChargingSession {
         private OcppIdentifier chargerOcppId;
         private ConnectorId connectorId;
         private UUID userId;
+        private UUID companyId;
         private LocalDateTime startedAt;
         private ChargingSessionStatus status;
 
@@ -283,6 +296,11 @@ public class ChargingSession {
 
         public Builder userId(UUID userId) {
             this.userId = userId;
+            return this;
+        }
+
+        public Builder companyId(UUID companyId) {
+            this.companyId = companyId;
             return this;
         }
 

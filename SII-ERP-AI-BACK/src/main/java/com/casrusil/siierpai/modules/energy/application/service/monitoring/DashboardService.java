@@ -1,5 +1,6 @@
 package com.casrusil.siierpai.modules.energy.application.service.monitoring;
 
+import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import com.casrusil.siierpai.modules.energy.domain.model.ChargingSession;
 import com.casrusil.siierpai.modules.energy.domain.model.monitoring.DashboardMetrics;
 import com.casrusil.siierpai.modules.energy.domain.model.monitoring.MetricType;
@@ -36,7 +37,8 @@ public class DashboardService {
         }
 
         /**
-         * Gets current dashboard metrics snapshot.
+         * Métricas del panel de la empresa del usuario (C7 / P6): sesiones y estaciones
+         * filtradas por empresa. Requiere contexto de empresa.
          */
         public DashboardMetrics getCurrentMetrics() {
                 logger.info("Collecting current dashboard metrics");
@@ -45,16 +47,19 @@ public class DashboardService {
                 LocalDateTime now = LocalDateTime.now();
 
                 // Get all sessions today
-                var sessionsToday = sessionRepository.findCompletedBetween(startOfDay, now);
+                var sessionsToday = sessionRepository.findCompletedBetween(CompanyContext.requireCompanyId().getValue(), startOfDay, now);
 
                 // Calculate active sessions (sessions without end time)
                 var activeSessions = sessionsToday.stream()
                                 .filter(s -> s.getEndedAt() == null)
                                 .toList();
 
-                // Get all stations count
-                int totalStations = (int) stationRepository.count();
-                int activeStations = (int) stationRepository.countByStatus(com.casrusil.siierpai.modules.energy.domain.model.StationStatus.OPERATIONAL);
+                // Estaciones de la empresa (antes contaba las de todas las empresas)
+                var stations = stationRepository.findByCompanyId(CompanyContext.requireCompanyId().getValue());
+                int totalStations = stations.size();
+                int activeStations = (int) stations.stream()
+                                .filter(s -> s.getStatus() == com.casrusil.siierpai.modules.energy.domain.model.StationStatus.OPERATIONAL)
+                                .count();
                 int offlineStations = totalStations - activeStations;
 
                 // Calculate session metrics

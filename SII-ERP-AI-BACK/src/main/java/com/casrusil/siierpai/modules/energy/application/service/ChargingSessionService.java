@@ -65,6 +65,8 @@ public class ChargingSessionService implements
                                 .chargerOcppId(command.chargerOcppId())
                                 .connectorId(command.connectorId())
                                 .userId(command.userId())
+                                // La sesión hereda la empresa de la estación (C7 / P6).
+                                .companyId(station.getCompanyId())
                                 .startedAt(LocalDateTime.now())
                                 .build();
 
@@ -134,6 +136,7 @@ public class ChargingSessionService implements
                                 session.getChargerOcppId(),
                                 session.getConnectorId(),
                                 session.getUserId(),
+                                session.getCompanyId(),
                                 session.getInitialMeasurement(),
                                 session.getFinalMeasurement(),
                                 session.getTotalEnergyConsumed(),

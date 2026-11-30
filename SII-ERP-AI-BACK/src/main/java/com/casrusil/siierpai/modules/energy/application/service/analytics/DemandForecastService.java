@@ -1,5 +1,6 @@
 package com.casrusil.siierpai.modules.energy.application.service.analytics;
 
+import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import com.casrusil.siierpai.modules.energy.domain.model.ChargingSession;
 import com.casrusil.siierpai.modules.energy.domain.model.StationId;
 import com.casrusil.siierpai.modules.energy.domain.port.out.ChargingSessionRepository;
@@ -159,7 +160,7 @@ public class DemandForecastService {
         LocalDateTime startDateTime = startDate.atStartOfDay();
         LocalDateTime endDateTime = endDate.atTime(23, 59, 59);
 
-        return sessionRepository.findCompletedBetween(startDateTime, endDateTime)
+        return sessionRepository.findCompletedBetween(CompanyContext.requireCompanyId().getValue(), startDateTime, endDateTime)
                 .stream()
                 .filter(s -> s.getStationId().equals(stationId))
                 .toList();

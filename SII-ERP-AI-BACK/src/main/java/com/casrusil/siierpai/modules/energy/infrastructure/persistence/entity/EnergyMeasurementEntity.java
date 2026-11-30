@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Entidad JPA: Medición de Energía.
@@ -25,6 +26,10 @@ public class EnergyMeasurementEntity {
 
     @Column(name = "meter_value", length = 500)
     private String meterValue;
+
+    /** Empresa de la sesión medida (C7 / P6, V6). Se copia de la sesión al asociarla. */
+    @Column(name = "company_id")
+    private UUID companyId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "session_id", nullable = false)
@@ -72,6 +77,14 @@ public class EnergyMeasurementEntity {
 
     public void setMeterValue(String meterValue) {
         this.meterValue = meterValue;
+    }
+
+    public UUID getCompanyId() {
+        return companyId;
+    }
+
+    public void setCompanyId(UUID companyId) {
+        this.companyId = companyId;
     }
 
     public ChargingSessionEntity getSession() {
