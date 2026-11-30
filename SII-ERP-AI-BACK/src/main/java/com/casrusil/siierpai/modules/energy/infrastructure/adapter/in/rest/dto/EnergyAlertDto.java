@@ -3,7 +3,7 @@ package com.casrusil.siierpai.modules.energy.infrastructure.adapter.in.rest.dto;
 import com.casrusil.siierpai.modules.energy.domain.model.monitoring.Alert;
 import com.casrusil.siierpai.modules.energy.domain.model.monitoring.AlertSeverity;
 
-import java.time.format.DateTimeFormatter;
+import java.time.ZoneId;
 import java.util.UUID;
 
 public record EnergyAlertDto(
@@ -22,7 +22,9 @@ public record EnergyAlertDto(
                 mapAlertType(alert.getType()),
                 mapSeverity(alert.getSeverity()),
                 alert.getMessage(),
-                alert.getCreatedAt().format(DateTimeFormatter.ISO_INSTANT),
+                // createdAt es LocalDateTime: ISO_INSTANT lanzaba UnsupportedTemporalTypeException
+                // y /energy/alerts respondía 500 en cuanto había una alerta.
+                alert.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toString(),
                 alert.getResolvedAt() != null
         );
     }
