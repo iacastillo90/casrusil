@@ -20,6 +20,10 @@ import java.util.concurrent.CompletableFuture;
  * Permite enviar comandos a cargadores desde el backend.
  * Endpoints para control remoto de estaciones de carga.
  */
+// P6 / ronda 2: un ADMIN de cualquier empresa podía iniciar, detener o resetear cargadores de
+// otra (recibe ocppId sin verificar la empresa de la estación). El front y los E2E no lo usan:
+// apagado por defecto con el flag de la P0; sin el bean, sus rutas responden 404.
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "app.features.energy-admin", name = "enabled", havingValue = "true", matchIfMissing = false)
 @RestController
 @RequestMapping("/api/v1/ocpp/remote")
 @PreAuthorize("hasAnyRole('ADMIN','OPERATIONS')")

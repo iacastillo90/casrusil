@@ -53,6 +53,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <li>C4: la flota es por empresa; los vehículos de ejemplo de V2 no los ve nadie.</li>
  * <li>C5: el score verde y los reportes de huella suman solo la empresa del usuario.</li>
  * <li>C6: ninguna respuesta de usuarios contiene el hash de la contraseña.</li>
+ * <li>P6 ronda 2: el WebSocket del dashboard y el control remoto OCPP, que cruzaban empresas,
+ * quedan apagados por el flag de la P0 y responden 404.</li>
  * </ul>
  */
 @AutoConfigureMockMvc
@@ -211,6 +213,28 @@ class TenantLeaksRound2IntegrationTest extends BaseIntegrationTest {
         String updated = body(put("/api/v1/sso/users/{id}/role", accountantA.getId().getValue())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"USER\"}"), tokenA);
         assertNoSecrets(updated);
+    }
+
+    // ------------------------------------------------- WebSocket y OCPP remoto (flag)
+
+    @Test
+    void websocketDelDashboard_apagadoPorFlag_respondeComoRutaInexistente() throws Exception {
+        // SockJS expone /info en cada endpoint STOMP; con el broker registrado responde 200.
+        for (String path : List.of("/ws/dashboard/info", "/ws/alerts/info", "/ws/metrics/info")) {
+            mockMvc.perform(get(path).header("Authorization", "Bearer " + tokenB)).andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void controlRemotoOcpp_apagadoPorFlag_respondeComoRutaInexistente() throws Exception {
+        for (MockHttpServletRequestBuilder request : List.of(
+                post("/api/v1/ocpp/remote/reset").param("ocppId", "CARGADOR-DE-A").param("type", "Hard"),
+                post("/api/v1/ocpp/remote/start").param("ocppId", "CARGADOR-DE-A").param("connectorId", "1")
+                        .param("idTag", "RF-B"),
+                post("/api/v1/ocpp/remote/stop").param("ocppId", "CARGADOR-DE-A").param("transactionId", "1"),
+                get("/api/v1/ocpp/remote/config/get").param("ocppId", "CARGADOR-DE-A"))) {
+            mockMvc.perform(request.header("Authorization", "Bearer " + tokenB)).andExpect(status().isNotFound());
+        }
     }
 
     // ----------------------------------------------------------------------------

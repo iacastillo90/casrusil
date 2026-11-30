@@ -13,6 +13,9 @@ import org.springframework.stereotype.Controller;
 /**
  * WebSocket controller for real-time dashboard updates.
  */
+// P6 / ronda 2: cada 5 s publicaba a cualquier usuario autenticado métricas de carga, energía y
+// revenue sumadas de todas las empresas. El front no lo usa: apagado con el flag de la P0.
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "app.features.energy-admin", name = "enabled", havingValue = "true", matchIfMissing = false)
 @Controller
 public class DashboardWebSocketController {
 
