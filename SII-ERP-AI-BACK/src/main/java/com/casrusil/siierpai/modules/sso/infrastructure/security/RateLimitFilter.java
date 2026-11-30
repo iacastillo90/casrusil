@@ -30,8 +30,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         
-        // Solo aplicar rate limiting a endpoints de login/auth
-        if (request.getRequestURI().startsWith("/api/v1/auth/")) {
+        // Solo los endpoints que reciben credenciales o tokens (anti fuerza bruta).
+        // GET /auth/me y /auth/logout quedan fuera: el front llama /auth/me en cada
+        // navegación y con 10/min un usuario normal recibía 429 al abrir varias páginas.
+        if (isCredentialEndpoint(request)) {
             String clientIp = getClientIp(request);
             
             RateLimitRecord record = requestCounts.compute(clientIp, (key, value) -> {
@@ -55,6 +57,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    static boolean isCredentialEndpoint(HttpServletRequest request) {
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            return false;
+        }
+        String uri = request.getRequestURI();
+        return uri.equals("/api/v1/auth/login") || uri.equals("/api/v1/auth/register")
+                || uri.startsWith("/api/v1/auth/invitations/")
+                || uri.equals("/auth/login") || uri.equals("/auth/register");
     }
 
     private String getClientIp(HttpServletRequest request) {
