@@ -2,8 +2,6 @@
 -- y UN solo rol. El canal de venta son contadores con varias empresas, cada una con un rol
 -- distinto, así que se agrega la membresía usuario-empresa con rol por empresa.
 --
--- NOMBRE PROVISIONAL: se renumera con la siguiente versión libre justo antes del push.
---
 -- Reglas:
 --   * sso.company_memberships es la fuente de verdad de "a qué empresas entra el usuario y
 --     con qué rol". El JWT lleva la empresa activa y el rol de esa membresía; CompanyContext

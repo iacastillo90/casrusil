@@ -1,8 +1,6 @@
 -- C7 / P6 (AUDITORIA-FRONT-3): las últimas tablas de negocio sin columna de empresa.
 -- Mismo patrón que V5 (flota) y V6 (energía).
 --
--- NOMBRE PROVISIONAL: se renumera con la siguiente versión libre justo antes del push.
---
 --   public.maintenance_records              <- charging_stations por station_id
 --   sustainability.sustainability_records   <- invoicing.invoices por invoice_id
 --   public.fs_green_suppliers               sin backfill: la tabla no tiene ninguna

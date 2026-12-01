@@ -52,7 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Transactional
 class TenantC7RemainingIsolationIntegrationTest extends BaseIntegrationTest {
 
-    /** Nombre provisional: se renumera antes del push junto con la migración. */
+    /** Si la migración se renumera, actualizar este nombre. */
     private static final String C7_MIGRATION = "db/migration/V8__c7_mantenciones_verdes_sostenibilidad.sql";
 
     @Autowired private JdbcTemplate jdbc;
