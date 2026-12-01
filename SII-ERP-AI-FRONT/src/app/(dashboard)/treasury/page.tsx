@@ -22,7 +22,7 @@ export default function TreasuryPage() {
 
             <Tabs defaultValue="ai-forecast" className="space-y-4">
                 <TabsList>
-                    <TabsTrigger value="ai-forecast">Proyección IA (Avanzado)</TabsTrigger>
+                    <TabsTrigger value="ai-forecast">Proyección (simulada)</TabsTrigger>
                     <TabsTrigger value="reconciliation">Conciliación Bancaria</TabsTrigger>
                     <TabsTrigger value="cashflow">Flujo de Caja Clásico</TabsTrigger>
                 </TabsList>

@@ -70,14 +70,20 @@ const emptyGreenPassport: GreenPassport = {
 
 export const sustainabilityService = {
     getGreenPassport: async (): Promise<GreenPassport> => {
-        try {
-            const response = await api.get<Partial<GreenPassport>>('/sustainability/score');
-            // Se combinan los valores del backend con los valores por defecto para
-            // garantizar que todos los campos requeridos estén presentes en la UI.
-            return { ...emptyGreenPassport, ...response.data };
-        } catch {
-            return emptyGreenPassport;
-        }
+        // Sin try/catch: un error no debe pintarse como "Eco-Score 0"; la
+        // página muestra "Datos no disponibles".
+        const response = await api.get<Partial<GreenPassport>>('/sustainability/score');
+        const data = response.data ?? {};
+        // Se combinan los valores del backend con los valores por defecto para
+        // garantizar que todos los campos requeridos estén presentes en la UI.
+        // El backend (GreenPassportDTO) envía el puntaje como
+        // `environmentalHealth` (0-100), no como `ecoScore`: antes el
+        // gauge mostraba 0 aunque el backend enviara 50 (F12).
+        return {
+            ...emptyGreenPassport,
+            ...data,
+            ecoScore: Number(data.ecoScore ?? data.environmentalHealth ?? 0),
+        };
     },
     getEsgReport: async (): Promise<EsgReport> => {
         const response = await api.get<EsgReport>('/sustainability/esg-report');
