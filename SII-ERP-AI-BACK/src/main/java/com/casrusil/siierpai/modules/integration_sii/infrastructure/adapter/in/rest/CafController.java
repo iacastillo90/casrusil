@@ -6,6 +6,10 @@ import com.casrusil.siierpai.modules.integration_sii.domain.port.out.CafReposito
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.adapter.in.rest.dto.CafStatusResponse;
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.adapter.in.rest.dto.CafUploadResponse;
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.parser.CafParser;
+import com.casrusil.siierpai.modules.integration_sii.domain.exception.SiiParsingException;
+import com.casrusil.siierpai.modules.sso.domain.model.Company;
+import com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository;
+import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -44,8 +48,11 @@ public class CafController {
     private final CafParser cafParser;
     private final CafRepository cafRepository;
     private final CafQueryService cafQueryService;
+    private final CompanyRepository companyRepository;
 
-    public CafController(CafParser cafParser, CafRepository cafRepository, CafQueryService cafQueryService) {
+    public CafController(CafParser cafParser, CafRepository cafRepository, CafQueryService cafQueryService,
+            CompanyRepository companyRepository) {
+        this.companyRepository = companyRepository;
         this.cafParser = cafParser;
         this.cafRepository = cafRepository;
         this.cafQueryService = cafQueryService;
@@ -59,19 +66,44 @@ public class CafController {
     }
 
     @PostMapping(consumes = "multipart/form-data")
-    public ResponseEntity<?> uploadCaf(@RequestParam("file") MultipartFile file) {
-        try {
-            String xmlContent = new String(file.getBytes(), StandardCharsets.ISO_8859_1); // SII uses ISO-8859-1
-            Caf caf = cafParser.parse(xmlContent);
-
-            cafRepository.save(CompanyContext.requireCompanyId(), caf);
-
-            return ResponseEntity.ok(CafUploadResponse.from(caf));
-
-        } catch (IOException e) {
-            return ResponseEntity.badRequest().body("Error reading file: " + e.getMessage());
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Error processing CAF: " + e.getMessage());
+    public ResponseEntity<CafUploadResponse> uploadCaf(@RequestParam("file") MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new SiiParsingException("Debes adjuntar el archivo XML del CAF");
         }
+        String xmlContent;
+        try {
+            xmlContent = new String(file.getBytes(), StandardCharsets.ISO_8859_1); // El SII entrega ISO-8859-1
+        } catch (IOException e) {
+            throw new SiiParsingException("No se pudo leer el archivo: " + e.getMessage(), e);
+        }
+
+        // Errores de formato -> SiiParsingException -> 400 (GlobalExceptionHandler).
+        Caf caf = cafParser.parse(xmlContent);
+
+        CompanyId companyId = CompanyContext.requireCompanyId();
+        rejectForeignCaf(companyId, cafParser.extractRutEmisor(xmlContent));
+
+        cafRepository.save(companyId, caf);
+        return ResponseEntity.ok(CafUploadResponse.from(caf));
+    }
+
+    /**
+     * Un CAF autoriza folios a un RUT emisor ({@code DA/RE}). Cargar el CAF de
+     * otro contribuyente produciría documentos con un timbre inválido.
+     */
+    private void rejectForeignCaf(CompanyId companyId, String rutCaf) {
+        if (rutCaf == null) {
+            throw new SiiParsingException("El CAF no indica el RUT emisor <RE>");
+        }
+        String rutEmpresa = companyRepository.findById(companyId).map(Company::getRut).orElse(null);
+        if (rutEmpresa != null && !rutEmpresa.isBlank()
+                && !normalizeRut(rutEmpresa).equals(normalizeRut(rutCaf))) {
+            throw new SiiParsingException("El CAF pertenece al RUT " + rutCaf
+                    + " y no al de tu empresa (" + rutEmpresa + ")");
+        }
+    }
+
+    private static String normalizeRut(String rut) {
+        return rut.replace(".", "").replace(" ", "").toUpperCase(java.util.Locale.ROOT);
     }
 }
