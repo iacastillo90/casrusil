@@ -1,7 +1,5 @@
--- ============================================================================
--- PROVISIONAL: este archivo se renumera a la siguiente versión libre justo
--- antes del push autorizado (regla de la ronda). No usar V99 en integración.
--- ============================================================================
+-- V9 (A4, ronda de cierre de deuda): va después de V7/V8 de A5 (orden aprobado
+-- #46 → A1 → A5 → A4 → A3 → A2).
 -- Parámetros legales con vigencia para remuneraciones e impuestos (F01–F05 de
 -- coordinacion/DEUDA-TECNICA.md). Cada fila cita su fuente oficial. Un valor
 -- que no se pudo confirmar NO se carga: el cálculo responde 422.
