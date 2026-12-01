@@ -8,6 +8,8 @@ import com.casrusil.siierpai.modules.payroll.domain.dto.PayslipResponse;
 import com.casrusil.siierpai.modules.payroll.domain.model.Employee;
 import com.casrusil.siierpai.modules.payroll.domain.model.PayrollPeriod;
 import com.casrusil.siierpai.modules.payroll.domain.model.Payslip;
+import com.casrusil.siierpai.modules.payroll.domain.model.PayrollLegalRates;
+import com.casrusil.siierpai.modules.payroll.domain.model.PayrollVariables;
 import com.casrusil.siierpai.modules.payroll.domain.port.EmployeeRepositoryPort;
 import com.casrusil.siierpai.modules.payroll.domain.port.PayrollPeriodRepositoryPort;
 import com.casrusil.siierpai.modules.payroll.domain.port.PayslipRepositoryPort;
@@ -37,10 +39,17 @@ public class PayrollServiceImpl implements PayrollUseCase {
     private final ApplicationEventPublisher eventPublisher;
     private final PreviredFileGenerator previredFileGenerator;
     private final TaxParameterProviderPort taxParameterProvider;
+    /** Tasas, topes y tramos vigentes (legal_parameters). Reemplaza las tasas fijas F01–F03. */
+    private final com.casrusil.siierpai.modules.integration_chile_data.domain.port.out.LegalParameterProvider legalParameters;
 
-    private static final BigDecimal AFP_RATE = new BigDecimal("0.1144"); // Average AFP rate approx 11.44%
-    private static final BigDecimal HEALTH_RATE = new BigDecimal("0.07"); // 7% Fonasa standard
-    private static final BigDecimal UNEMPLOYMENT_RATE = new BigDecimal("0.006"); // 0.6% AFC for permanent contracts
+    private final com.casrusil.siierpai.modules.payroll.infrastructure.lre.LreFileGenerator lreFileGenerator;
+    private final com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository companyRepository;
+
+    private final com.casrusil.siierpai.modules.payroll.domain.service.SeveranceCalculator severanceCalculator =
+            new com.casrusil.siierpai.modules.payroll.domain.service.SeveranceCalculator();
+
+    private final com.casrusil.siierpai.modules.payroll.domain.service.PayslipCalculator calculator =
+            new com.casrusil.siierpai.modules.payroll.domain.service.PayslipCalculator();
 
     @Override
     @Transactional
@@ -87,13 +96,15 @@ public class PayrollServiceImpl implements PayrollUseCase {
                 .orElseThrow(() -> new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException("Período de remuneraciones no encontrado"));
 
         if (period.isClosed()) {
-            throw new RuntimeException("Payroll period is already closed");
+            throw new IllegalStateException("El período " + ym + " ya está cerrado");
         }
 
         List<Employee> employees = employeeRepository.findAllByCompanyId(companyId);
+        PayrollLegalRates rates = ratesFor(period);
+        java.util.Map<Long, PayrollVariables> variables = variablesById(request);
 
         List<Payslip> calculatedPayslips = employees.stream()
-                .map(emp -> calculatePayslip(emp, period))
+                .map(emp -> calculatePayslip(emp, period, variables.get(emp.getId()), rates))
                 .map(payslipRepository::save)
                 .collect(Collectors.toList());
 
@@ -124,11 +135,13 @@ public class PayrollServiceImpl implements PayrollUseCase {
                 .orElseThrow(() -> new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException("Período de remuneraciones no encontrado"));
 
         List<Employee> employees = employeeRepository.findAllByCompanyId(companyId);
+        PayrollLegalRates rates = ratesFor(period);
+        java.util.Map<Long, PayrollVariables> variables = variablesById(request);
 
         // Se genera una línea de 105 campos por trabajador con su liquidación del período.
         StringBuilder sb = new StringBuilder();
         for (Employee employee : employees) {
-            Payslip payslip = calculatePayslip(employee, period);
+            Payslip payslip = calculatePayslip(employee, period, variables.get(employee.getId()), rates);
             sb.append(previredFileGenerator.generateLine(employee, payslip, period));
             sb.append("\r\n"); // PreviRed usa fin de línea CRLF.
         }
@@ -151,6 +164,58 @@ public class PayrollServiceImpl implements PayrollUseCase {
         } catch (Exception invalidCharset) {
             return java.nio.charset.Charset.forName(DEFAULT_PREVIRED_CHARSET);
         }
+    }
+
+    @Override
+    public com.casrusil.siierpai.modules.payroll.domain.model.SeveranceResult calculateSeverance(
+            com.casrusil.siierpai.modules.payroll.domain.dto.SeveranceRequest request, String companyId) {
+        Employee employee = employeeRepository.findByIdAndCompanyId(request.getEmployeeId(), companyId)
+                .orElseThrow(() -> new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException(
+                        "Trabajador no encontrado"));
+        if (employee.getHireDate() == null) {
+            throw new com.casrusil.siierpai.shared.domain.exception.UnprocessableEntityException(
+                    "El trabajador no tiene fecha de inicio de contrato; es necesaria para el finiquito");
+        }
+        BigDecimal remuneration = request.getLastMonthlyRemuneration() != null
+                ? request.getLastMonthlyRemuneration()
+                : nz(employee.getBaseSalary()).add(nz(employee.getMealAllowance())).add(nz(employee.getTransportAllowance()));
+        BigDecimal capUf = legalParameters.require(
+                com.casrusil.siierpai.modules.integration_chile_data.domain.model.LegalParameterCode.SEVERANCE_CAP_UF,
+                request.getTerminationDate());
+        java.util.Set<java.time.LocalDate> holidays = request.getHolidays() == null
+                ? java.util.Set.of() : java.util.Set.copyOf(request.getHolidays());
+        return severanceCalculator.calculate(employee.getHireDate(), request.getTerminationDate(), request.getCause(),
+                request.isNoticeGiven(), remuneration, request.getUfValue(), capUf,
+                request.getPendingVacationDays(), holidays);
+    }
+
+    @Override
+    public LreFile generateLreFile(PayrollProcessRequest request, String companyId) {
+        YearMonth ym = YearMonth.of(request.getYear(), request.getMonth());
+        PayrollPeriod period = periodRepository.findByPeriodAndCompanyId(ym, companyId)
+                .orElseThrow(() -> new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException(
+                        "Período de remuneraciones no encontrado"));
+        String companyRut = companyRepository
+                .findById(com.casrusil.siierpai.shared.domain.valueobject.CompanyId.fromString(companyId))
+                .map(com.casrusil.siierpai.modules.sso.domain.model.Company::getRut)
+                .orElseThrow(() -> new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException(
+                        "Empresa no encontrada"));
+        List<Employee> employees = employeeRepository.findAllByCompanyId(companyId);
+        PayrollLegalRates rates = ratesFor(period);
+        java.util.Map<Long, PayrollVariables> variables = variablesById(request);
+
+        StringBuilder sb = new StringBuilder(lreFileGenerator.header()).append("\r\n");
+        for (Employee employee : employees) {
+            Payslip payslip = calculatePayslip(employee, period, variables.get(employee.getId()), rates);
+            sb.append(lreFileGenerator.row(employee, payslip)).append("\r\n");
+        }
+        // El manual LRE exige codificación ANSI.
+        return new LreFile(lreFileGenerator.fileName(companyRut, ym),
+                sb.toString().getBytes(java.nio.charset.Charset.forName("windows-1252")));
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
     }
 
     @Override
@@ -177,92 +242,29 @@ public class PayrollServiceImpl implements PayrollUseCase {
                 .collect(Collectors.toList());
     }
 
-    private Payslip calculatePayslip(Employee employee, PayrollPeriod period) {
-        BigDecimal baseSalary = employee.getBaseSalary();
-        
-        // Simplified Gratification (25% of base salary capped at 4.75 IMM)
-        BigDecimal gratification = baseSalary.multiply(new BigDecimal("0.25"));
-        BigDecimal taxableIncome = baseSalary.add(gratification);
-        
-        // Deductions
-        BigDecimal afpDiscount = taxableIncome.multiply(AFP_RATE).setScale(0, RoundingMode.HALF_UP);
-        
-        BigDecimal healthDiscount = employee.getHealthPercentage() != null ?
-                employee.getHealthPercentage().multiply(period.getUfValue()).setScale(0, RoundingMode.HALF_UP) :
-                taxableIncome.multiply(HEALTH_RATE).setScale(0, RoundingMode.HALF_UP);
-
-        BigDecimal afcDiscount = taxableIncome.multiply(UNEMPLOYMENT_RATE).setScale(0, RoundingMode.HALF_UP);
-        
-        // Simplified tax calculation (Impuesto Único de Segunda Categoría)
-        BigDecimal singleTax = calculateSecondCategoryTax(taxableIncome.subtract(afpDiscount).subtract(healthDiscount).subtract(afcDiscount), period.getUtmValue());
-        
-        BigDecimal totalDiscounts = afpDiscount.add(healthDiscount).add(afcDiscount).add(singleTax);
-        BigDecimal netSalary = taxableIncome.subtract(totalDiscounts);
-
-        return Payslip.builder()
-                .companyId(employee.getCompanyId())
-                .employeeId(convertToUUID(employee.getId()))
-                .periodId(period.getId())
-                .baseSalary(baseSalary)
-                .gratification(gratification)
-                .taxableIncome(taxableIncome)
-                .nonTaxableIncome(BigDecimal.ZERO)
-                .afpDiscount(afpDiscount)
-                .healthDiscount(healthDiscount)
-                .unemploymentInsurance(afcDiscount)
-                .singleTax(singleTax)
-                .totalDiscounts(totalDiscounts)
-                .netSalary(netSalary)
-                .build();
+    /** Valores legales vigentes al primer día del período (422 si falta alguno). */
+    PayrollLegalRates ratesFor(PayrollPeriod period) {
+        return PayrollLegalRates.load(legalParameters, period.getPeriod().atDay(1));
     }
-    
-    /**
-     * Tramos del Impuesto Único de Segunda Categoría (IUSC), mensual, expresados en UTM.
-     * Cada tramo: [límite inferior UTM, límite superior UTM, factor, cantidad a rebajar en UTM].
-     * El último tramo usa {@code null} como límite superior (sin tope).
-     *
-     * <p>Fórmula: {@code impuesto = baseTributable * factor - (rebajaUTM * valorUTM)}.
-     * Los factores y rebajas son los definidos por el SII para el IUSC.
-     */
-    private static final BigDecimal[][] IUSC_BRACKETS_UTM = {
-            // desde,  hasta,   factor,   rebaja(UTM)
-            { new BigDecimal("0"),    new BigDecimal("13.5"), new BigDecimal("0.0"),   new BigDecimal("0.0") },
-            { new BigDecimal("13.5"), new BigDecimal("30"),   new BigDecimal("0.04"),  new BigDecimal("0.54") },
-            { new BigDecimal("30"),   new BigDecimal("50"),   new BigDecimal("0.08"),  new BigDecimal("1.74") },
-            { new BigDecimal("50"),   new BigDecimal("70"),   new BigDecimal("0.135"), new BigDecimal("4.49") },
-            { new BigDecimal("70"),   new BigDecimal("90"),   new BigDecimal("0.23"),  new BigDecimal("11.14") },
-            { new BigDecimal("90"),   new BigDecimal("120"),  new BigDecimal("0.304"), new BigDecimal("17.80") },
-            { new BigDecimal("120"),  new BigDecimal("310"),  new BigDecimal("0.35"),  new BigDecimal("23.32") },
-            { new BigDecimal("310"),  null,                   new BigDecimal("0.40"),  new BigDecimal("38.82") },
-    };
 
-    /**
-     * Calcula el Impuesto Único de Segunda Categoría aplicando la tabla oficial de
-     * tramos del SII (en UTM). Reemplaza el cálculo "dummy" anterior.
-     *
-     * @param baseTributable base tributable mensual (renta imponible menos cotizaciones), en pesos
-     * @param utmValue       valor de la UTM del período, en pesos
-     * @return impuesto a retener, en pesos (nunca negativo)
-     */
-    private BigDecimal calculateSecondCategoryTax(BigDecimal baseTributable, BigDecimal utmValue) {
-        if (baseTributable == null || utmValue == null || baseTributable.signum() <= 0) {
-            return BigDecimal.ZERO;
-        }
-
-        for (BigDecimal[] bracket : IUSC_BRACKETS_UTM) {
-            BigDecimal lowerPesos = bracket[0].multiply(utmValue);
-            BigDecimal upperPesos = (bracket[1] != null) ? bracket[1].multiply(utmValue) : null;
-
-            boolean inBracket = baseTributable.compareTo(lowerPesos) > 0
-                    && (upperPesos == null || baseTributable.compareTo(upperPesos) <= 0);
-            if (inBracket) {
-                BigDecimal factor = bracket[2];
-                BigDecimal rebajaPesos = bracket[3].multiply(utmValue);
-                BigDecimal tax = baseTributable.multiply(factor).subtract(rebajaPesos);
-                return tax.max(BigDecimal.ZERO).setScale(0, RoundingMode.HALF_UP);
+    private static java.util.Map<Long, PayrollVariables> variablesById(PayrollProcessRequest request) {
+        java.util.Map<Long, PayrollVariables> byId = new java.util.HashMap<>();
+        if (request.getVariables() != null) {
+            for (PayrollVariables v : request.getVariables()) {
+                if (v != null && v.employeeId() != null) {
+                    byId.put(v.employeeId(), v);
+                }
             }
         }
-        return BigDecimal.ZERO;
+        return byId;
+    }
+
+    private Payslip calculatePayslip(Employee employee, PayrollPeriod period, PayrollVariables variables,
+            PayrollLegalRates rates) {
+        Payslip payslip = calculator.calculate(employee, period,
+                variables != null ? variables : PayrollVariables.none(employee.getId()), rates);
+        payslip.setEmployeeId(convertToUUID(employee.getId()));
+        return payslip;
     }
 
     /**
@@ -291,6 +293,24 @@ public class PayrollServiceImpl implements PayrollUseCase {
                 .nonTaxableIncome(payslip.getNonTaxableIncome())
                 .totalDiscounts(payslip.getTotalDiscounts())
                 .netSalary(payslip.getNetSalary())
+                .workedDays(payslip.getWorkedDays())
+                .baseSalary(payslip.getBaseSalary())
+                .overtimePay(payslip.getOvertimePay())
+                .otherTaxableIncome(payslip.getOtherTaxableIncome())
+                .gratification(payslip.getGratification())
+                .mealAllowance(payslip.getMealAllowance())
+                .transportAllowance(payslip.getTransportAllowance())
+                .familyAllowance(payslip.getFamilyAllowance())
+                .afpDiscount(payslip.getAfpDiscount())
+                .healthDiscount(payslip.getHealthDiscount())
+                .unemploymentInsurance(payslip.getUnemploymentInsurance())
+                .taxBase(payslip.getTaxBase())
+                .singleTax(payslip.getSingleTax())
+                .employerAfc(payslip.getEmployerAfc())
+                .employerSis(payslip.getEmployerSis())
+                .employerAfpIndividual(payslip.getEmployerAfpIndividual())
+                .employerLifeExpectancy(payslip.getEmployerLifeExpectancy())
+                .employerProtectedReturn(payslip.getEmployerProtectedReturn())
                 .build();
     }
 }

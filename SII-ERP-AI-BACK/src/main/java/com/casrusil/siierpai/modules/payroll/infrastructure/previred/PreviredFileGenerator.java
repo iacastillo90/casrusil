@@ -9,93 +9,152 @@ import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
 
 /**
- * Generador del archivo plano de PreviRed en "formato estándar largo": 105 campos
- * por línea, separados por punto y coma ({@code ;}).
+ * Archivo de PreviRed en "Formato de Envío Estándar de Largo Variable, por separador":
+ * 105 campos por línea separados por punto y coma.
  *
- * <p><b>Reglas operativas de PreviRed respetadas:</b>
- * <ul>
- *   <li>Se emiten exactamente 105 campos por trabajador.</li>
- *   <li>Los campos numéricos vacíos van en {@code 0}; los alfanuméricos vacíos en blanco.</li>
- *   <li>Los montos son enteros en pesos (sin separador de miles ni decimales).</li>
- *   <li>El archivo se codifica en ANSI (Windows-1252) y usa fin de línea CRLF.</li>
- *   <li>El RUT va sin puntos, con dígito verificador en campo aparte.</li>
- *   <li>Incluye los campos de la Reforma de Pensiones: Rentabilidad Protegida (RP)
- *       y Rentabilidad Protegida Patronal (RPP).</li>
- * </ul>
+ * <p>Fuente: PreviRed, "Formato de Envío Estándar de Largo Variable", versión 101,
+ * noviembre 2026 (https://www.previred.com/documents/FormatosArchivos/FormatoLargoVariablePorSeparador.pdf).
+ * Las posiciones de cada campo siguen esa especificación; reemplaza el layout anterior,
+ * que no coincidía con ella (p. ej. salud iba en el campo 30, que es la cuenta 2 de la AFP).</p>
  *
- * <p><b>Nota de cumplimiento:</b> el orden de los 105 campos sigue el layout estándar
- * documentado por PreviRed. Como las posiciones son definidas por la normativa vigente,
- * este archivo debe validarse contra la especificación oficial y con el Editor de PreviRed
- * (nunca abrir/guardar con Excel, que corrompe ceros a la izquierda) antes de su envío en
- * producción. Los campos para los que el ERP aún no tiene dato se emiten con el valor
- * neutro que PreviRed acepta ({@code 0} numérico) y quedan claramente marcados.
+ * <p>Reglas del formato aplicadas: ningún campo se omite; numérico sin dato = 0 y
+ * alfanumérico sin dato = vacío; montos enteros en pesos; sin blancos junto a los
+ * separadores; fin de línea CRLF. El juego de caracteres no lo fija la especificación
+ * y sigue configurable ({@code payroll.previred.charset}, decisión pendiente del dueño).</p>
+ *
+ * <p>❔ Campo 28: se informa la cotización AFP del trabajador más el 0,1 % del empleador a
+ * la cuenta individual (Previred nov-2026 publica la tasa total, p. ej. Capital 11,54 %).
+ * ❔ Campos 64/70 (Fonasa): se usa la renta imponible con tope AFP; la especificación
+ * menciona un tope de 60 UF para el campo 64. ❔ Mutual (96–99) y CCAF (83–91) no están
+ * modelados: se informan "sin mutual" / "sin CCAF". Confirmar todo con el validador de
+ * PreviRed antes del primer envío real.</p>
  */
 @Component
 public class PreviredFileGenerator {
 
     private static final DateTimeFormatter PERIOD_FMT = DateTimeFormatter.ofPattern("MMyyyy");
-    private static final int FIELD_COUNT = 105;
+    static final int FIELD_COUNT = 105;
     private static final String SEP = ";";
 
+    /** Campos alfanuméricos de la especificación (van vacíos si no hay dato). */
+    private static final java.util.Set<Integer> ALPHA = java.util.Set.of(
+            2, 3, 4, 5, 6, 11, 14, 16, 17, 18, 25, 35, 36, 37, 41, 46, 51, 52, 53, 54,
+            56, 57, 76, 104, 105);
+
     /**
-     * Genera una línea de 105 campos para un trabajador.
-     *
-     * @param employee datos del trabajador
-     * @param payslip  liquidación calculada del período
-     * @param period   período (mes/año) con valores de UF/UTM
-     * @return la línea PreviRed (sin salto de línea)
+     * Genera la línea principal (tipo 00) de un trabajador.
      */
     public String generateLine(Employee employee, Payslip payslip, PayrollPeriod period) {
-        // Todos los campos parten en "0" (neutro numérico de PreviRed) y se sobrescriben
-        // los que tenemos con dato real.
         String[] f = new String[FIELD_COUNT];
-        for (int i = 0; i < FIELD_COUNT; i++) {
-            f[i] = "0";
+        for (int i = 1; i <= FIELD_COUNT; i++) {
+            f[i - 1] = ALPHA.contains(i) ? "" : "0";
         }
 
         String[] rutParts = splitRut(employee.getRut());
         String[] names = splitName(employee.getFullName());
         String periodStr = period.getPeriod().format(PERIOD_FMT);
+        String afpCode = afpCode(employee.getAfp());
+        boolean hasAfp = !"00".equals(afpCode);
+        boolean fonasa = employee.getHealthSystem() == null
+                || employee.getHealthSystem().toUpperCase(java.util.Locale.ROOT).contains("FONASA");
+        int days = payslip.getWorkedDays() == null ? 30 : payslip.getWorkedDays();
 
-        // ---- Identificación del trabajador (campos 1-9) ----
-        set(f, 1, rutParts[0]);                 // RUT sin DV
-        set(f, 2, rutParts[1]);                 // Dígito verificador
-        set(f, 3, names[0]);                    // Apellido paterno
-        set(f, 4, names[1]);                    // Apellido materno
-        set(f, 5, names[2]);                    // Nombres
-        set(f, 6, "");                          // Sexo (M/F) — no disponible aún
-        set(f, 7, "0");                         // Nacionalidad (0 = chileno)
-        set(f, 8, "1");                         // Tipo de pago (1 = remuneración del mes)
-        set(f, 9, periodStr);                   // Período desde (MMAAAA)
-
-        // ---- Período y jornada (campos 10-18) ----
-        set(f, 10, periodStr);                  // Período hasta (MMAAAA)
-        set(f, 13, "0");                        // Régimen previsional (0 = AFP)
-        set(f, 14, "0");                        // Tipo de trabajador
-        set(f, 17, "30");                       // Días trabajados (por defecto mes completo)
-        set(f, 18, "0");                        // Tipo de línea
-
-        // ---- AFP: cotizaciones obligatorias (campos 19-27) ----
-        set(f, 20, intPeso(payslip.getTaxableIncome()));   // Renta imponible AFP
-        set(f, 21, intPeso(payslip.getAfpDiscount()));     // Cotización obligatoria AFP
-
-        // ---- Reforma de Pensiones: Rentabilidad Protegida (nuevos campos) ----
-        // RP (aporte del trabajador) y RPP (aporte patronal). Sin dato aún -> 0.
-        set(f, 28, "0");                        // Rentabilidad Protegida (RP)
-        set(f, 29, "0");                        // Rentabilidad Protegida Patronal (RPP)
-
-        // ---- Salud (Fonasa / Isapre) (campos 30-45 aprox.) ----
-        boolean isFonasa = employee.getHealthSystem() == null
-                || employee.getHealthSystem().toUpperCase().contains("FONASA");
-        set(f, 30, isFonasa ? "07" : "");       // Código institución de salud (07 = Fonasa)
-        set(f, 31, intPeso(payslip.getTaxableIncome())); // Renta imponible salud
-        set(f, 33, intPeso(payslip.getHealthDiscount())); // Cotización pactada / 7% legal
-
-        // ---- Seguro de Cesantía (AFC) ----
-        set(f, 46, intPeso(payslip.getTaxableIncome()));   // Renta imponible AFC
-        set(f, 47, intPeso(payslip.getUnemploymentInsurance())); // Aporte trabajador AFC
+        // 1-14 Identificación y período
+        set(f, 1, rutParts[0]);
+        set(f, 2, rutParts[1]);
+        set(f, 3, names[0]);
+        set(f, 4, names[1]);
+        set(f, 5, names[2]);
+        set(f, 6, employee.getGender() == null ? "" : employee.getGender().toUpperCase(java.util.Locale.ROOT));
+        set(f, 7, "0");                                   // Nacionalidad: 0 chileno (sin dato en el modelo)
+        set(f, 8, "01");                                  // Tipo de pago: remuneraciones del mes
+        set(f, 9, periodStr);                             // Período desde
+        set(f, 11, hasAfp ? "AFP" : "SIP");               // Régimen previsional
+        set(f, 12, "0");                                  // Tipo de trabajador: activo
+        set(f, 13, String.valueOf(days));                 // Días trabajados
+        set(f, 14, "00");                                 // Línea principal
+        // 15-25 Movimiento de personal y asignación familiar
+        set(f, 18, payslip.getFamilyAllowanceBracket() == null ? "D" : payslip.getFamilyAllowanceBracket());
+        set(f, 19, String.valueOf(employee.getFamilyLoads() == null ? 0 : employee.getFamilyLoads()));
+        set(f, 22, intPeso(payslip.getFamilyAllowance()));
+        set(f, 25, "N");
+        // 26-29 AFP y SIS
+        set(f, 26, afpCode);
+        if (hasAfp) {
+            set(f, 27, intPeso(payslip.getAfpTaxableBase()));
+            set(f, 28, intPeso(sum(payslip.getAfpDiscount(), payslip.getEmployerAfpIndividual())));
+            set(f, 29, intPeso(payslip.getEmployerSis()));
+        }
+        // 62-74 IPS / Fonasa
+        if (fonasa) {
+            set(f, 64, intPeso(payslip.getAfpTaxableBase()));
+            set(f, 70, intPeso(payslip.getHealthDiscount()));
+        }
+        // 75-82 Salud
+        set(f, 75, healthCode(employee.getHealthSystem()));
+        if (!fonasa) {
+            set(f, 77, intPeso(payslip.getAfpTaxableBase()));
+            set(f, 78, "1");                              // Plan informado en pesos
+            set(f, 79, intPeso(payslip.getHealthDiscount()));
+            set(f, 80, intPeso(payslip.getHealthLegalDiscount()));
+            set(f, 81, intPeso(nz(payslip.getHealthDiscount()).subtract(nz(payslip.getHealthLegalDiscount())).max(BigDecimal.ZERO)));
+        }
+        // 93-95 Jornada y Seguro Social (Ley 21.735)
+        set(f, 93, "1");                                  // Jornada completa
+        if (hasAfp) {
+            set(f, 94, intPeso(payslip.getEmployerLifeExpectancy()));
+            set(f, 95, intPeso(payslip.getEmployerProtectedReturn()));
+        }
+        // 100-102 Seguro de cesantía
+        set(f, 100, intPeso(payslip.getAfcTaxableBase()));
+        set(f, 101, intPeso(payslip.getUnemploymentInsurance()));
+        set(f, 102, intPeso(payslip.getEmployerAfc()));
 
         return String.join(SEP, f);
+    }
+
+    /** Código AFP de PreviRed (tabla 10). */
+    static String afpCode(String afp) {
+        String n = com.casrusil.siierpai.modules.integration_chile_data.domain.model.LegalParameterCode.normalizeAfp(afp);
+        return switch (n) {
+            case "CUPRUM" -> "03";
+            case "HABITAT" -> "05";
+            case "PROVIDA" -> "08";
+            case "PLANVITAL" -> "29";
+            case "CAPITAL" -> "33";
+            case "MODELO" -> "34";
+            case "UNO" -> "35";
+            case "", "NINGUNA", "SINAFP" -> "00";
+            default -> throw new com.casrusil.siierpai.shared.domain.exception.UnprocessableEntityException(
+                    "AFP sin código PreviRed: " + afp);
+        };
+    }
+
+    /** Código de institución de salud de PreviRed (tabla 16). */
+    static String healthCode(String health) {
+        String n = health == null ? "FONASA" : java.text.Normalizer.normalize(health, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z]", "");
+        if (n.contains("FONASA")) return "07";
+        if (n.contains("BANMEDICA")) return "01";
+        if (n.contains("CONSALUD")) return "02";
+        if (n.contains("VIDATRES")) return "03";
+        if (n.contains("COLMENA")) return "04";
+        if (n.contains("CRUZBLANCA")) return "05";
+        if (n.contains("MASVIDA")) return "10";
+        if (n.contains("ISALUD")) return "11";
+        if (n.contains("FUNDACION")) return "12";
+        if (n.contains("CRUZDELNORTE")) return "25";
+        if (n.contains("ESENCIAL")) return "28";
+        throw new com.casrusil.siierpai.shared.domain.exception.UnprocessableEntityException(
+                "Institución de salud sin código PreviRed: " + health);
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static BigDecimal sum(BigDecimal a, BigDecimal b) {
+        return nz(a).add(nz(b));
     }
 
     /** Asigna un valor a un campo usando numeración 1-based (como el layout de PreviRed). */
@@ -121,7 +180,7 @@ public class PreviredFileGenerator {
         if (dash > 0) {
             return new String[] { clean.substring(0, dash), clean.substring(dash + 1).toUpperCase() };
         }
-        // Sin guion: el último caracter es el DV.
+        // Sin guion: el último carácter es el DV.
         return new String[] {
                 clean.substring(0, clean.length() - 1),
                 clean.substring(clean.length() - 1).toUpperCase()

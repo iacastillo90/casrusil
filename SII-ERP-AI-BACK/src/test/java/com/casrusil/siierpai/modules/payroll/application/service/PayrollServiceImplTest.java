@@ -59,6 +59,16 @@ class PayrollServiceImplTest {
     @Mock
     private TaxParameterProviderPort taxParameterProvider;
 
+    @org.mockito.Spy
+    private com.casrusil.siierpai.modules.integration_chile_data.domain.port.out.LegalParameterProvider legalParameters =
+            new com.casrusil.siierpai.modules.payroll.support.InMemoryLegalParameters();
+
+    @Mock
+    private com.casrusil.siierpai.modules.payroll.infrastructure.lre.LreFileGenerator lreFileGenerator;
+
+    @Mock
+    private com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository companyRepository;
+
     @InjectMocks
     private PayrollServiceImpl payrollService;
 
@@ -73,14 +83,16 @@ class PayrollServiceImplTest {
                 .rut("12345678-9")
                 .fullName("Test Employee")
                 .baseSalary(new BigDecimal("1000000")) // Sueldo base 1 Millon
+                .afp("Habitat")
+                .healthSystem("Fonasa")
                 .build();
 
         testPeriod = PayrollPeriod.builder()
                 .id(1L)
                 .companyId("comp-1")
-                .period(YearMonth.of(2026, 8))
-                .ufValue(new BigDecimal("30000"))
-                .utmValue(new BigDecimal("600000"))
+                .period(YearMonth.of(2026, 11))
+                .ufValue(new BigDecimal("41439.89"))
+                .utmValue(new BigDecimal("72440"))
                 .isClosed(false)
                 .build();
     }
@@ -156,13 +168,13 @@ class PayrollServiceImplTest {
 
     @Test
     void openPeriod_isIdempotentWhenPeriodAlreadyOpen() {
-        when(periodRepository.findByPeriodAndCompanyId(YearMonth.of(2026, 8), "comp-1"))
+        when(periodRepository.findByPeriodAndCompanyId(YearMonth.of(2026, 11), "comp-1"))
                 .thenReturn(Optional.of(testPeriod));
 
         PayrollPeriodResponse response = payrollService.openPeriod(
-                OpenPayrollPeriodRequest.builder().year(2026).month(8).build(), "comp-1");
+                OpenPayrollPeriodRequest.builder().year(2026).month(11).build(), "comp-1");
 
-        assertEquals("2026-08", response.period());
+        assertEquals("2026-11", response.period());
         assertEquals(false, response.closed());
         verify(periodRepository, never()).save(any());
     }
@@ -170,11 +182,11 @@ class PayrollServiceImplTest {
     @Test
     void openPeriod_rejectsClosedPeriod() {
         testPeriod.setClosed(true);
-        when(periodRepository.findByPeriodAndCompanyId(YearMonth.of(2026, 8), "comp-1"))
+        when(periodRepository.findByPeriodAndCompanyId(YearMonth.of(2026, 11), "comp-1"))
                 .thenReturn(Optional.of(testPeriod));
 
         assertThrows(IllegalStateException.class, () -> payrollService.openPeriod(
-                OpenPayrollPeriodRequest.builder().year(2026).month(8).build(), "comp-1"));
+                OpenPayrollPeriodRequest.builder().year(2026).month(11).build(), "comp-1"));
     }
 
     @Test
@@ -209,8 +221,8 @@ class PayrollServiceImplTest {
 
     @Test
     void calculatePayroll_fillsEmployeeNameRutAndPeriod() {
-        PayrollProcessRequest request = PayrollProcessRequest.builder().year(2026).month(8).build();
-        when(periodRepository.findByPeriodAndCompanyId(YearMonth.of(2026, 8), "comp-1"))
+        PayrollProcessRequest request = PayrollProcessRequest.builder().year(2026).month(11).build();
+        when(periodRepository.findByPeriodAndCompanyId(YearMonth.of(2026, 11), "comp-1"))
                 .thenReturn(Optional.of(testPeriod));
         when(employeeRepository.findAllByCompanyId("comp-1")).thenReturn(List.of(testEmployee));
         when(payslipRepository.save(any())).thenAnswer(i -> i.getArguments()[0]);
@@ -219,7 +231,7 @@ class PayrollServiceImplTest {
 
         assertEquals("Test Employee", response.getEmployeeName());
         assertEquals("12345678-9", response.getRut());
-        assertEquals("2026-08", response.getPeriod());
+        assertEquals("2026-11", response.getPeriod());
     }
 
     @Test
@@ -240,7 +252,7 @@ class PayrollServiceImplTest {
 
         assertEquals("Ana Pérez", response.getEmployeeName());
         assertEquals("11111111-1", response.getRut());
-        assertEquals("2026-08", response.getPeriod());
+        assertEquals("2026-11", response.getPeriod());
     }
 
     @Test
@@ -267,9 +279,9 @@ class PayrollServiceImplTest {
         // Arrange
         PayrollProcessRequest request = PayrollProcessRequest.builder()
                 .year(2026)
-                .month(8)
+                .month(11)
                 .build();
-        when(periodRepository.findByPeriodAndCompanyId(YearMonth.of(2026, 8), "comp-1"))
+        when(periodRepository.findByPeriodAndCompanyId(YearMonth.of(2026, 11), "comp-1"))
                 .thenReturn(Optional.of(testPeriod));
         when(employeeRepository.findAllByCompanyId("comp-1")).thenReturn(List.of(testEmployee));
         when(payslipRepository.save(any())).thenAnswer(i -> i.getArguments()[0]);

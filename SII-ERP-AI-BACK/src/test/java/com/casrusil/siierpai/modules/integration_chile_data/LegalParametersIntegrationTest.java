@@ -1,0 +1,107 @@
+package com.casrusil.siierpai.modules.integration_chile_data;
+
+import com.casrusil.siierpai.modules.integration_chile_data.domain.exception.LegalParameterMissingException;
+import com.casrusil.siierpai.modules.integration_chile_data.domain.model.IncomeTaxBracket;
+import com.casrusil.siierpai.modules.integration_chile_data.domain.model.LegalParameterCode;
+import com.casrusil.siierpai.modules.integration_chile_data.domain.port.out.LegalParameterProvider;
+import com.casrusil.siierpai.modules.payroll.application.service.PayrollUseCase;
+import com.casrusil.siierpai.modules.payroll.domain.dto.OpenPayrollPeriodRequest;
+import com.casrusil.siierpai.modules.payroll.domain.dto.PayrollProcessRequest;
+import com.casrusil.siierpai.modules.payroll.domain.dto.PayslipResponse;
+import com.casrusil.siierpai.modules.payroll.domain.model.Employee;
+import com.casrusil.siierpai.modules.payroll.domain.model.PayrollVariables;
+import com.casrusil.siierpai.modules.payroll.domain.port.EmployeeRepositoryPort;
+import com.casrusil.siierpai.modules.payroll.domain.port.PayslipRepositoryPort;
+import com.casrusil.siierpai.modules.payroll.domain.model.Payslip;
+import com.casrusil.siierpai.shared.test.BaseIntegrationTest;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Parámetros legales sembrados por la migración, leídos con el adaptador JPA real,
+ * y la liquidación de ejemplo calculada y guardada contra PostgreSQL.
+ */
+class LegalParametersIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private LegalParameterProvider legalParameters;
+    @Autowired
+    private PayrollUseCase payroll;
+    @Autowired
+    private EmployeeRepositoryPort employees;
+    @Autowired
+    private PayslipRepositoryPort payslips;
+
+    @Test
+    void seededValuesAreReadByValidity() {
+        LocalDate nov = LocalDate.of(2026, 11, 15);
+        assertEquals(0, new BigDecimal("0.1127").compareTo(
+                legalParameters.require(LegalParameterCode.afpWorkerRate("AFP Habitat"), nov)));
+        assertEquals(0, new BigDecimal("0.1116").compareTo(
+                legalParameters.require(LegalParameterCode.afpWorkerRate("Plan Vital"), nov)));
+        assertEquals(0, new BigDecimal("553553").compareTo(
+                legalParameters.require(LegalParameterCode.MINIMUM_WAGE, nov)));
+        // Jornada: 44 h antes del 26-04-2026, 42 h desde esa fecha.
+        assertEquals(0, new BigDecimal("44").compareTo(
+                legalParameters.require(LegalParameterCode.WEEKLY_HOURS_MAX, LocalDate.of(2026, 4, 25))));
+        assertEquals(0, new BigDecimal("42").compareTo(
+                legalParameters.require(LegalParameterCode.WEEKLY_HOURS_MAX, LocalDate.of(2026, 4, 26))));
+        // Honorarios por año (F05) e IDPC por régimen (F04).
+        assertEquals(0, new BigDecimal("0.1525").compareTo(
+                legalParameters.require(LegalParameterCode.FEES_RETENTION_RATE, LocalDate.of(2026, 6, 1))));
+        assertEquals(0, new BigDecimal("0.16").compareTo(
+                legalParameters.require(LegalParameterCode.FEES_RETENTION_RATE, LocalDate.of(2027, 6, 1))));
+        assertEquals(0, new BigDecimal("0.125").compareTo(
+                legalParameters.require(LegalParameterCode.IDPC_RATE_PROPYME, LocalDate.of(2026, 6, 1))));
+        assertEquals(0, new BigDecimal("0.27").compareTo(
+                legalParameters.require(LegalParameterCode.IDPC_RATE_GENERAL, LocalDate.of(2026, 6, 1))));
+
+        List<IncomeTaxBracket> brackets = legalParameters.incomeTaxBrackets(nov);
+        assertEquals(8, brackets.size());
+        assertEquals(0, new BigDecimal("13.5").compareTo(brackets.get(0).upperUtm()));
+        assertEquals(null, brackets.get(7).upperUtm());
+    }
+
+    @Test
+    void periodBeforeTheFirstLoadedValueIsA422() {
+        assertTrue(legalParameters.find(LegalParameterCode.SIS_EMPLOYER_RATE, LocalDate.of(2026, 10, 31)).isEmpty());
+        assertThrows(LegalParameterMissingException.class,
+                () -> legalParameters.incomeTaxBrackets(LocalDate.of(2025, 12, 31)));
+    }
+
+    @Test
+    void exampleLiquidationIsCalculatedAndStoredWithItsBreakdown() {
+        String companyId = UUID.randomUUID().toString();
+        Employee saved = employees.save(Employee.builder().companyId(companyId).rut("12345678-5")
+                .fullName("Pérez Soto Ana").baseSalary(new BigDecimal("1400000")).afp("Habitat")
+                .healthSystem("Fonasa").familyLoads(0).contractType("INDEFINIDO")
+                .hireDate(LocalDate.of(2022, 3, 1)).mealAllowance(new BigDecimal("50000"))
+                .transportAllowance(new BigDecimal("40000")).build());
+
+        payroll.openPeriod(OpenPayrollPeriodRequest.builder().year(2026).month(11)
+                .ufValue(new BigDecimal("41439.89")).utmValue(new BigDecimal("72440")).build(), companyId);
+        List<PayslipResponse> result = payroll.calculatePayrollForPeriod(PayrollProcessRequest.builder()
+                .year(2026).month(11)
+                .variables(List.of(new PayrollVariables(saved.getId(), 30, new BigDecimal("5"), null)))
+                .build(), companyId);
+
+        PayslipResponse r = result.get(0);
+        assertEquals(0, new BigDecimal("1677448").compareTo(r.getTaxableIncome()));
+        assertEquals(0, new BigDecimal("15319").compareTo(r.getSingleTax()));
+        assertEquals(0, new BigDecimal("1435595").compareTo(r.getNetSalary()));
+
+        Payslip stored = payslips.findByEmployeeId(UUID.nameUUIDFromBytes(saved.getId().toString().getBytes()).toString()).get(0);
+        assertEquals(0, new BigDecimal("58333").compareTo(stored.getOvertimePay()));
+        assertEquals(0, new BigDecimal("40259").compareTo(stored.getEmployerAfc()));
+        assertEquals("D", stored.getFamilyAllowanceBracket());
+    }
+}

@@ -52,6 +52,13 @@ public class EmployeeRepositoryAdapter implements EmployeeRepositoryPort {
         entity.setHealthSystem(domain.getHealthSystem());
         entity.setHealthPercentage(domain.getHealthPercentage());
         entity.setFamilyLoads(domain.getFamilyLoads());
+        entity.setContractType(domain.getContractType());
+        entity.setHireDate(domain.getHireDate());
+        entity.setGender(domain.getGender());
+        entity.setWeeklyHours(domain.getWeeklyHours());
+        entity.setMealAllowance(domain.getMealAllowance());
+        entity.setTransportAllowance(domain.getTransportAllowance());
+        entity.setIsaprePlanUf(domain.getIsaprePlanUf());
         return entity;
     }
     
@@ -67,6 +74,13 @@ public class EmployeeRepositoryAdapter implements EmployeeRepositoryPort {
                 .healthSystem(entity.getHealthSystem())
                 .healthPercentage(entity.getHealthPercentage())
                 .familyLoads(entity.getFamilyLoads())
+                .contractType(entity.getContractType())
+                .hireDate(entity.getHireDate())
+                .gender(entity.getGender())
+                .weeklyHours(entity.getWeeklyHours())
+                .mealAllowance(entity.getMealAllowance())
+                .transportAllowance(entity.getTransportAllowance())
+                .isaprePlanUf(entity.getIsaprePlanUf())
                 .build();
     }
 }

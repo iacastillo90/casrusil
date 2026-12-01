@@ -12,4 +12,6 @@ import lombok.NoArgsConstructor;
 public class PayrollProcessRequest {
     private int year;
     private int month;
+    /** Variables del mes por trabajador (días trabajados, horas extra, bonos). Opcional. */
+    private java.util.List<com.casrusil.siierpai.modules.payroll.domain.model.PayrollVariables> variables;
 }

@@ -47,6 +47,27 @@ public class EmployeeEntity {
     private BigDecimal healthPercentage;
     
     private Integer familyLoads;
+
+    @Column(name = "contract_type", length = 32)
+    private String contractType;
+
+    @Column(name = "hire_date")
+    private java.time.LocalDate hireDate;
+
+    @Column(name = "gender", length = 1)
+    private String gender;
+
+    @Column(name = "weekly_hours")
+    private Integer weeklyHours;
+
+    @Column(name = "meal_allowance", precision = 19, scale = 4)
+    private BigDecimal mealAllowance;
+
+    @Column(name = "transport_allowance", precision = 19, scale = 4)
+    private BigDecimal transportAllowance;
+
+    @Column(name = "isapre_plan_uf", precision = 19, scale = 4)
+    private BigDecimal isaprePlanUf;
     
     @CreatedDate
     @Column(updatable = false)

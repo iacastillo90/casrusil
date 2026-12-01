@@ -44,7 +44,10 @@ class PayrollPreviredCharsetTest {
 
         PayrollServiceImpl service = new PayrollServiceImpl(
                 employees, periods, payslips, mock(ApplicationEventPublisher.class),
-                new PreviredFileGenerator(), taxParameters);
+                new PreviredFileGenerator(), taxParameters,
+                new com.casrusil.siierpai.modules.payroll.support.InMemoryLegalParameters(),
+                new com.casrusil.siierpai.modules.payroll.infrastructure.lre.LreFileGenerator(),
+                org.mockito.Mockito.mock(com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository.class));
 
         Employee employee = Employee.builder()
                 .id(1L)
@@ -59,8 +62,8 @@ class PayrollPreviredCharsetTest {
                 .id(1L)
                 .companyId("comp-1")
                 .period(YearMonth.of(2026, 11))
-                .ufValue(new BigDecimal("39731.79"))
-                .utmValue(new BigDecimal("69751"))
+                .ufValue(new BigDecimal("41439.89"))
+                .utmValue(new BigDecimal("72440"))
                 .build();
 
         when(periods.findByPeriodAndCompanyId(YearMonth.of(2026, 11), "comp-1")).thenReturn(Optional.of(period));
@@ -86,14 +89,17 @@ class PayrollPreviredCharsetTest {
 
         PayrollServiceImpl service = new PayrollServiceImpl(
                 employees, periods, payslips, mock(ApplicationEventPublisher.class),
-                new PreviredFileGenerator(), mock(TaxParameterProviderPort.class));
+                new PreviredFileGenerator(), mock(TaxParameterProviderPort.class),
+                new com.casrusil.siierpai.modules.payroll.support.InMemoryLegalParameters(),
+                new com.casrusil.siierpai.modules.payroll.infrastructure.lre.LreFileGenerator(),
+                org.mockito.Mockito.mock(com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository.class));
 
         Employee employee = Employee.builder()
                 .id(2L).companyId("comp-1").rut("11111111-1").fullName("Ana Perez")
                 .baseSalary(new BigDecimal("900000")).afp("Modelo").healthSystem("Fonasa").build();
         PayrollPeriod period = PayrollPeriod.builder()
                 .id(2L).companyId("comp-1").period(YearMonth.of(2026, 11))
-                .ufValue(new BigDecimal("39731.79")).utmValue(new BigDecimal("69751")).build();
+                .ufValue(new BigDecimal("41439.89")).utmValue(new BigDecimal("72440")).build();
 
         when(periods.findByPeriodAndCompanyId(YearMonth.of(2026, 11), "comp-1")).thenReturn(Optional.of(period));
         when(employees.findAllByCompanyId("comp-1")).thenReturn(List.of(employee));
@@ -103,7 +109,7 @@ class PayrollPreviredCharsetTest {
                 PayrollProcessRequest.builder().year(2026).month(11).build(), "comp-1"), ANSI);
 
         String line = content.substring(0, content.indexOf("\r\n"));
-        assertTrue(line.split(";", -1).length >= 105, "Cada línea debe tener al menos 105 campos");
+        org.junit.jupiter.api.Assertions.assertEquals(105, line.split(";", -1).length, "Cada línea debe tener exactamente 105 campos");
     }
 
     private int indexOf(byte[] data, byte first, byte second) {
