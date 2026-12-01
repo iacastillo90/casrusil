@@ -1,36 +1,44 @@
 package com.casrusil.siierpai.modules.accounting.domain.model;
 
 /**
- * 🏛️ SINGLE SOURCE OF TRUTH para códigos de cuentas contables.
- * 
- * Centraliza todos los códigos de cuentas para evitar discrepancias entre
- * el Seeder, el Importador y el Listener.
+ * Códigos de cuentas contables usados por los asientos automáticos.
+ *
+ * <p>Desde {@code V3__unificar_plan_cuentas.sql} el plan oficial es el
+ * <b>detallado de 6 dígitos</b> que siembra {@code ChileanChartOfAccountsSeeder}.
+ * Antes estas constantes apuntaban al plan canónico con puntos
+ * ({@code 1.1.08.001}), que V3 eliminó: en una empresa nueva el asiento fallaba
+ * con "Account with code … does not exist". Todas las cuentas de esta clase
+ * existen en el seeder.</p>
  */
-public class AccountConstants {
+public final class AccountConstants {
 
-    // ========== ACTIVOS (1.x.xx.xxx) ==========
-    public static final String CAJA = "1.1.01.001";
-    public static final String BANCO = "1.1.02.001"; // Reservado para Banco (no usado actualmente)
-    public static final String EXISTENCIAS = "1.1.03.001";
-    public static final String EXISTENCIAS_POR_CLASIFICAR = "1.1.03.999";
-    public static final String CLIENTES_NACIONALES = "1.1.05.001"; // ✅ ÚNICA FUENTE DE VERDAD
-    public static final String IVA_CREDITO = "1.1.08.001";
-    public static final String ACTIVO_FIJO = "1.5.01.001"; // Maquinaria, Equipos, etc.
+    // ========== ACTIVOS ==========
+    public static final String CAJA = "110101";
+    public static final String BANCO = "110201";
+    public static final String EXISTENCIAS = "110301";
+    public static final String EXISTENCIAS_POR_CLASIFICAR = "110399";
+    public static final String CLIENTES_NACIONALES = "110501";
+    public static final String IVA_CREDITO = "110801";
+    /** IVA de compras de uso común (art. 23 N°3 Ley IVA): se usa con factor de proporcionalidad. */
+    public static final String IVA_CREDITO_USO_COMUN = "110802";
+    public static final String ACTIVO_FIJO = "150101";
 
-    // ========== PASIVOS (2.x.xx.xxx) ==========
-    public static final String PROVEEDORES_NACIONALES = "2.1.01.001";
-    public static final String PROVEEDORES_ENERGIA = "2.1.01.005";
-    public static final String IVA_DEBITO = "2.1.04.001";
+    // ========== PASIVOS ==========
+    public static final String PROVEEDORES_NACIONALES = "210101";
+    public static final String PROVEEDORES_ENERGIA = "210105";
+    public static final String IVA_DEBITO = "210401";
 
-    // ========== PATRIMONIO (3.x.xx.xxx) ==========
-    // (Agregar cuando sea necesario)
+    // ========== PATRIMONIO ==========
+    public static final String UTILIDAD_EJERCICIO = "3302";
 
-    // ========== INGRESOS (4.x.xx.xxx) ==========
-    public static final String VENTAS_NACIONALES = "4.1.01.001";
+    // ========== INGRESOS ==========
+    public static final String VENTAS_NACIONALES = "410101";
+    public static final String VENTAS_EXENTAS = "410102";
+    public static final String OTROS_INGRESOS = "4201";
 
-    // ========== GASTOS (5.x.xx.xxx) ==========
-    public static final String GASTOS_GENERALES = "5.1.03.025";
-    public static final String GASTOS_POR_CLASIFICAR = "5.9.99.999";
+    // ========== GASTOS ==========
+    public static final String GASTOS_GENERALES = "5298";
+    public static final String GASTOS_POR_CLASIFICAR = "5299";
 
     private AccountConstants() {
         // Clase de constantes, no instanciable

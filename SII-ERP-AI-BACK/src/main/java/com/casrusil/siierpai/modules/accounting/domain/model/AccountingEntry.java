@@ -28,6 +28,12 @@ public class AccountingEntry {
     private final String status; // DRAFT, POSTED
     private final List<AccountingEntryLine> lines;
     private final EntryType type;
+    /**
+     * Documento tributario que originó el asiento (id de la factura). Es la
+     * clave de idempotencia de los asientos automáticos: la base tiene un índice
+     * único (company_id, source_document_id). Null en asientos manuales.
+     */
+    private final UUID sourceDocumentId;
 
     /**
      * Crea un nuevo asiento contable.
@@ -62,17 +68,31 @@ public class AccountingEntry {
         this.status = status;
         this.lines = lines;
         this.type = type;
+        this.sourceDocumentId = null;
         validateDoubleEntry();
     }
 
-    // Constructor for creation with specific date OR reconstruction
+    // Constructor for creation with specific date
     public AccountingEntry(CompanyId companyId, java.time.LocalDate entryDate, String description, String referenceId,
             String referenceType, String taxPayerId, String taxPayerName, String documentType, String documentNumber,
             String status,
             List<AccountingEntryLine> lines, EntryType type) {
-        this.id = UUID.randomUUID();
+        this(UUID.randomUUID(), companyId, entryDate, description, referenceId, referenceType, taxPayerId,
+                taxPayerName, documentType, documentNumber, status, lines, type, null);
+    }
+
+    /**
+     * Constructor completo: creación con documento de origen o reconstrucción
+     * desde la base conservando el id (sin esto, cada lectura generaba un id
+     * nuevo y no se podía editar ni reversar un asiento por id).
+     */
+    public AccountingEntry(UUID id, CompanyId companyId, java.time.LocalDate entryDate, String description,
+            String referenceId, String referenceType, String taxPayerId, String taxPayerName, String documentType,
+            String documentNumber, String status, List<AccountingEntryLine> lines, EntryType type,
+            UUID sourceDocumentId) {
+        this.id = id != null ? id : UUID.randomUUID();
         this.companyId = companyId;
-        this.entryDate = entryDate;
+        this.entryDate = entryDate != null ? entryDate : java.time.LocalDate.now();
         this.description = description;
         this.referenceId = referenceId;
         this.referenceType = referenceType;
@@ -81,9 +101,24 @@ public class AccountingEntry {
         this.documentType = documentType;
         this.documentNumber = documentNumber;
         this.status = status;
-        this.lines = lines;
+        this.lines = lines != null ? List.copyOf(lines) : List.of();
         this.type = type;
+        this.sourceDocumentId = sourceDocumentId;
         validateDoubleEntry();
+    }
+
+    /** Copia con otro estado (p. ej. POSTED → REVERSED). */
+    public AccountingEntry withStatus(String newStatus) {
+        return new AccountingEntry(id, companyId, entryDate, description, referenceId, referenceType, taxPayerId,
+                taxPayerName, documentType, documentNumber, newStatus, lines, type, sourceDocumentId);
+    }
+
+    public UUID getSourceDocumentId() {
+        return sourceDocumentId;
+    }
+
+    public BigDecimal getTotalDebit() {
+        return lines.stream().map(AccountingEntryLine::debit).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private void validateDoubleEntry() {

@@ -58,4 +58,13 @@ public interface AccountingEntryJpaRepository extends JpaRepository<AccountingEn
 
     org.springframework.data.domain.Page<AccountingEntryEntity> findByCompanyIdOrderByOccurredOnDesc(UUID companyId,
             org.springframework.data.domain.Pageable pageable);
+
+    boolean existsByCompanyIdAndSourceDocumentId(UUID companyId, UUID sourceDocumentId);
+
+    List<AccountingEntryEntity> findByCompanyIdAndSourceDocumentId(UUID companyId, UUID sourceDocumentId);
+
+    java.util.Optional<AccountingEntryEntity> findByIdAndCompanyId(UUID id, UUID companyId);
+
+    List<AccountingEntryEntity> findByCompanyIdAndReferenceTypeAndReferenceId(UUID companyId, String referenceType,
+            String referenceId);
 }

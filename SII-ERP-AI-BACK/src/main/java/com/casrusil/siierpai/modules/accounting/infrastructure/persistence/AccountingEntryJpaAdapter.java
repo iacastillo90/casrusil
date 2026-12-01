@@ -92,7 +92,7 @@ public class AccountingEntryJpaAdapter implements AccountingEntryRepository {
                 java.time.ZoneId chileZone = java.time.ZoneId.of("America/Santiago");
                 java.time.Instant occurredOn = entry.getEntryDate().atStartOfDay(chileZone).toInstant();
 
-                return new AccountingEntryEntity(
+                AccountingEntryEntity entity = new AccountingEntryEntity(
                                 entry.getId(),
                                 entry.getCompanyId().value(),
                                 occurredOn,
@@ -106,6 +106,8 @@ public class AccountingEntryJpaAdapter implements AccountingEntryRepository {
                                 entry.getStatus(),
                                 lineEntities,
                                 entry.getType());
+                entity.setSourceDocumentId(entry.getSourceDocumentId());
+                return entity;
         }
 
         private AccountingEntry toDomain(AccountingEntryEntity entity) {
@@ -130,6 +132,7 @@ public class AccountingEntryJpaAdapter implements AccountingEntryRepository {
                                 chileZone);
 
                 return new AccountingEntry(
+                                entity.getId(),
                                 new CompanyId(entity.getCompanyId()),
                                 entryDate,
                                 entity.getDescription(),
@@ -141,7 +144,8 @@ public class AccountingEntryJpaAdapter implements AccountingEntryRepository {
                                 entity.getDocumentNumber(),
                                 entity.getStatus(),
                                 lines,
-                                entity.getType());
+                                entity.getType(),
+                                entity.getSourceDocumentId());
         }
 
         @Override
@@ -194,6 +198,31 @@ public class AccountingEntryJpaAdapter implements AccountingEntryRepository {
                                 .findByCompanyIdOrderByOccurredOnDesc(companyId.value(),
                                                 org.springframework.data.domain.PageRequest.of(0, pageSize))
                                 .stream()
+                                .map(this::toDomain)
+                                .collect(Collectors.toList());
+        }
+
+        @Override
+        public boolean existsBySourceDocument(CompanyId companyId, java.util.UUID sourceDocumentId) {
+                return jpaRepository.existsByCompanyIdAndSourceDocumentId(companyId.value(), sourceDocumentId);
+        }
+
+        @Override
+        public List<AccountingEntry> findBySourceDocument(CompanyId companyId, java.util.UUID sourceDocumentId) {
+                return jpaRepository.findByCompanyIdAndSourceDocumentId(companyId.value(), sourceDocumentId).stream()
+                                .map(this::toDomain)
+                                .collect(Collectors.toList());
+        }
+
+        @Override
+        public java.util.Optional<AccountingEntry> findById(CompanyId companyId, java.util.UUID entryId) {
+                return jpaRepository.findByIdAndCompanyId(entryId, companyId.value()).map(this::toDomain);
+        }
+
+        @Override
+        public List<AccountingEntry> findByReference(CompanyId companyId, String referenceType, String referenceId) {
+                return jpaRepository.findByCompanyIdAndReferenceTypeAndReferenceId(companyId.value(), referenceType,
+                                referenceId).stream()
                                 .map(this::toDomain)
                                 .collect(Collectors.toList());
         }
