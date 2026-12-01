@@ -43,7 +43,96 @@ class InvoiceManagementServiceTest {
                 eventPublisher,
                 mock(InvoiceAuditTrailService.class),
                 mock(AccountingEntryRepository.class),
-                folioSource);
+                folioSource,
+                idempotencyStore,
+                mock(org.springframework.transaction.PlatformTransactionManager.class));
+    }
+
+    private final StubIdempotencyStore idempotencyStore = new StubIdempotencyStore();
+
+    @Test
+    void createInvoice_sameIdempotencyKeyAndContent_returnsSameInvoiceWithoutSecondFolio() {
+        CompanyId company = CompanyId.random();
+        com.casrusil.siierpai.modules.invoicing.application.idempotency.IdempotencyKeyHolder.set("clave-doble-clic-1");
+        try {
+            Invoice first = create(company, emission(company));
+            invoiceRepository.byId = first;
+            Invoice second = create(company, emission(company));
+
+            assertEquals(first.getId(), second.getId());
+            assertEquals(first.getFolio(), second.getFolio());
+            assertEquals(1, folioSource.calls, "El segundo envío no debe reservar otro folio");
+        } finally {
+            com.casrusil.siierpai.modules.invoicing.application.idempotency.IdempotencyKeyHolder.clear();
+        }
+    }
+
+    @Test
+    void createInvoice_sameIdempotencyKeyDifferentContent_is422AndConsumesNoFolio() {
+        CompanyId company = CompanyId.random();
+        com.casrusil.siierpai.modules.invoicing.application.idempotency.IdempotencyKeyHolder.set("clave-reusada-2");
+        try {
+            Invoice first = create(company, emission(company));
+            invoiceRepository.byId = first;
+            Invoice other = Invoice.create(company, InvoiceType.FACTURA_ELECTRONICA, null, "76123456-7",
+                    "12345678-5", LocalDate.of(2026, 11, 30), new BigDecimal("2000"), new BigDecimal("380"),
+                    new BigDecimal("2380"), Collections.emptyList());
+
+            assertThrows(com.casrusil.siierpai.shared.domain.exception.UnprocessableEntityException.class,
+                    () -> create(company, other));
+            assertEquals(1, folioSource.calls);
+        } finally {
+            com.casrusil.siierpai.modules.invoicing.application.idempotency.IdempotencyKeyHolder.clear();
+        }
+    }
+
+    @Test
+    void createInvoice_withoutIdempotencyKey_keepsPreviousBehaviour() {
+        CompanyId company = CompanyId.random();
+        CompanyContext.runInCompanyContext(company, () -> service.createInvoice(emission(company)));
+        CompanyContext.runInCompanyContext(company, () -> service.createInvoice(emission(company)));
+        assertEquals(2, folioSource.calls);
+        assertTrue(idempotencyStore.entries.isEmpty());
+    }
+
+    private Invoice create(CompanyId company, Invoice invoice) {
+        Invoice[] result = new Invoice[1];
+        CompanyContext.runInCompanyContext(company, () -> result[0] = service.createInvoice(invoice));
+        return result[0];
+    }
+
+    private Invoice emission(CompanyId company) {
+        return Invoice.create(company, InvoiceType.FACTURA_ELECTRONICA, null, "76123456-7", "12345678-5",
+                LocalDate.of(2026, 11, 30), new BigDecimal("1000"), new BigDecimal("190"), new BigDecimal("1190"),
+                Collections.emptyList());
+    }
+
+    static class StubIdempotencyStore implements com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceIdempotencyStore {
+        final java.util.Map<String, Entry> entries = new java.util.HashMap<>();
+        final java.util.Map<UUID, String> reservations = new java.util.HashMap<>();
+
+        @Override
+        public Optional<Entry> find(CompanyId companyId, String key) {
+            return Optional.ofNullable(entries.get(companyId.value() + key));
+        }
+
+        @Override
+        public UUID reserve(CompanyId companyId, String key, String requestHash, int tipoDte) {
+            String k = companyId.value() + key;
+            if (entries.containsKey(k)) {
+                throw new KeyAlreadyReservedException(key, null);
+            }
+            entries.put(k, new Entry(requestHash, null));
+            UUID id = UUID.randomUUID();
+            reservations.put(id, k);
+            return id;
+        }
+
+        @Override
+        public void complete(UUID reservationId, UUID invoiceId, Long folio) {
+            String k = reservations.get(reservationId);
+            entries.put(k, new Entry(entries.get(k).requestHash(), invoiceId));
+        }
     }
 
     @Test
@@ -145,9 +234,11 @@ class InvoiceManagementServiceTest {
             return invoice;
         }
 
+        Invoice byId;
+
         @Override
         public Optional<Invoice> findById(UUID id) {
-            return Optional.empty();
+            return byId != null && byId.getId().equals(id) ? Optional.of(byId) : Optional.empty();
         }
 
         @Override

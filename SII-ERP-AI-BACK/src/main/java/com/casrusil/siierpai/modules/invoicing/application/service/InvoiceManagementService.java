@@ -22,7 +22,18 @@ import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.casrusil.siierpai.modules.invoicing.application.idempotency.IdempotencyKeyHolder;
+import com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceIdempotencyStore;
+import com.casrusil.siierpai.shared.domain.exception.UnprocessableEntityException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Optional;
+import java.util.regex.Pattern;
 
 import java.math.BigDecimal;
 import java.time.DateTimeException;
@@ -44,12 +55,20 @@ public class InvoiceManagementService implements ManageInvoiceUseCase, CreateInv
     private final InvoiceAuditTrailService auditTrailService;
     private final AccountingEntryRepository accountingEntryRepository;
     private final FolioSource folioSource;
+    private final InvoiceIdempotencyStore idempotencyStore;
+    private final TransactionTemplate transactionTemplate;
+
+    private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("[A-Za-z0-9._:-]{8,100}");
 
     public InvoiceManagementService(InvoiceRepository invoiceRepository,
             ApplicationEventPublisher eventPublisher,
             InvoiceAuditTrailService auditTrailService,
             AccountingEntryRepository accountingEntryRepository,
-            FolioSource folioSource) {
+            FolioSource folioSource,
+            InvoiceIdempotencyStore idempotencyStore,
+            PlatformTransactionManager transactionManager) {
+        this.idempotencyStore = idempotencyStore;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.invoiceRepository = invoiceRepository;
         this.eventPublisher = eventPublisher;
         this.auditTrailService = auditTrailService;
@@ -57,9 +76,92 @@ public class InvoiceManagementService implements ManageInvoiceUseCase, CreateInv
         this.folioSource = folioSource;
     }
 
+    /**
+     * Crea un documento. Si la petición HTTP trae {@code Idempotency-Key}
+     * (ver {@link IdempotencyKeyHolder}):
+     * <ul>
+     * <li>misma clave + mismo contenido → devuelve el mismo documento, sin
+     * consumir otro folio;</li>
+     * <li>misma clave + contenido distinto → 422;</li>
+     * <li>misma clave aún en curso → 409.</li>
+     * </ul>
+     * Sin encabezado, el comportamiento es el de siempre.
+     */
     @Override
-    @Transactional
     public Invoice createInvoice(Invoice invoice) {
+        String key = IdempotencyKeyHolder.get();
+        if (key == null || key.isBlank() || invoice.getFolio() != null) {
+            return transactionTemplate.execute(status -> doCreateInvoice(invoice));
+        }
+        if (!IDEMPOTENCY_KEY.matcher(key).matches()) {
+            throw new InvalidInvoiceException("Idempotency-Key inválida: 8 a 100 caracteres (letras, números, "
+                    + "punto, guion, dos puntos o guion bajo)");
+        }
+        CompanyId companyId = CompanyContext.requireCompanyId();
+        String hash = requestHash(invoice);
+
+        Optional<InvoiceIdempotencyStore.Entry> previous = idempotencyStore.find(companyId, key);
+        if (previous.isPresent()) {
+            return replay(previous.get(), hash);
+        }
+        try {
+            return transactionTemplate.execute(status -> {
+                UUID reservation = idempotencyStore.reserve(companyId, key, hash, invoice.getType().getCode());
+                Invoice saved = doCreateInvoice(invoice);
+                idempotencyStore.complete(reservation, saved.getId(), saved.getFolio());
+                return saved;
+            });
+        } catch (InvoiceIdempotencyStore.KeyAlreadyReservedException e) {
+            // Otra petición con la misma clave terminó primero.
+            return replay(idempotencyStore.find(companyId, key).orElseThrow(() -> e), hash);
+        }
+    }
+
+    private Invoice replay(InvoiceIdempotencyStore.Entry entry, String hash) {
+        if (!entry.requestHash().equals(hash)) {
+            throw new UnprocessableEntityException("La clave Idempotency-Key ya se usó con un documento distinto; "
+                    + "usa una clave nueva por documento.");
+        }
+        if (entry.invoiceId() == null) {
+            throw new IllegalStateException("El documento con esta Idempotency-Key todavía se está creando; "
+                    + "reintenta en unos segundos.");
+        }
+        return transactionTemplate.execute(status -> invoiceRepository.findById(entry.invoiceId())
+                .orElseThrow(() -> new InvoiceNotFoundException("Invoice not found")));
+    }
+
+    /** Huella del contenido del documento (sin id, que se genera en cada petición). */
+    static String requestHash(Invoice invoice) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(invoice.getType() != null ? invoice.getType().getCode() : "").append('|')
+                .append(invoice.getIssuerRut()).append('|')
+                .append(invoice.getReceiverRut()).append('|')
+                .append(invoice.getReceiverName()).append('|')
+                .append(invoice.getBusinessName()).append('|')
+                .append(invoice.getDate()).append('|')
+                .append(plain(invoice.getNetAmount())).append('|')
+                .append(plain(invoice.getTaxAmount())).append('|')
+                .append(plain(invoice.getTotalAmount())).append('|')
+                .append(invoice.getTransactionType()).append('|')
+                .append(invoice.getCurrency());
+        for (InvoiceLine line : invoice.getItems()) {
+            sb.append("|L:").append(line.itemName()).append(';').append(line.itemCode()).append(';')
+                    .append(plain(line.quantity())).append(';').append(plain(line.price())).append(';')
+                    .append(plain(line.amount())).append(';').append(line.unit());
+        }
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(sb.toString().getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String plain(BigDecimal value) {
+        return value == null ? "" : value.stripTrailingZeros().toPlainString();
+    }
+
+    private Invoice doCreateInvoice(Invoice invoice) {
         CompanyId companyId = CompanyContext.requireCompanyId();
 
         if (!invoice.getCompanyId().equals(companyId)) {
@@ -70,7 +172,8 @@ public class InvoiceManagementService implements ManageInvoiceUseCase, CreateInv
         if (invoice.getFolio() == null) {
             Long assignedFolio = folioSource.reserveNextFolio(companyId, invoice.getType().getCode())
                     .orElseThrow(() -> new FolioNotAvailableException(invoice.getType().getCode()));
-            invoiceToSave = invoice.withFolio(assignedFolio);
+            // Folio asignado aquí desde un CAF propio: es una emisión de este sistema.
+            invoiceToSave = invoice.withFolio(assignedFolio).withOrigin(Invoice.ORIGIN_DTE_EMISSION);
         }
 
         if (invoiceRepository.existsByCompanyIdAndTypeCodeAndFolioAndIssuerRut(

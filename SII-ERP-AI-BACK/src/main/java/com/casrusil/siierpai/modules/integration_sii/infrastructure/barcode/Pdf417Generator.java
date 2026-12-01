@@ -7,7 +7,6 @@ import com.google.zxing.WriterException;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.pdf417.encoder.Compaction;
-import com.google.zxing.pdf417.encoder.Dimensions;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayOutputStream;
@@ -36,15 +35,18 @@ public class Pdf417Generator {
             // SII requires PDF417 with specific dimensions and error correction
             Map<EncodeHintType, Object> hints = new HashMap<>();
             hints.put(EncodeHintType.PDF417_COMPACTION, Compaction.BYTE);
-            hints.put(EncodeHintType.PDF417_DIMENSIONS, new Dimensions(5, 5, 2, 60)); // Standard SII aspect ratio
+            // Antes se fijaba Dimensions(5, 5, 2, 60): 5 columnas × 60 filas no alcanzan para un
+            // TED real (DD + CAF ≈ 1 KB) y la generación fallaba. Se deja que ZXing elija
+            // columnas y filas, con nivel de corrección de errores 5.
+            hints.put(EncodeHintType.ERROR_CORRECTION, 5);
             hints.put(EncodeHintType.MARGIN, 0);
             hints.put(EncodeHintType.CHARACTER_SET, StandardCharsets.ISO_8859_1.name());
 
             BitMatrix bitMatrix = new MultiFormatWriter().encode(
                     tedXml,
                     BarcodeFormat.PDF_417,
-                    600, // Width (pixels)
-                    200, // Height (pixels) - approximate, PDF417 scales
+                    900, // ancho aproximado en píxeles; el código escala
+                    300,
                     hints);
 
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
