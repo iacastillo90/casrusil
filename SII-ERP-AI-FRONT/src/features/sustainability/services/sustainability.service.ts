@@ -25,6 +25,12 @@ export interface GreenPassport {
     // Métricas del dashboard de sostenibilidad
     scoreLevel: string;
     ecoScore: number;
+    /**
+     * false cuando no hay ningún dato ambiental (sin proveedores verdes ni
+     * huella de carbono): el backend igual envía 50 por su base fija, y la UI
+     * no debe mostrarlo como un puntaje real.
+     */
+    hasEcoData: boolean;
     certifications: string[];
     lastUpdated: string;
     totalPurchases: number;
@@ -59,6 +65,7 @@ export interface InvoiceSustainability {
 const emptyGreenPassport: GreenPassport = {
     scoreLevel: 'Sin datos',
     ecoScore: 0,
+    hasEcoData: false,
     certifications: [],
     lastUpdated: new Date().toISOString(),
     totalPurchases: 0,
@@ -70,14 +77,23 @@ const emptyGreenPassport: GreenPassport = {
 
 export const sustainabilityService = {
     getGreenPassport: async (): Promise<GreenPassport> => {
-        try {
-            const response = await api.get<Partial<GreenPassport>>('/sustainability/score');
-            // Se combinan los valores del backend con los valores por defecto para
-            // garantizar que todos los campos requeridos estén presentes en la UI.
-            return { ...emptyGreenPassport, ...response.data };
-        } catch {
-            return emptyGreenPassport;
-        }
+        // Sin try/catch: un error no debe pintarse como "Eco-Score 0"; la
+        // página muestra "Datos no disponibles".
+        const response = await api.get<Partial<GreenPassport>>('/sustainability/score');
+        const data = response.data ?? {};
+        // Se combinan los valores del backend con los valores por defecto para
+        // garantizar que todos los campos requeridos estén presentes en la UI.
+        // El backend (GreenPassportDTO) envía el puntaje como
+        // `environmentalHealth` (0-100), no como `ecoScore`: antes el
+        // gauge mostraba 0 aunque el backend enviara 50 (F12).
+        return {
+            ...emptyGreenPassport,
+            ...data,
+            ecoScore: Number(data.ecoScore ?? data.environmentalHealth ?? 0),
+            // calculateEnvironmentalHealth parte de una base fija de 50: sin
+            // proveedores verdes ni huella registrada, ese 50 no mide nada.
+            hasEcoData: Number(data.greenSuppliers ?? 0) > 0 || Number(data.carbonFootprint ?? 0) > 0,
+        };
     },
     getEsgReport: async (): Promise<EsgReport> => {
         const response = await api.get<EsgReport>('/sustainability/esg-report');

@@ -27,6 +27,9 @@ export function CompanyProfile() {
         email: "",
         phone: "",
         website: "",
+        giro: "",
+        acteco: "",
+        comuna: "",
         isProfileComplete: false,
     };
 
@@ -35,18 +38,20 @@ export function CompanyProfile() {
         defaultValues: company ?? defaultCompany,
     });
 
-    // El perfil se carga al entrar: el store se persiste y antes de este fetch
-    // el formulario quedaba con los valores vacíos por defecto.
+    // El perfil se carga SIEMPRE al entrar: el store se persiste en
+    // localStorage y una copia vieja dejaba el aviso "Perfil Incompleto" y los
+    // campos nuevos (giro, acteco, comuna) desactualizados.
     useEffect(() => {
-        if (!company.name) {
-            fetchSettings();
-        }
-    }, [company.name, fetchSettings]);
+        fetchSettings();
+    }, [fetchSettings]);
 
     useEffect(() => {
         if (company) {
-            reset(company);
+            reset({ ...defaultCompany, ...company });
         }
+        // defaultCompany es constante en la práctica; no se incluye para no
+        // reiniciar el formulario en cada render.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, reset]);
 
     const onSubmit = async (data: ICompanyProfile) => {
@@ -153,6 +158,23 @@ export function CompanyProfile() {
                                     <Label htmlFor="website">Sitio Web</Label>
                                     <Input id="website" {...register("website")} placeholder="https://" />
                                     {errors.website && <p className="text-xs text-destructive">{errors.website.message}</p>}
+                                </div>
+                                <div className="space-y-2 md:col-span-2">
+                                    <Label htmlFor="giro">Giro <span className="text-destructive">*</span></Label>
+                                    <Input id="giro" {...register("giro")} placeholder="Servicios de informática" />
+                                    {errors.giro && <p className="text-xs text-destructive">{errors.giro.message}</p>}
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="acteco">Código de actividad (acteco) <span className="text-destructive">*</span></Label>
+                                    <Input id="acteco" inputMode="numeric" {...register("acteco")} placeholder="620100" />
+                                    {errors.acteco
+                                        ? <p className="text-xs text-destructive">{errors.acteco.message}</p>
+                                        : <p className="text-xs text-muted-foreground">Código de actividad económica del SII (6 dígitos).</p>}
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="comuna">Comuna <span className="text-destructive">*</span></Label>
+                                    <Input id="comuna" {...register("comuna")} placeholder="Providencia" />
+                                    {errors.comuna && <p className="text-xs text-destructive">{errors.comuna.message}</p>}
                                 </div>
                             </div>
                         </div>

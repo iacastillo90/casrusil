@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { httpStatusOf } from '@/lib/api';
 import { invoiceService, InvoiceListParams } from '../services/invoice.service';
 
 export const useInvoices = (params?: InvoiceListParams) => {
@@ -13,5 +14,10 @@ export const useInvoice = (id: string) => {
         queryKey: ['invoices', id],
         queryFn: () => invoiceService.getInvoice(id),
         enabled: !!id,
+        // Un 4xx (no existe / de otra empresa) no cambia al reintentar.
+        retry: (failureCount, error) => {
+            const status = httpStatusOf(error);
+            return (status === undefined || status >= 500) && failureCount < 2;
+        },
     });
 };

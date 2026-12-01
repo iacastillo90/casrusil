@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Building2, RefreshCw, CheckCircle2, XCircle, Clock } from 'lucide-react';
 import { BankConnection, BankTransaction } from '@/features/banking/services/banking.service';
+import { toast } from 'sonner';
 
 export default function BankingReconciliationPage() {
     const { data: connections, isLoading: isLoadingConns } = useBankConnections();
@@ -36,6 +37,27 @@ export default function BankingReconciliationPage() {
         });
     };
 
+    // POST /banking/sync responde 200 sin cuerpo: se avisa del resultado real
+    // (terminó, falló, o no hay bancos que sincronizar) en vez de nada (F13).
+    const handleSync = () => {
+        if (!connections || connections.length === 0) {
+            toast.info('No hay bancos conectados', {
+                description: 'Conecta una cuenta bancaria para traer sus movimientos.',
+            });
+            return;
+        }
+        syncTransactions.mutate(undefined, {
+            onSuccess: () =>
+                toast.success('Sincronización con los bancos terminada', {
+                    description: 'Los movimientos nuevos aparecen en la lista de pendientes.',
+                }),
+            onError: (error) =>
+                toast.error('No se pudo sincronizar con los bancos', {
+                    description: error instanceof Error ? error.message : undefined,
+                }),
+        });
+    };
+
     if (isLoadingConns || isLoadingTx) {
         return <div className="p-8 text-center text-gray-500">Cargando módulo de conciliación bancaria...</div>;
     }
@@ -50,7 +72,7 @@ export default function BankingReconciliationPage() {
                     <p className="text-muted-foreground">Sincroniza tus cuentas y concilia movimientos automáticamente (Open Banking).</p>
                 </div>
                 <Button 
-                    onClick={() => syncTransactions.mutate()} 
+                    onClick={handleSync}
                     disabled={syncTransactions.isPending}
                 >
                     <RefreshCw className={`mr-2 h-4 w-4 ${syncTransactions.isPending ? 'animate-spin' : ''}`} />

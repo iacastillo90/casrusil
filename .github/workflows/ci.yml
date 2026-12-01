@@ -200,7 +200,7 @@ jobs:
         working-directory: SII-ERP-AI-BACK
         run: |
           chmod +x gradlew
-          nohup ./gradlew bootRun --args="--server.port=8092" --console=plain > /tmp/backend-e2e.log 2>&1 &
+          nohup ./gradlew bootRun --args="--server.port=8092 --spring.profiles.active=e2e" --console=plain > /tmp/backend-e2e.log 2>&1 &
           pid=$!
           for i in {1..90}; do
             # Si bootRun ya murió (p. ej. falla de arranque) no tiene sentido
@@ -260,6 +260,15 @@ jobs:
             e2e/test-results
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Verificar que no hubo intentos de SMTP
+        if: always()
+        run: |
+          if grep -nE "MailConnectException|Couldn't connect to host|smtp\.gmail\.com|Failed to send" /tmp/backend-e2e.log; then
+            echo "El backend intentó enviar correo por SMTP en el perfil e2e"; exit 1
+          fi
+          echo "Sin intentos de SMTP. Correos registrados en el log:"
+          grep -c "\[e2e\] Correo NO enviado" /tmp/backend-e2e.log || true
 
       - name: Logs de backend/frontend si falla
         if: failure()

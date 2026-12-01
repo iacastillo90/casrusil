@@ -3,6 +3,7 @@ import { useAiForecast } from '../hooks/useTreasury';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { AlertCircle, TrendingDown, TrendingUp, Activity } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 export const AiPredictiveChart = () => {
     const { data: forecast, isLoading } = useAiForecast(30);
@@ -15,10 +16,22 @@ export const AiPredictiveChart = () => {
 
     return (
         <div className="space-y-6">
+            {/* El backend calcula esta proyección sobre una base simulada
+                (TreasuryAiPredictorServiceImpl, B17): se dice explícitamente
+                para que nadie tome decisiones con estos montos (F14). */}
+            <Alert role="note">
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>Proyección simulada</AlertTitle>
+                <AlertDescription>
+                    Estos montos son una simulación de demostración: todavía no se calculan desde tus
+                    movimientos ni tu contabilidad. No los uses para tomar decisiones de caja.
+                </AlertDescription>
+            </Alert>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Card className={forecast.trend === 'POSITIVE' ? 'border-green-200' : 'border-red-200'}>
                     <CardHeader className="pb-2">
-                        <CardTitle className="text-sm text-gray-500">Liquidez Actual (Hoy)</CardTitle>
+                        <CardTitle className="text-sm text-gray-500">Liquidez actual (simulada)</CardTitle>
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">${forecast.currentLiquidity.toLocaleString('es-CL')}</div>
@@ -26,7 +39,7 @@ export const AiPredictiveChart = () => {
                 </Card>
                 <Card className={forecast.trend === 'POSITIVE' ? 'border-green-200' : 'border-red-200'}>
                     <CardHeader className="pb-2">
-                        <CardTitle className="text-sm text-gray-500">Proyección a 30 días (IA)</CardTitle>
+                        <CardTitle className="text-sm text-gray-500">Proyección a 30 días (simulada)</CardTitle>
                     </CardHeader>
                     <CardContent className="flex justify-between items-center">
                         <div className="text-2xl font-bold">${forecast.predictedLiquidity.toLocaleString('es-CL')}</div>

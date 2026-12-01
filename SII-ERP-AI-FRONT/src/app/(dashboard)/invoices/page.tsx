@@ -16,6 +16,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/features/accounting/components/PageHeader";
 import { ErrorState } from "@/features/accounting/components/DataStates";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+type BookFilter = "ALL" | "SALE" | "PURCHASE";
 
 export default function InvoicesPage() {
     const { data, isLoading, error, refetch, isFetching } = useInvoices({ page: 1, pageSize: 20 });
@@ -23,12 +26,17 @@ export default function InvoicesPage() {
     const [sendTarget, setSendTarget] = useState<string | null>(null);
     const [email, setEmail] = useState("");
     const [isSending, setIsSending] = useState(false);
+    const [book, setBook] = useState<BookFilter>("ALL");
 
     const handleView = (id: string) => {
         router.push(`/invoices/${id}`);
     };
 
-    const total = data?.invoices?.length ?? 0;
+    // El backend lista ventas y compras juntas: se separan por libro (F5).
+    const allInvoices = data?.invoices ?? [];
+    const invoices = book === "ALL" ? allInvoices : allInvoices.filter((inv) => inv.transactionType === book);
+    const total = invoices.length;
+    const bookNoun = book === "SALE" ? "venta" : book === "PURCHASE" ? "compra" : "documento";
 
     const handleSend = async () => {
         if (!sendTarget) return;
@@ -60,12 +68,15 @@ export default function InvoicesPage() {
                 title="Facturación"
                 description={
                     total > 0
-                        ? `${total} documento${total === 1 ? '' : 's'} en el período.`
+                        ? `${total} ${bookNoun}${total === 1 ? '' : 's'} en el período.`
                         : 'Documentos tributarios emitidos y su estado ante el SII.'
                 }
                 actions={
                     <div className="flex gap-2">
-                        <CsvImportModal defaultBookType="SALE" />
+                        <CsvImportModal
+                            key={book}
+                            defaultBookType={book === "PURCHASE" ? "PURCHASE" : "SALE"}
+                        />
                         <Link href="/invoices/new">
                             <Button>
                                 <Plus aria-hidden="true" className="mr-2 h-4 w-4" /> Nueva factura
@@ -74,6 +85,20 @@ export default function InvoicesPage() {
                     </div>
                 }
             />
+
+            <div className="flex items-center gap-2">
+                <Label htmlFor="book-filter" className="text-sm text-muted-foreground">Libro</Label>
+                <Select value={book} onValueChange={(value) => setBook(value as BookFilter)}>
+                    <SelectTrigger id="book-filter" className="w-[180px]" aria-label="Filtrar por libro">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="ALL">Ventas y compras</SelectItem>
+                        <SelectItem value="SALE">Ventas</SelectItem>
+                        <SelectItem value="PURCHASE">Compras</SelectItem>
+                    </SelectContent>
+                </Select>
+            </div>
 
             {error ? (
                 <ErrorState
@@ -84,7 +109,7 @@ export default function InvoicesPage() {
                 />
             ) : (
                 <InvoiceTable
-                    invoices={data?.invoices || []}
+                    invoices={invoices}
                     isLoading={isLoading}
                     onView={handleView}
                     onSend={setSendTarget}

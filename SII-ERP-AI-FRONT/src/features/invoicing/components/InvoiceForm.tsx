@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -99,6 +99,12 @@ const getErrorMessage = (error: unknown): string => {
     );
 };
 
+/** Clave única por intento de emisión (header `Idempotency-Key`). */
+const newIdempotencyKey = (): string =>
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
 interface InvoiceFormProps {
     invoice?: Invoice;
     onClose?: () => void;
@@ -109,6 +115,13 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
     const isEditMode = Boolean(invoice);
     const [step, setStep] = useState(0);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    // Candado síncrono contra doble envío: el estado de React no alcanza a
+    // deshabilitar el botón entre dos clics seguidos (issue #40).
+    const submittingRef = useRef(false);
+    // Clave de idempotencia de la emisión: se reutiliza en los reintentos del
+    // MISMO documento y cambia si el usuario modifica algo. El backend la usa
+    // para no consumir dos folios por una venta (A2.6).
+    const idempotencyRef = useRef<{ payload: string; key: string } | null>(null);
 
     const companyQuery = useQuery({
         queryKey: ["company-profile"],
@@ -208,6 +221,8 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
             })),
         };
 
+        if (submittingRef.current) return;
+        submittingRef.current = true;
         setIsSubmitting(true);
         try {
             if (isEditMode && invoice) {
@@ -219,7 +234,12 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
                 if (onClose) onClose();
                 else router.push(`/invoices/${updated.id}`);
             } else {
-                const created = await invoiceService.createInvoice(toCreateInvoiceRequest(model));
+                const request = toCreateInvoiceRequest(model);
+                const payload = JSON.stringify(request);
+                if (!idempotencyRef.current || idempotencyRef.current.payload !== payload) {
+                    idempotencyRef.current = { payload, key: newIdempotencyKey() };
+                }
+                const created = await invoiceService.createInvoice(request, idempotencyRef.current.key);
                 toast.success(`Documento emitido con folio N° ${created.folio}`, {
                     description: `Total ${formatCLP(created.totalAmount)}.`,
                 });
@@ -244,15 +264,26 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
                 });
             }
         } finally {
+            submittingRef.current = false;
             setIsSubmitting(false);
         }
     };
+
+    // Emitir SOLO con la acción final y explícita (issue #40). El formulario
+    // nunca emite por un submit nativo: antes, al pasar de "Totales" a "Revisar"
+    // React reutilizaba el mismo <button>, le cambiaba el type a "submit" dentro
+    // del mismo clic y el navegador emitía sin revisión (dos folios por venta).
+    // Enter en un campo tampoco emite.
+    const emitir = handleSubmit(onSubmit);
 
     const companyLoading = companyQuery.isLoading;
     const companyError = companyQuery.isError;
 
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        <form
+            onSubmit={(event) => event.preventDefault()}
+            className="space-y-6"
+        >
             {/* Stepper */}
             <ol className="flex items-center gap-2" aria-label="Pasos de emisión">
                 {STEPS.map((item, index) => (
@@ -685,12 +716,19 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
                         </Button>
                     )}
                     {step < STEPS.length - 1 ? (
-                        <Button type="button" onClick={goNext} disabled={isSubmitting}>
+                        <Button key="siguiente" type="button" onClick={goNext} disabled={isSubmitting}>
                             Siguiente
                             <ArrowRight className="ml-2 h-4 w-4" />
                         </Button>
                     ) : (
-                        <Button type="submit" loading={isSubmitting}>
+                        <Button
+                            key="emitir"
+                            type="button"
+                            onClick={() => void emitir()}
+                            loading={isSubmitting}
+                            disabled={isSubmitting}
+                            aria-busy={isSubmitting}
+                        >
                             <Receipt className="mr-2 h-4 w-4" />
                             {isEditMode ? "Guardar cambios" : "Emitir documento"}
                         </Button>
