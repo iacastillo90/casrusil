@@ -6,8 +6,7 @@ import com.casrusil.siierpai.modules.energy.domain.model.monitoring.DashboardMet
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.messaging.handler.annotation.MessageMapping;
-import org.springframework.messaging.handler.annotation.SendTo;
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.stereotype.Controller;
 
 /**
@@ -32,39 +31,18 @@ public class DashboardWebSocketController {
     }
 
     /**
-     * Handles request for current metrics.
+     * Responde las métricas solo a quien las pidió (C7 / P6): con {@code @SendTo} al tópico
+     * global, las métricas de una empresa llegaban a todos los suscriptores. Sigue apagado
+     * por el flag: el canal STOMP todavía no fija la empresa del usuario.
      */
     @MessageMapping("/dashboard/metrics/request")
-    @SendTo("/topic/dashboard/metrics")
+    @SendToUser("/queue/dashboard/metrics")
     public DashboardMetrics requestMetrics() {
         logger.debug("Received WebSocket request for dashboard metrics");
         return dashboardService.getCurrentMetrics();
     }
 
-    /**
-     * Periodically broadcasts dashboard metrics (every 5 seconds).
-     */
-    @Scheduled(fixedRate = 5000)
-    public void broadcastMetrics() {
-        try {
-            DashboardMetrics metrics = dashboardService.getCurrentMetrics();
-            eventPublisher.publishMetricsUpdate(metrics);
-        } catch (Exception e) {
-            logger.error("Failed to broadcast metrics", e);
-        }
-    }
-
-    /**
-     * Periodically broadcasts metrics every 30 seconds for less frequent updates.
-     */
-    @Scheduled(fixedRate = 30000)
-    public void broadcastDetailedMetrics() {
-        try {
-            DashboardMetrics metrics = dashboardService.getCurrentMetrics();
-            logger.debug("Broadcasting detailed metrics: {} active sessions",
-                    metrics.getActiveSessions());
-        } catch (Exception e) {
-            logger.error("Failed to broadcast detailed metrics", e);
-        }
-    }
+    // C7 / P6: se quitaron las difusiones programadas cada 5 s y 30 s. Publicaban en un
+    // tópico global, sin usuario ni empresa, métricas que ahora son por empresa: no hay una
+    // empresa a la cual atribuirlas. Si el panel en vivo vuelve, debe publicar por empresa.
 }

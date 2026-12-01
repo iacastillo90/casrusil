@@ -33,6 +33,10 @@ public class ChargingSessionEntity {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
+    /** Empresa dueña de la estación (C7 / P6, V6). */
+    @Column(name = "company_id")
+    private UUID companyId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private ChargingSessionStatus status;
@@ -76,6 +80,7 @@ public class ChargingSessionEntity {
     public void addMeasurement(EnergyMeasurementEntity measurement) {
         measurements.add(measurement);
         measurement.setSession(this);
+        measurement.setCompanyId(this.companyId);
     }
 
     public void removeMeasurement(EnergyMeasurementEntity measurement) {
@@ -91,6 +96,15 @@ public class ChargingSessionEntity {
 
     public void setId(UUID id) {
         this.id = id;
+    }
+
+    public UUID getCompanyId() {
+        return companyId;
+    }
+
+    public void setCompanyId(UUID companyId) {
+        this.companyId = companyId;
+        measurements.forEach(m -> m.setCompanyId(companyId));
     }
 
     public UUID getStationId() {

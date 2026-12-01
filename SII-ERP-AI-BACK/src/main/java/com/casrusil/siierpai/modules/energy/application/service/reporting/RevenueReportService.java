@@ -1,5 +1,6 @@
 package com.casrusil.siierpai.modules.energy.application.service.reporting;
 
+import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import com.casrusil.siierpai.modules.energy.domain.model.ChargingSession;
 import com.casrusil.siierpai.modules.energy.domain.model.StationId;
 import com.casrusil.siierpai.modules.energy.domain.port.out.ChargingSessionRepository;
@@ -72,7 +73,7 @@ public class RevenueReportService {
                 LocalDateTime start = startDate.atStartOfDay();
                 LocalDateTime end = endDate.atTime(23, 59, 59);
 
-                List<ChargingSession> sessions = sessionRepository.findCompletedBetween(start, end);
+                List<ChargingSession> sessions = sessionRepository.findCompletedBetween(CompanyContext.requireCompanyId().getValue(), start, end);
 
                 // Group by station
                 Map<StationId, List<ChargingSession>> sessionsByStation = sessions.stream()
@@ -114,7 +115,7 @@ public class RevenueReportService {
                 LocalDateTime start = startDate.atStartOfDay();
                 LocalDateTime end = endDate.atTime(23, 59, 59);
 
-                List<ChargingSession> sessions = sessionRepository.findCompletedBetween(start, end);
+                List<ChargingSession> sessions = sessionRepository.findCompletedBetween(CompanyContext.requireCompanyId().getValue(), start, end);
 
                 // Group by user (vehicle owner)
                 Map<UUID, List<ChargingSession>> sessionsByUser = sessions.stream()
@@ -151,7 +152,7 @@ public class RevenueReportService {
                 LocalDateTime start = startDate.atStartOfDay();
                 LocalDateTime end = endDate.atTime(23, 59, 59);
 
-                List<ChargingSession> sessions = sessionRepository.findCompletedBetween(start, end);
+                List<ChargingSession> sessions = sessionRepository.findCompletedBetween(CompanyContext.requireCompanyId().getValue(), start, end);
 
                 Map<UUID, List<ChargingSession>> sessionsByUser = sessions.stream()
                                 .collect(Collectors.groupingBy(ChargingSession::getUserId));
@@ -219,7 +220,7 @@ public class RevenueReportService {
          * Core revenue calculation logic.
          */
         public RevenueData calculateRevenue(LocalDateTime start, LocalDateTime end) {
-                List<ChargingSession> sessions = sessionRepository.findCompletedBetween(start, end);
+                List<ChargingSession> sessions = sessionRepository.findCompletedBetween(CompanyContext.requireCompanyId().getValue(), start, end);
 
                 BigDecimal totalEnergy = sessions.stream()
                                 .map(ChargingSession::getTotalEnergyConsumed)

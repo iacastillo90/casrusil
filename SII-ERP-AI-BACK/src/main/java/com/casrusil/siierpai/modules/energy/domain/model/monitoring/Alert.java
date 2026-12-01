@@ -18,6 +18,8 @@ public class Alert {
     private final String message;
     private final StationId stationId;
     private final SessionId sessionId;
+    /** Empresa de la sesión o estación (C7 / P6). Null en alertas de sistema, que ninguna empresa ve. */
+    private final UUID companyId;
     private boolean acknowledged;
     private LocalDateTime acknowledgedAt;
     private UUID acknowledgedBy;
@@ -32,6 +34,7 @@ public class Alert {
         this.message = Objects.requireNonNull(builder.message, "Message is required");
         this.stationId = builder.stationId;
         this.sessionId = builder.sessionId;
+        this.companyId = builder.companyId;
         this.acknowledged = builder.acknowledged;
         this.acknowledgedAt = builder.acknowledgedAt;
         this.acknowledgedBy = builder.acknowledgedBy;
@@ -133,6 +136,10 @@ public class Alert {
         return sessionId;
     }
 
+    public UUID getCompanyId() {
+        return companyId;
+    }
+
     public boolean isAcknowledged() {
         return acknowledged;
     }
@@ -166,6 +173,7 @@ public class Alert {
         private String message;
         private StationId stationId;
         private SessionId sessionId;
+        private UUID companyId;
         private boolean acknowledged;
         private LocalDateTime acknowledgedAt;
         private UUID acknowledgedBy;
@@ -204,6 +212,11 @@ public class Alert {
 
         public Builder sessionId(SessionId sessionId) {
             this.sessionId = sessionId;
+            return this;
+        }
+
+        public Builder companyId(UUID companyId) {
+            this.companyId = companyId;
             return this;
         }
 

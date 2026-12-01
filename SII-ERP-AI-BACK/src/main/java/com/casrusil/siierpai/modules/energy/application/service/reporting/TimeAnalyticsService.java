@@ -1,5 +1,6 @@
 package com.casrusil.siierpai.modules.energy.application.service.reporting;
 
+import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import com.casrusil.siierpai.modules.energy.domain.model.ChargingSession;
 import com.casrusil.siierpai.modules.energy.domain.port.out.ChargingSessionRepository;
 import org.slf4j.Logger;
@@ -45,7 +46,7 @@ public class TimeAnalyticsService {
         LocalDateTime start = startDate.atStartOfDay();
         LocalDateTime end = endDate.atTime(23, 59, 59);
 
-        List<ChargingSession> sessions = sessionRepository.findCompletedBetween(start, end);
+        List<ChargingSession> sessions = sessionRepository.findCompletedBetween(CompanyContext.requireCompanyId().getValue(), start, end);
 
         Map<Integer, BigDecimal> usageByHour = new HashMap<>();
 
@@ -77,7 +78,7 @@ public class TimeAnalyticsService {
         LocalDateTime start = startDate.atStartOfDay();
         LocalDateTime end = endDate.atTime(23, 59, 59);
 
-        List<ChargingSession> sessions = sessionRepository.findCompletedBetween(start, end);
+        List<ChargingSession> sessions = sessionRepository.findCompletedBetween(CompanyContext.requireCompanyId().getValue(), start, end);
 
         Map<DayOfWeek, BigDecimal> usageByDay = new EnumMap<>(DayOfWeek.class);
 
@@ -160,7 +161,7 @@ public class TimeAnalyticsService {
         LocalDateTime start = startDate.atStartOfDay();
         LocalDateTime end = endDate.atTime(23, 59, 59);
 
-        List<ChargingSession> sessions = sessionRepository.findCompletedBetween(start, end);
+        List<ChargingSession> sessions = sessionRepository.findCompletedBetween(CompanyContext.requireCompanyId().getValue(), start, end);
 
         BigDecimal totalEnergy = sessions.stream()
                 .map(ChargingSession::getTotalEnergyConsumed)
@@ -223,7 +224,7 @@ public class TimeAnalyticsService {
         LocalDateTime start = startDate.atStartOfDay();
         LocalDateTime end = endDate.atTime(23, 59, 59);
 
-        List<ChargingSession> sessions = sessionRepository.findCompletedBetween(start, end);
+        List<ChargingSession> sessions = sessionRepository.findCompletedBetween(CompanyContext.requireCompanyId().getValue(), start, end);
 
         return (int) sessions.stream()
                 .filter(session -> session.getStartedAt().getHour() == hour)

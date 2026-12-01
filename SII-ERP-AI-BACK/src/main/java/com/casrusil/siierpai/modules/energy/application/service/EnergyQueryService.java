@@ -102,57 +102,26 @@ public class EnergyQueryService {
     }
 
     /**
-     * Sesiones completadas hoy de las estaciones de la empresa.
-     * Antes se usaba {@code findCompletedBetween} sin filtrar por empresa
-     * (fuga de datos entre tenants).
+     * Sesiones completadas hoy de la empresa, filtradas por
+     * {@code charging_sessions.company_id} (C7 / P6).
      */
     private List<ChargingSession> completedTodayByCompany(LocalDateTime start, LocalDateTime end) {
-        List<ChargingStation> stations = stationsOfCurrentCompany();
-        if (stations.isEmpty()) {
-            return List.of();
-        }
-        List<UUID> stationIds = stations.stream()
-                .map(station -> station.getStationId().getValue())
-                .toList();
-        return sessionRepository.findCompletedByStationIds(stationIds, start, end);
-    }
-
-    private List<ChargingStation> stationsOfCurrentCompany() {
         UUID companyId = CompanyContext.requireCompanyId().getValue();
-        return stationRepository.findByCompanyId(companyId);
+        return sessionRepository.findCompletedBetween(companyId, start, end);
     }
 
     public int getActiveSessionsByCompany() {
         UUID companyId = CompanyContext.requireCompanyId().getValue();
-        List<ChargingStation> stations = stationRepository.findByCompanyId(companyId);
-        if (stations.isEmpty()) return 0;
-
-        return (int) stations.stream()
-                .mapToInt(station -> (int) sessionRepository.findActiveSessionsByStation(station.getStationId()).size())
-                .sum();
+        return (int) sessionRepository.countActiveByCompanyId(companyId);
     }
 
     public List<ChargingSession> getRecentSessionsByCompany(int limit) {
-        List<ChargingStation> stations = stationsOfCurrentCompany();
-        if (stations.isEmpty()) return List.of();
-
-        List<UUID> stationIds = stations.stream()
-                .map(station -> station.getStationId().getValue())
-                .toList();
-
-        return sessionRepository.findRecentByStationIds(stationIds, Math.min(limit, 50));
+        UUID companyId = CompanyContext.requireCompanyId().getValue();
+        return sessionRepository.findRecentByCompanyId(companyId, Math.max(1, Math.min(limit, 50)));
     }
 
     public List<Alert> getAlertsByCompany() {
         UUID companyId = CompanyContext.requireCompanyId().getValue();
-        List<ChargingStation> stations = stationRepository.findByCompanyId(companyId);
-
-        return alertRepository.findAll().stream()
-                .filter(a -> {
-                    if (a.getStationId() == null) return false;
-                    return stations.stream()
-                            .anyMatch(s -> s.getStationId().getValue().equals(a.getStationId()));
-                })
-                .toList();
+        return alertRepository.findByCompanyId(companyId);
     }
 }

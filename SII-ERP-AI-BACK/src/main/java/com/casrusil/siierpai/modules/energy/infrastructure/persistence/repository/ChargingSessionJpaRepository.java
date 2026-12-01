@@ -1,7 +1,7 @@
 package com.casrusil.siierpai.modules.energy.infrastructure.persistence.repository;
 
-import com.casrusil.siierpai.modules.energy.domain.model.ChargingSessionStatus;
 import com.casrusil.siierpai.modules.energy.infrastructure.persistence.entity.ChargingSessionEntity;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
@@ -14,6 +14,9 @@ import java.util.UUID;
 /**
  * Spring Data JPA Repository: Sesiones de Carga.
  * Proporciona acceso a datos para ChargingSessionEntity.
+ *
+ * <p>C7 / P6: toda consulta que no sea del flujo OCPP (id, estación, conector)
+ * filtra por {@code companyId}.</p>
  */
 @Repository
 public interface ChargingSessionJpaRepository extends JpaRepository<ChargingSessionEntity, UUID> {
@@ -34,47 +37,6 @@ public interface ChargingSessionJpaRepository extends JpaRepository<ChargingSess
             Integer connectorNumber);
 
     /**
-     * Busca todas las sesiones activas de una estación.
-     */
-    @Query("""
-            SELECT s FROM ChargingSessionEntity s
-            WHERE s.stationId = :stationId
-            AND s.status IN ('INITIATED', 'CHARGING', 'SUSPENDED')
-            """)
-    List<ChargingSessionEntity> findActiveSessionsByStation(UUID stationId);
-
-    /**
-     * Busca todas las sesiones de un usuario.
-     */
-    List<ChargingSessionEntity> findByUserIdOrderByStartedAtDesc(UUID userId);
-
-    /**
-     * Busca sesiones completadas en un rango de fechas.
-     */
-    List<ChargingSessionEntity> findByStatusAndStartedAtBetween(
-            ChargingSessionStatus status,
-            LocalDateTime start,
-            LocalDateTime end);
-
-    /**
-     * Busca sesiones por estación en un rango de fechas.
-     */
-    List<ChargingSessionEntity> findByStationIdAndStartedAtBetween(
-            UUID stationId,
-            LocalDateTime start,
-            LocalDateTime end);
-
-    /**
-     * Cuenta sesiones activas en una estación.
-     */
-    @Query("""
-            SELECT COUNT(s) FROM ChargingSessionEntity s
-            WHERE s.stationId = :stationId
-            AND s.status IN ('INITIATED', 'CHARGING', 'SUSPENDED')
-            """)
-    long countActiveSessionsByStation(UUID stationId);
-
-    /**
      * Verifica si existe una sesión activa en un conector.
      */
     @Query("""
@@ -88,24 +50,34 @@ public interface ChargingSessionJpaRepository extends JpaRepository<ChargingSess
     boolean hasActiveSession(UUID stationId, String chargerOcppId, Integer connectorNumber);
 
     /**
-     * Busca sesiones recientes por IDs de estación (empresa scope).
+     * Sesiones completadas de la empresa iniciadas en el rango.
      */
     @Query("""
             SELECT s FROM ChargingSessionEntity s
-            WHERE s.stationId IN :stationIds
-            ORDER BY s.startedAt DESC
-            """)
-    List<ChargingSessionEntity> findRecentByStationIds(List<UUID> stationIds);
-
-    /**
-     * Busca sesiones completadas por IDs de estación en un rango de fechas.
-     */
-    @Query("""
-            SELECT s FROM ChargingSessionEntity s
-            WHERE s.stationId IN :stationIds
+            WHERE s.companyId = :companyId
             AND s.status = 'COMPLETED'
             AND s.startedAt BETWEEN :start AND :end
             ORDER BY s.startedAt DESC
             """)
-    List<ChargingSessionEntity> findCompletedByStationIds(List<UUID> stationIds, LocalDateTime start, LocalDateTime end);
+    List<ChargingSessionEntity> findCompletedByCompanyId(UUID companyId, LocalDateTime start, LocalDateTime end);
+
+    /**
+     * Sesiones más recientes de la empresa.
+     */
+    @Query("""
+            SELECT s FROM ChargingSessionEntity s
+            WHERE s.companyId = :companyId
+            ORDER BY s.startedAt DESC
+            """)
+    List<ChargingSessionEntity> findRecentByCompanyId(UUID companyId, Pageable pageable);
+
+    /**
+     * Cantidad de sesiones activas de la empresa.
+     */
+    @Query("""
+            SELECT COUNT(s) FROM ChargingSessionEntity s
+            WHERE s.companyId = :companyId
+            AND s.status IN ('INITIATED', 'CHARGING', 'SUSPENDED')
+            """)
+    long countActiveByCompanyId(UUID companyId);
 }

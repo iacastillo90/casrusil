@@ -10,7 +10,12 @@ import java.util.UUID;
 /**
  * Puerto de Salida: Repositorio de Sesiones de Carga.
  * Define las operaciones de persistencia para sesiones de carga.
- * 
+ *
+ * <p>C7 / P6: las lecturas para usuarios (pantallas, reportes, analítica) reciben
+ * siempre la empresa y filtran por {@code charging_sessions.company_id}. Las lecturas
+ * por id, estación o conector son del flujo OCPP, que llega desde el cargador sin
+ * usuario ni empresa; nunca se exponen tal cual a una pantalla.</p>
+ *
  * Patrón: Hexagonal Architecture - Output Port (Repository Pattern)
  * Implementación: En infrastructure/persistence
  */
@@ -22,12 +27,12 @@ public interface ChargingSessionRepository {
     ChargingSession save(ChargingSession session);
 
     /**
-     * Busca una sesión por su ID.
+     * Busca una sesión por su ID (flujo OCPP).
      */
     Optional<ChargingSession> findById(SessionId sessionId);
 
     /**
-     * Busca la sesión activa en un conector específico.
+     * Busca la sesión activa en un conector específico (flujo OCPP).
      */
     Optional<ChargingSession> findActiveSessionByConnector(
             StationId stationId,
@@ -35,45 +40,22 @@ public interface ChargingSessionRepository {
             ConnectorId connectorId);
 
     /**
-     * Busca todas las sesiones activas de una estación.
-     */
-    List<ChargingSession> findActiveSessionsByStation(StationId stationId);
-
-    /**
-     * Busca todas las sesiones de un usuario.
-     */
-    List<ChargingSession> findByUserId(UUID userId);
-
-    /**
-     * Busca sesiones completadas en un rango de fechas.
-     */
-    List<ChargingSession> findCompletedBetween(LocalDateTime start, LocalDateTime end);
-
-    /**
-     * Busca sesiones por estación en un rango de fechas.
-     */
-    List<ChargingSession> findByStationAndDateRange(
-            StationId stationId,
-            LocalDateTime start,
-            LocalDateTime end);
-
-    /**
-     * Cuenta sesiones activas en una estación.
-     */
-    long countActiveSessionsByStation(StationId stationId);
-
-    /**
-     * Verifica si existe una sesión activa en un conector.
+     * Verifica si existe una sesión activa en un conector (flujo OCPP).
      */
     boolean hasActiveSession(StationId stationId, OcppIdentifier chargerOcppId, ConnectorId connectorId);
 
     /**
-     * Busca sesiones recientes por IDs de estación (para query de empresa).
+     * Sesiones completadas de la empresa iniciadas en el rango.
      */
-    List<ChargingSession> findRecentByStationIds(List<UUID> stationIds, int limit);
+    List<ChargingSession> findCompletedBetween(UUID companyId, LocalDateTime start, LocalDateTime end);
 
     /**
-     * Busca sesiones completadas por IDs de estación.
+     * Sesiones más recientes de la empresa, de la más nueva a la más antigua.
      */
-    List<ChargingSession> findCompletedByStationIds(List<UUID> stationIds, LocalDateTime start, LocalDateTime end);
+    List<ChargingSession> findRecentByCompanyId(UUID companyId, int limit);
+
+    /**
+     * Cantidad de sesiones activas (iniciadas, cargando o suspendidas) de la empresa.
+     */
+    long countActiveByCompanyId(UUID companyId);
 }

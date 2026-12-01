@@ -1,5 +1,6 @@
 package com.casrusil.siierpai.modules.energy.application.service.reporting;
 
+import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import com.casrusil.siierpai.modules.energy.domain.model.reporting.EnergyReport;
 import com.casrusil.siierpai.modules.energy.domain.model.reporting.ReportId;
 import com.casrusil.siierpai.modules.energy.domain.model.reporting.ReportPeriod;
@@ -95,7 +96,7 @@ public class EnergyReportService {
         LocalDateTime endDateTime = period.getEndDate().atTime(23, 59, 59);
 
         // Fetch all completed sessions in the period
-        var sessions = sessionRepository.findCompletedBetween(startDateTime, endDateTime);
+        var sessions = sessionRepository.findCompletedBetween(CompanyContext.requireCompanyId().getValue(), startDateTime, endDateTime);
 
         logger.debug("Found {} sessions for report period", sessions.size());
 

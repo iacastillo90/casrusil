@@ -25,6 +25,8 @@ public final class ChargingSessionCompletedEvent implements DomainEvent {
     private final OcppIdentifier chargerOcppId;
     private final ConnectorId connectorId;
     private final UUID userId;
+    /** Empresa dueña de la estación (C7 / P6). Null solo en sesiones huérfanas previas a V6. */
+    private final UUID companyId;
     private final EnergyMeasurement initialMeasurement;
     private final EnergyMeasurement finalMeasurement;
     private final BigDecimal totalEnergyKwh;
@@ -37,6 +39,7 @@ public final class ChargingSessionCompletedEvent implements DomainEvent {
             OcppIdentifier chargerOcppId,
             ConnectorId connectorId,
             UUID userId,
+            UUID companyId,
             EnergyMeasurement initialMeasurement,
             EnergyMeasurement finalMeasurement,
             BigDecimal totalEnergyKwh,
@@ -50,6 +53,7 @@ public final class ChargingSessionCompletedEvent implements DomainEvent {
         this.chargerOcppId = Objects.requireNonNull(chargerOcppId);
         this.connectorId = Objects.requireNonNull(connectorId);
         this.userId = Objects.requireNonNull(userId);
+        this.companyId = companyId;
         this.initialMeasurement = Objects.requireNonNull(initialMeasurement);
         this.finalMeasurement = Objects.requireNonNull(finalMeasurement);
         this.totalEnergyKwh = Objects.requireNonNull(totalEnergyKwh);
@@ -90,6 +94,10 @@ public final class ChargingSessionCompletedEvent implements DomainEvent {
     
     public UUID getUserId() {
         return userId;
+    }
+
+    public UUID getCompanyId() {
+        return companyId;
     }
     
     public EnergyMeasurement getInitialMeasurement() {

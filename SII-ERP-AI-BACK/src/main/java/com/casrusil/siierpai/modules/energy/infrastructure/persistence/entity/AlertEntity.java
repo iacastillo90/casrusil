@@ -28,6 +28,10 @@ public class AlertEntity {
     
     @Column(name = "session_id")
     private UUID sessionId;
+
+    /** Empresa de la sesión o estación (C7 / P6, V6). */
+    @Column(name = "company_id")
+    private UUID companyId;
     
     @Column(nullable = false)
     private boolean acknowledged;
@@ -65,6 +69,9 @@ public class AlertEntity {
 
     public UUID getSessionId() { return sessionId; }
     public void setSessionId(UUID sessionId) { this.sessionId = sessionId; }
+
+    public UUID getCompanyId() { return companyId; }
+    public void setCompanyId(UUID companyId) { this.companyId = companyId; }
 
     public boolean isAcknowledged() { return acknowledged; }
     public void setAcknowledged(boolean acknowledged) { this.acknowledged = acknowledged; }
