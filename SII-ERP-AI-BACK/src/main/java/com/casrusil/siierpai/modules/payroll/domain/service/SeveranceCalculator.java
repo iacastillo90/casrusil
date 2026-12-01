@@ -46,6 +46,7 @@ public final class SeveranceCalculator {
         if (ufPreviousMonthEnd == null || ufPreviousMonthEnd.signum() <= 0) {
             throw new IllegalArgumentException("Falta el valor de la UF del último día del mes anterior al pago");
         }
+        monthlyRemuneration = peso(monthlyRemuneration);
         BigDecimal capped = monthlyRemuneration.min(peso(severanceCapUf.multiply(ufPreviousMonthEnd)));
 
         Period service = Period.between(hireDate, terminationDate.plusDays(1));
