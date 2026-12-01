@@ -30,7 +30,7 @@ public class F22DraftService implements AnnualCloseUseCase {
         CompanyTaxProfile profile = taxProfileRepository.findByCompanyId(companyId)
                 .orElseThrow(() -> new com.casrusil.siierpai.shared.domain.exception.UnprocessableEntityException(
                         "No existe perfil tributario para la empresa " + companyId
-                                + ". Créalo en Configuración > Empresa > Perfil tributario (régimen y tasa PPM) antes de calcular el F22."));
+                                + ". Créalo en Configuración > Empresa > Perfil tributario (régimen y tasa PPM) antes de calcular el F22 (API: PUT /api/v1/annual-close/tax-profile)."));
                 
         // Real financial result from BalanceSheetService
         BalanceSheetReport balanceSheet = balanceSheetService.generateBalanceSheet(
@@ -49,7 +49,23 @@ public class F22DraftService implements AnnualCloseUseCase {
 
         BigDecimal rli = rliCalculatorService.calculateRLI(financialResult, companyId, fiscalYear);
 
-        BigDecimal idpc = idpcCalculatorService.calculateIDPC(rli, profile.getRegime());
+        com.casrusil.siierpai.modules.annual_close.domain.model.TaxRegime regime = profile.getRegime();
+        BigDecimal idpcRate = idpcCalculatorService.rateFor(regime, fiscalYear);
+        BigDecimal idpc = idpcCalculatorService.calculateIDPC(rli, regime, fiscalYear);
+        java.util.List<String> warnings = new java.util.ArrayList<>();
+        boolean monetaryCorrection = regime == com.casrusil.siierpai.modules.annual_close.domain.model.TaxRegime.REGIME_14A_SEMI_INTEGRADO;
+        if (monetaryCorrection) {
+            warnings.add("Régimen 14 A: corresponde corrección monetaria (arts. 32 y 41 LIR) y no está implementada; "
+                    + "el borrador no la incluye.");
+        } else {
+            // Pro Pyme (14 D N°3 y N°8): base de caja, sin corrección monetaria (SII, Regímenes Operación Renta 2025).
+            warnings.add("Régimen Pro Pyme: la base imponible se determina con ingresos percibidos y gastos "
+                    + "efectivamente pagados; este borrador usa el resultado contable devengado y debe ajustarse.");
+        }
+        if (regime == com.casrusil.siierpai.modules.annual_close.domain.model.TaxRegime.REGIME_14D8_PROPYME_TRANSPARENTE) {
+            warnings.add("Pro Pyme Transparente: la empresa está liberada de IDPC; la renta tributa en los propietarios "
+                    + "(no calculado aquí).");
+        }
 
         // PPM anual real: suma de los Pagos Provisionales Mensuales de los 12 meses del
         // ejercicio (tasa PPM del contribuyente aplicada a las ventas netas afectas de
@@ -68,6 +84,11 @@ public class F22DraftService implements AnnualCloseUseCase {
                 .calculatedTax(idpc)
                 .totalPPM(ppmTotal)
                 .taxToPayOrReturn(taxToPayOrReturn)
+                .regime(regime.name())
+                .idpcRate(idpcRate)
+                .baseCriterion("DEVENGADO")
+                .monetaryCorrectionApplies(monetaryCorrection)
+                .warnings(warnings)
                 .build();
     }
 
