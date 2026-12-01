@@ -60,14 +60,39 @@ public class CompanyController {
         return ResponseEntity.ok(updatedCompany);
     }
 
+    /**
+     * Perfil de la empresa activa. ADMIN recibe el perfil completo (el que edita en
+     * Configuración). ACCOUNTANT y SALES reciben solo los datos del emisor, en solo lectura,
+     * para mostrarlos en documentos (P6). Mismos nombres de campo en ambos casos.
+     */
     @GetMapping("/profile")
-    public ResponseEntity<Company> getProfile() {
+    @PreAuthorize("hasAnyRole('ADMIN','ACCOUNTANT','SALES')")
+    public ResponseEntity<?> getProfile() {
         CompanyId companyId = CompanyContext.getCompanyId();
         if (companyId == null) {
             return ResponseEntity.status(403).build();
         }
         Company company = companyService.getCompany(companyId);
-        return ResponseEntity.ok(company);
+        if (isAdmin()) {
+            return ResponseEntity.ok(company);
+        }
+        return ResponseEntity.ok(IssuerProfile.from(company));
+    }
+
+    private static boolean isAdmin() {
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext()
+                .getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+
+    /** Datos del emisor de la empresa activa (solo lectura). */
+    public record IssuerProfile(String rut, String razonSocial, String giro, String acteco, String comuna,
+            String commercialAddress, String email) {
+        static IssuerProfile from(Company company) {
+            return new IssuerProfile(company.getRut(), company.getRazonSocial(), company.getGiro(),
+                    company.getActeco(), company.getComuna(), company.getCommercialAddress(), company.getEmail());
+        }
     }
 
     @GetMapping("/users")

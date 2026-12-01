@@ -142,6 +142,8 @@ class MultiCompanyMembershipIntegrationTest extends BaseIntegrationTest {
                         byCompany.get(adminB.companyId.getValue()).get("membershipId").asText()))),
                 deVueltaEnA), 404);
         perform(auth(get("/api/v1/auth/me"), enB), 401);
+        // El token ya emitido para B deja de servir al instante en cualquier endpoint.
+        perform(auth(get("/api/v1/invoices"), enB), 401);
         assertEquals(2, me(login(contadorEmail)).get("companies").size());
     }
 
@@ -216,11 +218,15 @@ class MultiCompanyMembershipIntegrationTest extends BaseIntegrationTest {
                         "fullName", "Socio", "password", PASSWORD))), 200);
         invite(adminB, email, "ACCOUNTANT");
         accept(pendingToken(email, adminB.companyId), email);
-        UUID socioId = login(email).userId;
+        Session socioEnA = login(email);
+        UUID socioId = socioEnA.userId;
+        perform(auth(get("/api/v1/invoices"), socioEnA), 200);
 
         // A lo sube a TREASURER: en B sigue siendo ACCOUNTANT.
         perform(auth(put("/api/v1/sso/users/{id}/role", socioId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role\":\"TREASURER\"}"), adminA), 200);
+        // El token que ya tenía toma el rol nuevo sin esperar a que venza (TREASURER no lista facturas).
+        perform(auth(get("/api/v1/invoices"), socioEnA), 403);
         JsonNode me = me(login(email));
         Map<UUID, String> roles = new HashMap<>();
         me.get("companies").forEach(c -> roles.put(UUID.fromString(c.get("id").asText()), c.get("role").asText()));
@@ -234,6 +240,36 @@ class MultiCompanyMembershipIntegrationTest extends BaseIntegrationTest {
         // B no puede cambiar el rol de un usuario de A que no es miembro de B.
         perform(auth(put("/api/v1/sso/users/{id}/role", adminA.userId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role\":\"USER\"}"), adminB), 404);
+    }
+
+    @Test
+    void perfilDeLaEmpresa_soloLecturaDelEmisorParaContadorYVentas() throws Exception {
+        String stamp = UUID.randomUUID().toString().substring(0, 8);
+        String rut = rut(10, stamp);
+        Session admin = register(rut, "Perfil " + stamp, "perfil-" + stamp + "@example.com");
+
+        JsonNode full = json(perform(auth(get("/api/v1/company/profile"), admin), 200));
+        assertTrue(full.has("createdAt"), "ADMIN recibe el perfil completo");
+
+        for (String role : List.of("SALES", "ACCOUNTANT")) {
+            String email = role.toLowerCase() + "-perfil-" + stamp + "@example.com";
+            perform(auth(post("/api/v1/sso/users"), admin).contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(Map.of("email", email, "fullName", role,
+                            "password", PASSWORD, "role", role))), 200);
+            JsonNode issuer = json(perform(auth(get("/api/v1/company/profile"), login(email)), 200));
+            assertEquals(rut, issuer.get("rut").asText());
+            assertEquals("Perfil " + stamp, issuer.get("razonSocial").asText());
+            assertFalse(issuer.has("createdAt"), role + " recibe solo los datos del emisor");
+            // Solo lectura: no puede editar el perfil.
+            perform(auth(put("/api/v1/company/profile"), login(email)).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"razonSocial\":\"Hackeada\"}"), 403);
+        }
+
+        String auditor = "auditor-perfil-" + stamp + "@example.com";
+        perform(auth(post("/api/v1/sso/users"), admin).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", auditor, "fullName", "Auditor",
+                        "password", PASSWORD, "role", "AUDITOR"))), 200);
+        perform(auth(get("/api/v1/company/profile"), login(auditor)), 403);
     }
 
     // ------------------------------------------------------------------

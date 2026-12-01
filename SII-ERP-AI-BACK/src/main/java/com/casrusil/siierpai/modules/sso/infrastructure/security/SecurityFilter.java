@@ -2,7 +2,6 @@ package com.casrusil.siierpai.modules.sso.infrastructure.security;
 
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
-import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -62,10 +61,13 @@ public class SecurityFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final TokenBlacklistService tokenBlacklistService;
+    private final com.casrusil.siierpai.modules.sso.domain.port.out.CompanyMembershipRepository membershipRepository;
 
-    public SecurityFilter(JwtTokenProvider jwtTokenProvider, TokenBlacklistService tokenBlacklistService) {
+    public SecurityFilter(JwtTokenProvider jwtTokenProvider, TokenBlacklistService tokenBlacklistService,
+            com.casrusil.siierpai.modules.sso.domain.port.out.CompanyMembershipRepository membershipRepository) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.tokenBlacklistService = tokenBlacklistService;
+        this.membershipRepository = membershipRepository;
     }
 
     @Override
@@ -90,19 +92,36 @@ public class SecurityFilter extends OncePerRequestFilter {
 
         if (token != null && jwtTokenProvider.validateToken(token) && !tokenBlacklistService.isBlacklisted(token)) {
             try {
-                Claims claims = jwtTokenProvider.getClaims(token);
                 CompanyId companyId = jwtTokenProvider.getCompanyIdFromToken(token);
+                com.casrusil.siierpai.shared.domain.valueobject.UserId userId = jwtTokenProvider.getUserIdFromToken(token);
 
-                // Extraer el rol del token JWT y construir la authority de Spring Security.
-                // Esto habilita @PreAuthorize("hasRole('ADMIN')") y similares.
-                String role = claims.get("role", String.class);
-                List<SimpleGrantedAuthority> authorities = (role != null)
-                        ? List.of(new SimpleGrantedAuthority("ROLE_" + role))
-                        : List.of();
+                // P6: el rol NO se toma del JWT sino de la membresía vigente, en cada petición.
+                // Si al usuario lo quitaron de la empresa (o la empresa o el usuario están
+                // inactivos) el token deja de servir al instante (401); si le cambiaron el rol,
+                // rige el rol nuevo sin esperar a que el token venza.
+                java.util.Optional<com.casrusil.siierpai.modules.sso.domain.model.UserRole> role;
+                try {
+                    role = membershipRepository.findEffectiveRole(userId, companyId);
+                } catch (org.springframework.dao.DataAccessException dbError) {
+                    // Falla de base de datos (no "sin membresía"): se usa el rol firmado en el
+                    // JWT para no convertir una caída en 401 masivos. Mientras la base falle, el
+                    // endpoint tampoco puede leer datos. Queda registrado.
+                    log.warn("No se pudo verificar la membresía en {}; se usa el rol del token: {}",
+                            request.getRequestURI(), dbError.getMessage());
+                    String tokenRole = jwtTokenProvider.getClaims(token).get("role", String.class);
+                    role = java.util.Optional.ofNullable(tokenRole)
+                            .map(com.casrusil.siierpai.modules.sso.domain.model.UserRole::valueOf);
+                }
+                if (role.isEmpty()) {
+                    log.info("Token sin membresía vigente en {}: se trata como no autenticado", request.getRequestURI());
+                    SecurityContextHolder.clearContext();
+                    throw new NoActiveMembership();
+                }
+                List<SimpleGrantedAuthority> authorities =
+                        List.of(new SimpleGrantedAuthority("ROLE_" + role.get().name()));
 
                 UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(
-                                jwtTokenProvider.getUserIdFromToken(token), null, authorities);
+                        new UsernamePasswordAuthenticationToken(userId, null, authorities);
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authentication);
 
@@ -117,6 +136,8 @@ public class SecurityFilter extends OncePerRequestFilter {
                         });
                 return;
 
+            } catch (NoActiveMembership e) {
+                // sigue sin autenticación: el endpoint protegido responde 401
             } catch (Exception e) {
                 log.warn("Error procesando token JWT en {}: {}", request.getRequestURI(), e.getMessage());
                 SecurityContextHolder.clearContext();
@@ -124,6 +145,13 @@ public class SecurityFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /** Señal interna: el token es válido pero ya no hay membresía vigente para esa empresa. */
+    private static final class NoActiveMembership extends RuntimeException {
+        NoActiveMembership() {
+            super(null, null, false, false);
+        }
     }
 
     /**

@@ -23,7 +23,10 @@ class SecurityFilterMeTest {
 
     private final JwtTokenProvider jwtTokenProvider = mock(JwtTokenProvider.class);
     private final TokenBlacklistService tokenBlacklistService = mock(TokenBlacklistService.class);
-    private final SecurityFilter filter = new SecurityFilter(jwtTokenProvider, tokenBlacklistService);
+    private final com.casrusil.siierpai.modules.sso.domain.port.out.CompanyMembershipRepository membershipRepository =
+            mock(com.casrusil.siierpai.modules.sso.domain.port.out.CompanyMembershipRepository.class);
+    private final SecurityFilter filter = new SecurityFilter(jwtTokenProvider, tokenBlacklistService,
+            membershipRepository);
 
     @AfterEach
     void clearContext() {
@@ -41,6 +44,8 @@ class SecurityFilterMeTest {
         when(jwtTokenProvider.getCompanyIdFromToken("token")).thenReturn(companyId);
         when(jwtTokenProvider.getUserIdFromToken("token")).thenReturn(userId);
         when(tokenBlacklistService.isBlacklisted("token")).thenReturn(false);
+        when(membershipRepository.findEffectiveRole(userId, companyId))
+                .thenReturn(java.util.Optional.of(com.casrusil.siierpai.modules.sso.domain.model.UserRole.ADMIN));
 
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/auth/me");
         request.addHeader("Authorization", "Bearer token");
@@ -54,6 +59,52 @@ class SecurityFilterMeTest {
         assertEquals(userId, SecurityContextHolder.getContext().getAuthentication().getPrincipal());
         assertTrue(SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN")));
+    }
+
+    /** P6: el rol sale de la membresía vigente, no del JWT. */
+    @Test
+    void rolDeLaMembresiaVigente_noElDelToken() throws Exception {
+        UserId userId = UserId.generate();
+        CompanyId companyId = CompanyId.random();
+        stubToken(userId, companyId);
+        when(membershipRepository.findEffectiveRole(userId, companyId))
+                .thenReturn(java.util.Optional.of(com.casrusil.siierpai.modules.sso.domain.model.UserRole.AUDITOR));
+
+        filter.doFilter(request(), new MockHttpServletResponse(), (req, res) -> { });
+
+        assertTrue(SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+                .allMatch(authority -> authority.getAuthority().equals("ROLE_AUDITOR")));
+    }
+
+    /** P6: quitado de la empresa, el token ya emitido deja de autenticar al instante. */
+    @Test
+    void sinMembresiaVigente_elTokenNoAutentica() throws Exception {
+        UserId userId = UserId.generate();
+        CompanyId companyId = CompanyId.random();
+        stubToken(userId, companyId);
+        when(membershipRepository.findEffectiveRole(userId, companyId)).thenReturn(java.util.Optional.empty());
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+
+        filter.doFilter(request(), new MockHttpServletResponse(), (req, res) -> calls.incrementAndGet());
+
+        assertEquals(1, calls.get(), "la cadena sigue una sola vez, sin autenticación");
+        assertEquals(null, SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    private void stubToken(UserId userId, CompanyId companyId) {
+        Claims claims = mock(Claims.class);
+        when(claims.get("role", String.class)).thenReturn("ADMIN");
+        when(jwtTokenProvider.validateToken("token")).thenReturn(true);
+        when(jwtTokenProvider.getClaims("token")).thenReturn(claims);
+        when(jwtTokenProvider.getCompanyIdFromToken("token")).thenReturn(companyId);
+        when(jwtTokenProvider.getUserIdFromToken("token")).thenReturn(userId);
+        when(tokenBlacklistService.isBlacklisted("token")).thenReturn(false);
+    }
+
+    private static MockHttpServletRequest request() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/invoices");
+        request.addHeader("Authorization", "Bearer token");
+        return request;
     }
 
     @Test

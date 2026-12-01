@@ -68,6 +68,12 @@ class InvoiceControllerTest {
     @MockitoBean
     private com.casrusil.siierpai.modules.accounting.domain.port.out.AccountRepository accountRepository;
 
+    @MockitoBean
+    private com.casrusil.siierpai.modules.sso.domain.port.in.ManageCompanyUseCase companyService;
+
+    @MockitoBean
+    private com.casrusil.siierpai.modules.sso.domain.port.out.CompanyMembershipRepository membershipRepository;
+
     @Autowired
     public InvoiceControllerTest(MockMvc mockMvc, ObjectMapper objectMapper) {
         this.mockMvc = mockMvc;
@@ -96,6 +102,9 @@ class InvoiceControllerTest {
                 Collections.emptyList());
 
         when(createInvoiceUseCase.createInvoice(any(Invoice.class))).thenReturn(invoice);
+        when(companyService.getCompany(companyId)).thenReturn(new com.casrusil.siierpai.modules.sso.domain.model.Company(
+                companyId, "77777777-7", "Empresa de la Sesión SpA", "s@example.com", true, java.time.Instant.now(),
+                null, null, null, null, false, null, null, null));
 
         ScopedValue.where(CompanyContext.COMPANY_ID, companyId).run(() -> {
             try {
@@ -108,6 +117,10 @@ class InvoiceControllerTest {
                 ArgumentCaptor<Invoice> captor = ArgumentCaptor.forClass(Invoice.class);
                 verify(createInvoiceUseCase).createInvoice(captor.capture());
                 org.junit.jupiter.api.Assertions.assertEquals("Receptor SpA", captor.getValue().getReceiverName());
+                // P6: el emisor del request ("76123456-7", "Emisor SpA") se ignora; manda la empresa de la sesión.
+                org.junit.jupiter.api.Assertions.assertEquals("77777777-7", captor.getValue().getIssuerRut());
+                org.junit.jupiter.api.Assertions.assertEquals("Empresa de la Sesión SpA",
+                        captor.getValue().getBusinessName());
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }

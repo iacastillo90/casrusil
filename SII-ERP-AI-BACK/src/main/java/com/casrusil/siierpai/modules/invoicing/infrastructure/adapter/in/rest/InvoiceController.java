@@ -57,31 +57,38 @@ public class InvoiceController {
         private final UpdateInvoiceUseCase updateInvoiceUseCase;
         private final GetInvoiceAuditTrailUseCase getInvoiceAuditTrailUseCase;
 
+        private final com.casrusil.siierpai.modules.sso.domain.port.in.ManageCompanyUseCase companyService;
+
         public InvoiceController(CreateInvoiceUseCase createInvoiceUseCase,
                         SearchInvoicesUseCase searchInvoicesUseCase,
                         InvoiceDispatchService invoiceDispatchService,
                         ManageInvoiceUseCase manageInvoiceUseCase,
                         UpdateInvoiceUseCase updateInvoiceUseCase,
-                        GetInvoiceAuditTrailUseCase getInvoiceAuditTrailUseCase) {
+                        GetInvoiceAuditTrailUseCase getInvoiceAuditTrailUseCase,
+                        com.casrusil.siierpai.modules.sso.domain.port.in.ManageCompanyUseCase companyService) {
                 this.createInvoiceUseCase = createInvoiceUseCase;
                 this.searchInvoicesUseCase = searchInvoicesUseCase;
                 this.invoiceDispatchService = invoiceDispatchService;
                 this.manageInvoiceUseCase = manageInvoiceUseCase;
                 this.updateInvoiceUseCase = updateInvoiceUseCase;
                 this.getInvoiceAuditTrailUseCase = getInvoiceAuditTrailUseCase;
+                this.companyService = companyService;
         }
 
         @PostMapping
         public ResponseEntity<Invoice> createInvoice(@Valid @RequestBody CreateInvoiceRequest request) {
                 CompanyId companyId = CompanyContext.requireCompanyId();
+                // P6: el emisor es SIEMPRE la empresa de la sesión. rutEmisor y razonSocialEmisor
+                // del request se ignoran (se aceptan solo por compatibilidad con el front).
+                var emisor = companyService.getCompany(companyId);
                 Invoice invoice = Invoice.create(
                                 companyId,
                                 InvoiceType.fromCode(request.tipoDte()),
                                 null, // El folio se asigna server-side desde el CAF correspondiente
-                                request.rutEmisor(),
+                                emisor.getRut(),
                                 request.rutReceptor() != null ? request.rutReceptor() : "66.666.666-6", // Fallback or
                                                                                                         // require it
-                                request.razonSocialEmisor(),
+                                emisor.getRazonSocial(),
                                 request.fechaEmision(),
                                 request.montoNeto(),
                                 request.montoIva(),
@@ -114,7 +121,13 @@ public class InvoiceController {
         @PutMapping("/{id}")
         public ResponseEntity<Invoice> updateInvoice(@PathVariable UUID id,
                         @RequestBody UpdateInvoiceRequest request) {
-                return ResponseEntity.ok(updateInvoiceUseCase.updateInvoice(id, request.toCommand()));
+                // P6: en una venta el emisor es la empresa; no se acepta cambiarlo desde el request.
+                Invoice existing = manageInvoiceUseCase.getInvoice(id);
+                UpdateInvoiceRequest effective = existing.getTransactionType()
+                                == com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType.SALE
+                                                ? request.withoutIssuer()
+                                                : request;
+                return ResponseEntity.ok(updateInvoiceUseCase.updateInvoice(id, effective.toCommand()));
         }
 
         @GetMapping("/{id}/audit-trail")
@@ -189,15 +202,13 @@ public class InvoiceController {
                         @Max(value = 112, message = "Tipo DTE máximo es 112")
                         Integer tipoDte,
 
-                        @NotBlank(message = "El RUT del emisor es obligatorio")
-                        @Pattern(regexp = "^\\d{1,8}-[\\dkK]$", message = "Formato de RUT inválido (ej: 12345678-9)")
+                        /** Ignorado: el emisor es la empresa de la sesión (P6). Se acepta por compatibilidad. */
                         String rutEmisor,
 
                         @Pattern(regexp = "^\\d{1,8}-[\\dkK]$", message = "Formato de RUT receptor inválido")
                         String rutReceptor,
 
-                        @NotBlank(message = "La razón social del emisor es obligatoria")
-                        @Size(max = 100, message = "Razón social máxima de 100 caracteres")
+                        /** Ignorado: el emisor es la empresa de la sesión (P6). Se acepta por compatibilidad. */
                         String razonSocialEmisor,
 
                         @NotNull(message = "La fecha de emisión es obligatoria")
