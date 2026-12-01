@@ -45,7 +45,10 @@ class PayrollPayslipIsolationTest {
             payslipRepository,
             mock(ApplicationEventPublisher.class),
             mock(com.casrusil.siierpai.modules.payroll.infrastructure.previred.PreviredFileGenerator.class),
-            mock(com.casrusil.siierpai.modules.payroll.domain.port.TaxParameterProviderPort.class));
+            mock(com.casrusil.siierpai.modules.payroll.domain.port.TaxParameterProviderPort.class),
+                new com.casrusil.siierpai.modules.payroll.support.InMemoryLegalParameters(),
+                new com.casrusil.siierpai.modules.payroll.infrastructure.lre.LreFileGenerator(),
+                org.mockito.Mockito.mock(com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository.class));
 
     @AfterEach
     void clearSecurity() {

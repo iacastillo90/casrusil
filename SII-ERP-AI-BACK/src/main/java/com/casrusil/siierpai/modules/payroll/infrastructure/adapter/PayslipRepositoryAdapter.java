@@ -59,6 +59,23 @@ public class PayslipRepositoryAdapter implements PayslipRepositoryPort {
         entity.setSingleTax(domain.getSingleTax());
         entity.setTotalDiscounts(domain.getTotalDiscounts());
         entity.setNetSalary(domain.getNetSalary());
+        entity.setWorkedDays(domain.getWorkedDays());
+        entity.setOvertimeHours(domain.getOvertimeHours());
+        entity.setOvertimePay(domain.getOvertimePay());
+        entity.setOtherTaxableIncome(domain.getOtherTaxableIncome());
+        entity.setMealAllowance(domain.getMealAllowance());
+        entity.setTransportAllowance(domain.getTransportAllowance());
+        entity.setFamilyAllowance(domain.getFamilyAllowance());
+        entity.setFamilyAllowanceBracket(domain.getFamilyAllowanceBracket());
+        entity.setAfpTaxableBase(domain.getAfpTaxableBase());
+        entity.setAfcTaxableBase(domain.getAfcTaxableBase());
+        entity.setHealthLegalDiscount(domain.getHealthLegalDiscount());
+        entity.setTaxBase(domain.getTaxBase());
+        entity.setEmployerAfc(domain.getEmployerAfc());
+        entity.setEmployerSis(domain.getEmployerSis());
+        entity.setEmployerAfpIndividual(domain.getEmployerAfpIndividual());
+        entity.setEmployerLifeExpectancy(domain.getEmployerLifeExpectancy());
+        entity.setEmployerProtectedReturn(domain.getEmployerProtectedReturn());
         return entity;
     }
     
@@ -78,6 +95,23 @@ public class PayslipRepositoryAdapter implements PayslipRepositoryPort {
                 .singleTax(entity.getSingleTax())
                 .totalDiscounts(entity.getTotalDiscounts())
                 .netSalary(entity.getNetSalary())
+                .workedDays(entity.getWorkedDays())
+                .overtimeHours(entity.getOvertimeHours())
+                .overtimePay(entity.getOvertimePay())
+                .otherTaxableIncome(entity.getOtherTaxableIncome())
+                .mealAllowance(entity.getMealAllowance())
+                .transportAllowance(entity.getTransportAllowance())
+                .familyAllowance(entity.getFamilyAllowance())
+                .familyAllowanceBracket(entity.getFamilyAllowanceBracket())
+                .afpTaxableBase(entity.getAfpTaxableBase())
+                .afcTaxableBase(entity.getAfcTaxableBase())
+                .healthLegalDiscount(entity.getHealthLegalDiscount())
+                .taxBase(entity.getTaxBase())
+                .employerAfc(entity.getEmployerAfc())
+                .employerSis(entity.getEmployerSis())
+                .employerAfpIndividual(entity.getEmployerAfpIndividual())
+                .employerLifeExpectancy(entity.getEmployerLifeExpectancy())
+                .employerProtectedReturn(entity.getEmployerProtectedReturn())
                 .build();
     }
 }

@@ -25,6 +25,27 @@ public class Payslip {
     private BigDecimal unemploymentInsurance; // AFC
     private BigDecimal singleTax; // Impuesto Único 2da Categoría
     
+    // Detalle (nuevos)
+    private Integer workedDays;
+    private BigDecimal overtimeHours;
+    private BigDecimal overtimePay;
+    private BigDecimal otherTaxableIncome;
+    private BigDecimal mealAllowance;
+    private BigDecimal transportAllowance;
+    private BigDecimal familyAllowance;
+    private String familyAllowanceBracket; // A, B, C, D
+    private BigDecimal afpTaxableBase;    // imponible con tope AFP/salud
+    private BigDecimal afcTaxableBase;    // imponible con tope AFC
+    private BigDecimal healthLegalDiscount; // 7% legal (rebajable del impuesto)
+    private BigDecimal taxBase;           // base del impuesto único
+
+    // Aportes del empleador (no se descuentan al trabajador)
+    private BigDecimal employerAfc;
+    private BigDecimal employerSis;
+    private BigDecimal employerAfpIndividual;
+    private BigDecimal employerLifeExpectancy;
+    private BigDecimal employerProtectedReturn;
+
     // Totales
     private BigDecimal totalDiscounts;
     private BigDecimal netSalary; // Sueldo Líquido a pagar

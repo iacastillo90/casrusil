@@ -39,4 +39,15 @@ public interface PayrollUseCase {
      * @return sólo las liquidaciones de ese empleado
      */
     List<PayslipResponse> getMyPayslips(String companyId, java.util.UUID userId);
+
+    /** Calcula el finiquito de un trabajador de la empresa según la causal. */
+    com.casrusil.siierpai.modules.payroll.domain.model.SeveranceResult calculateSeverance(
+            com.casrusil.siierpai.modules.payroll.domain.dto.SeveranceRequest request, String companyId);
+
+    /** Libro de Remuneraciones Electrónico (DT) del período, ya calculado. */
+    LreFile generateLreFile(PayrollProcessRequest request, String companyId);
+
+    /** Archivo LRE con el nombre que exige la DT (rutempleador_aaaamm). */
+    record LreFile(String fileName, byte[] content) {
+    }
 }

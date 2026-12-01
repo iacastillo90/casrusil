@@ -64,6 +64,29 @@ public class PayrollController {
     }
 
     /**
+     * Libro de Remuneraciones Electrónico (Dirección del Trabajo) del período:
+     * CSV separado por punto y coma, ANSI, nombre rutempleador_aaaamm.csv.
+     */
+    @PostMapping("/lre/export")
+    public ResponseEntity<byte[]> exportLreFile(@Valid @RequestBody PayrollProcessRequest request) {
+        PayrollUseCase.LreFile file = payrollUseCase.generateLreFile(request, currentCompany());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + file.fileName() + "\"")
+                .contentType(MediaType.parseMediaType("text/csv;charset=windows-1252"))
+                .body(file.content());
+    }
+
+    /**
+     * Calcula un finiquito (indemnización por años de servicio, aviso previo y
+     * feriado proporcional) según la causal. No guarda nada.
+     */
+    @PostMapping("/severance/calculate")
+    public ResponseEntity<com.casrusil.siierpai.modules.payroll.domain.model.SeveranceResult> calculateSeverance(
+            @Valid @RequestBody com.casrusil.siierpai.modules.payroll.domain.dto.SeveranceRequest request) {
+        return ResponseEntity.ok(payrollUseCase.calculateSeverance(request, currentCompany()));
+    }
+
+    /**
      * Lista los empleados de la empresa actual.
      *
      * @return empleados con id, nombre, RUT, sueldo base, AFP e Isapre
