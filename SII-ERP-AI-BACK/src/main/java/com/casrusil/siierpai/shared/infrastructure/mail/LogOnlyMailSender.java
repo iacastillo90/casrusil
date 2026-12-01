@@ -30,8 +30,7 @@ public class LogOnlyMailSender extends JavaMailSenderImpl {
     protected void doSend(MimeMessage[] mimeMessages, Object[] originalMessages) throws MailException {
         for (MimeMessage message : mimeMessages) {
             try {
-                logger.info("[e2e] Correo NO enviado (perfil e2e). Para: {} | Asunto: {}\n{}",
-                        recipients(message), message.getSubject(), truncate(text(message)));
+                logger.info("[e2e] Correo NO enviado (perfil e2e). {}", describe(message));
             } catch (MessagingException | IOException e) {
                 throw new MailPreparationException("No se pudo leer el correo para el log", e);
             }
@@ -52,13 +51,20 @@ public class LogOnlyMailSender extends JavaMailSenderImpl {
         return Arrays.stream(all).map(Address::toString).collect(Collectors.joining(", "));
     }
 
+    /** Destinatarios, asunto y texto del correo, tal como se escriben en el log. */
+    static String describe(MimeMessage message) throws MessagingException, IOException {
+        return "Para: " + recipients(message) + " | Asunto: " + message.getSubject() + "\n"
+                + truncate(text(message));
+    }
+
+    /*
+     * Se decide por el tipo del contenido y no por el Content-Type: antes de
+     * saveChanges() un MimeMessage armado con MimeMessageHelper todavía no tiene
+     * ese header y JavaMail lo reporta como text/plain.
+     */
     private static String text(Part part) throws MessagingException, IOException {
-        if (part.isMimeType("text/*")) {
-            Object content = part.getContent();
-            return content == null ? "" : content.toString();
-        }
-        if (part.isMimeType("multipart/*")) {
-            Multipart multipart = (Multipart) part.getContent();
+        Object content = part.getContent();
+        if (content instanceof Multipart multipart) {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < multipart.getCount(); i++) {
                 Part child = multipart.getBodyPart(i);
@@ -69,6 +75,9 @@ public class LogOnlyMailSender extends JavaMailSenderImpl {
                 }
             }
             return sb.toString();
+        }
+        if (content instanceof String str) {
+            return str.endsWith("\n") ? str : str + "\n";
         }
         return "";
     }
