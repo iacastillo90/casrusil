@@ -84,7 +84,7 @@ export default function SustainabilityDashboardPage() {
             <div className="grid gap-6 md:grid-cols-3">
                 {/* Eco-Score Gauge */}
                 <div className="md:col-span-1">
-                    <EcoScoreGauge score={greenPassport.ecoScore} />
+                    <EcoScoreGauge score={greenPassport.ecoScore} hasData={greenPassport.hasEcoData} />
                 </div>
 
                 {/* Purchase Metrics */}

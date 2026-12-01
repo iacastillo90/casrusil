@@ -7,15 +7,12 @@ import { users } from './helpers';
  * /login con el aviso visible.
  */
 /*
- * Hoy el aviso no aparece: con la cookie inválida, la primera petición que
- * responde 401 (p. ej. GET /sii/status del header) dispara el interceptor de
- * lib/axios.ts:43-47, que llama logout() (no expireSession()) y redirige a
- * /login abortando las peticiones del SessionGuard. sessionExpired nunca se
- * marca y LoginForm no muestra el toast.
+ * Regresión de #42: el interceptor 401 de lib/axios.ts llamaba logout() (no
+ * expireSession()) y el aviso nunca aparecía. Ahora cualquier 401 marca
+ * sessionExpired, borra la cookie y redirige a /login?expired=1.
  * Bug: https://github.com/iacastillo90/casrusil/issues/42
  */
 test('sesión expirada vuelve a /login con aviso', async ({ page, context }) => {
-  test.fail(true, 'Bug del producto: https://github.com/iacastillo90/casrusil/issues/42');
   const { admin, companyId } = users();
 
   await context.addCookies([

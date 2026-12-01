@@ -52,17 +52,15 @@ test.describe.serial('facturación con folios reales', () => {
    * emitir" crea la factura, una sola vez.
    *
    * <p>
-   * Hoy el tercer "Siguiente" ya hace POST /invoices: en InvoiceForm.tsx
-   * :688-693 el botón "Siguiente" (type=button) y "Emitir documento"
-   * (type=submit) ocupan la misma posición, React reutiliza el mismo <button>
-   * y al pasar al último paso dentro del mismo click el navegador ejecuta el
-   * submit. Resultado: se emite sin revisión y, al pulsar "Emitir", se emite
-   * otra factura (dos folios consumidos por una venta).
+   * Regresión de #40: el tercer "Siguiente" hacía POST /invoices porque React
+   * reutilizaba el mismo <button> y le cambiaba el type a submit dentro del
+   * mismo clic (dos folios por venta). Ahora el formulario nunca emite por
+   * submit nativo: solo el clic en "Emitir documento", con candado contra
+   * doble envío.
    * Bug: https://github.com/iacastillo90/casrusil/issues/40
    * </p>
    */
   test('invoices/new emite una factura por pasos', async ({ page }) => {
-    test.fail(true, 'Bug del producto: https://github.com/iacastillo90/casrusil/issues/40');
     const { admin } = users();
     const emisiones: string[] = [];
     page.on('request', (r) => {
@@ -90,7 +88,9 @@ test.describe.serial('facturación con folios reales', () => {
     expect(emisiones, 'El paso Totales no debe emitir').toHaveLength(0);
 
     const emision = page.waitForResponse((r) => r.url().endsWith('/api/v1/invoices') && r.request().method() === 'POST');
-    await page.getByRole('button', { name: /Emitir documento/i }).click();
+    // Doble clic a propósito: el candado contra doble envío debe dejar salir
+    // un solo POST (una venta = un folio).
+    await page.getByRole('button', { name: /Emitir documento/i }).dblclick();
     const respuesta = await emision;
     expect(respuesta.status(), await respuesta.text()).toBe(200);
 

@@ -9,6 +9,11 @@ export interface CompanyProfile {
     phone: string;
     website: string;
     logoUrl?: string;
+    /** Giro comercial (lo exige el SII en los DTE). */
+    giro: string;
+    /** Código de actividad económica del SII. */
+    acteco: string;
+    comuna: string;
     isProfileComplete: boolean;
 }
 
@@ -52,6 +57,9 @@ export const companyProfileSchema = z.object({
     email: z.string().email("Email inválido"),
     phone: z.string().min(8, "Teléfono inválido"),
     website: z.string().url("URL inválida").optional().or(z.literal("")),
+    giro: z.string().min(3, "El giro es requerido por el SII"),
+    acteco: z.string().regex(/^\d{6}$/, "El código de actividad (acteco) tiene 6 dígitos"),
+    comuna: z.string().min(2, "La comuna es requerida"),
 });
 
 export const inviteUserSchema = z.object({

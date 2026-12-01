@@ -14,5 +14,5 @@
  * import api from '@/lib/axios';
  * import { api } from '@/lib/api';
  */
-export { default, default as api, apiClient } from './axios';
+export { default, default as api, apiClient, HttpError, httpStatusOf, expireSessionAndRedirect } from './axios';
 export type { ApiResponse, ApiError } from './axios';
