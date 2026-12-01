@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
+import com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException;
 
 /**
  * Service for managing charger maintenance.
@@ -28,18 +30,22 @@ public class MaintenanceService {
 
     private final MaintenanceRecordRepository maintenanceRecordRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final com.casrusil.siierpai.modules.energy.domain.port.out.ChargingStationRepository stationRepository;
 
     public MaintenanceService(
             MaintenanceRecordRepository maintenanceRecordRepository,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            com.casrusil.siierpai.modules.energy.domain.port.out.ChargingStationRepository stationRepository) {
         this.maintenanceRecordRepository = maintenanceRecordRepository;
         this.eventPublisher = eventPublisher;
+        this.stationRepository = stationRepository;
     }
 
     /**
      * Schedules maintenance for a station.
      */
     public MaintenanceRecord scheduleMaintenance(
+            UUID companyId,
             StationId stationId,
             MaintenanceType type,
             LocalDateTime scheduledDate,
@@ -48,7 +54,16 @@ public class MaintenanceService {
         logger.info("Scheduling {} maintenance for station {} on {}",
                 type, stationId, scheduledDate);
 
+        // C7 / P6: solo se agenda en una estación de la empresa; otra empresa = inexistente.
+        boolean ownStation = stationRepository.findById(stationId)
+                .map(st -> companyId.equals(st.getCompanyId()))
+                .orElse(false);
+        if (!ownStation) {
+            throw new ResourceNotFoundException("Estación no encontrada");
+        }
+
         MaintenanceRecord record = MaintenanceRecord.schedule(
+                companyId,
                 stationId,
                 type,
                 scheduledDate,
@@ -70,11 +85,11 @@ public class MaintenanceService {
     /**
      * Starts a maintenance task.
      */
-    public MaintenanceRecord startMaintenance(MaintenanceRecordId id, String technician) {
+    public MaintenanceRecord startMaintenance(UUID companyId, MaintenanceRecordId id, String technician) {
         logger.info("Starting maintenance {} with technician {}", id, technician);
 
-        MaintenanceRecord record = maintenanceRecordRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Maintenance record not found: " + id));
+        MaintenanceRecord record = maintenanceRecordRepository.findByIdAndCompanyId(id, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Mantención no encontrada"));
 
         record.start(technician);
         MaintenanceRecord saved = maintenanceRecordRepository.save(record);
@@ -93,14 +108,15 @@ public class MaintenanceService {
      * Completes a maintenance task.
      */
     public MaintenanceRecord completeMaintenance(
+            UUID companyId,
             MaintenanceRecordId id,
             String notes,
             BigDecimal cost) {
 
         logger.info("Completing maintenance {}", id);
 
-        MaintenanceRecord record = maintenanceRecordRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Maintenance record not found: " + id));
+        MaintenanceRecord record = maintenanceRecordRepository.findByIdAndCompanyId(id, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Mantención no encontrada"));
 
         record.complete(notes, cost);
         MaintenanceRecord saved = maintenanceRecordRepository.save(record);
@@ -119,11 +135,11 @@ public class MaintenanceService {
     /**
      * Marks maintenance as failed.
      */
-    public MaintenanceRecord failMaintenance(MaintenanceRecordId id, String notes) {
+    public MaintenanceRecord failMaintenance(UUID companyId, MaintenanceRecordId id, String notes) {
         logger.warn("Marking maintenance {} as failed", id);
 
-        MaintenanceRecord record = maintenanceRecordRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Maintenance record not found: " + id));
+        MaintenanceRecord record = maintenanceRecordRepository.findByIdAndCompanyId(id, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Mantención no encontrada"));
 
         record.fail(notes);
         MaintenanceRecord saved = maintenanceRecordRepository.save(record);
@@ -141,11 +157,11 @@ public class MaintenanceService {
     /**
      * Cancels a maintenance task.
      */
-    public MaintenanceRecord cancelMaintenance(MaintenanceRecordId id, String reason) {
+    public MaintenanceRecord cancelMaintenance(UUID companyId, MaintenanceRecordId id, String reason) {
         logger.info("Cancelling maintenance {}: {}", id, reason);
 
-        MaintenanceRecord record = maintenanceRecordRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Maintenance record not found: " + id));
+        MaintenanceRecord record = maintenanceRecordRepository.findByIdAndCompanyId(id, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Mantención no encontrada"));
 
         record.cancel(reason);
         MaintenanceRecord saved = maintenanceRecordRepository.save(record);
@@ -164,27 +180,27 @@ public class MaintenanceService {
      * Gets maintenance history for a station.
      */
     @Transactional(readOnly = true)
-    public List<MaintenanceRecord> getMaintenanceHistory(StationId stationId) {
-        return maintenanceRecordRepository.findByStationId(stationId);
+    public List<MaintenanceRecord> getMaintenanceHistory(UUID companyId, StationId stationId) {
+        return maintenanceRecordRepository.findByStationIdAndCompanyId(stationId, companyId);
     }
 
     /**
      * Gets upcoming scheduled maintenance.
      */
     @Transactional(readOnly = true)
-    public List<MaintenanceRecord> getUpcomingMaintenance(int days) {
+    public List<MaintenanceRecord> getUpcomingMaintenance(UUID companyId, int days) {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime future = now.plusDays(days);
 
-        return maintenanceRecordRepository.findScheduledBetween(now, future);
+        return maintenanceRecordRepository.findScheduledBetween(companyId, now, future);
     }
 
     /**
      * Gets overdue maintenance tasks.
      */
     @Transactional(readOnly = true)
-    public List<MaintenanceRecord> getOverdueMaintenance() {
-        List<MaintenanceRecord> overdue = maintenanceRecordRepository.findOverdue();
+    public List<MaintenanceRecord> getOverdueMaintenance(UUID companyId) {
+        List<MaintenanceRecord> overdue = maintenanceRecordRepository.findOverdue(companyId);
 
         // Publish events for newly detected overdue maintenance
         overdue.forEach(record -> {
@@ -203,16 +219,16 @@ public class MaintenanceService {
      * Gets maintenance records by status.
      */
     @Transactional(readOnly = true)
-    public List<MaintenanceRecord> getMaintenanceByStatus(MaintenanceStatus status) {
-        return maintenanceRecordRepository.findByStatus(status);
+    public List<MaintenanceRecord> getMaintenanceByStatus(UUID companyId, MaintenanceStatus status) {
+        return maintenanceRecordRepository.findByStatusAndCompanyId(status, companyId);
     }
 
     /**
      * Generates maintenance summary for a station.
      */
     @Transactional(readOnly = true)
-    public MaintenanceSummary getMaintenanceSummary(StationId stationId) {
-        List<MaintenanceRecord> records = maintenanceRecordRepository.findByStationId(stationId);
+    public MaintenanceSummary getMaintenanceSummary(UUID companyId, StationId stationId) {
+        List<MaintenanceRecord> records = maintenanceRecordRepository.findByStationIdAndCompanyId(stationId, companyId);
 
         long totalMaintenance = records.size();
         long completedMaintenance = records.stream()

@@ -22,6 +22,10 @@ public class SustainabilityRecordEntity {
     @JoinColumn(name = "invoice_id", nullable = false, unique = true)
     private InvoiceEntity invoice;
 
+    /** C7 / P6: empresa de la factura que originó el registro. NULL solo en filas huérfanas previas a la migración. */
+    @Column(name = "company_id")
+    private UUID companyId;
+
     @Column(name = "carbon_footprint_kg", nullable = false)
     private BigDecimal carbonFootprintKg;
 
@@ -41,6 +45,7 @@ public class SustainabilityRecordEntity {
             Double confidenceScore) {
         this.id = id;
         this.invoice = invoice;
+        this.companyId = invoice != null ? invoice.getCompanyId() : null;
         this.carbonFootprintKg = carbonFootprintKg;
         this.categoryName = categoryName;
         this.confidenceScore = confidenceScore;
@@ -53,6 +58,14 @@ public class SustainabilityRecordEntity {
 
     public void setId(UUID id) {
         this.id = id;
+    }
+
+    public UUID getCompanyId() {
+        return companyId;
+    }
+
+    public void setCompanyId(UUID companyId) {
+        this.companyId = companyId;
     }
 
     public InvoiceEntity getInvoice() {

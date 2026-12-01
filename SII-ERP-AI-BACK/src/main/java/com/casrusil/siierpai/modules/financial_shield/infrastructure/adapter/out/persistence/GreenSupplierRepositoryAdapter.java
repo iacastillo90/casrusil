@@ -18,8 +18,10 @@ public class GreenSupplierRepositoryAdapter implements GreenSupplierRepository {
     }
 
     @Override
-    public Optional<String> findGreenAlternativeByCategory(String category) {
-        List<GreenSupplierEntity> suppliers = repository.findByCategoryIgnoreCase(category);
+    public Optional<String> findGreenAlternativeByCategory(
+            com.casrusil.siierpai.shared.domain.valueobject.CompanyId companyId, String category) {
+        List<GreenSupplierEntity> suppliers = repository.findByCompanyIdAndCategoryIgnoreCase(companyId.getValue(),
+                category);
         if (suppliers.isEmpty()) {
             return Optional.empty();
         }

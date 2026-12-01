@@ -57,6 +57,7 @@ public class MaintenanceController {
                 request.type(), request.stationId(), request.scheduledDate());
 
         MaintenanceRecord record = maintenanceService.scheduleMaintenance(
+                company(),
                 StationId.of(request.stationId()),
                 request.type(),
                 request.scheduledDate(),
@@ -77,6 +78,7 @@ public class MaintenanceController {
         logger.info("Starting maintenance {} with technician {}", id, request.technician());
 
         MaintenanceRecord record = maintenanceService.startMaintenance(
+                company(),
                 MaintenanceRecordId.of(id),
                 request.technician());
 
@@ -103,6 +105,7 @@ public class MaintenanceController {
         logger.info("Completing maintenance {}", id);
 
         MaintenanceRecord record = maintenanceService.completeMaintenance(
+                company(),
                 MaintenanceRecordId.of(id),
                 request.notes(),
                 request.cost());
@@ -130,6 +133,7 @@ public class MaintenanceController {
         logger.info("Cancelling maintenance {}: {}", id, reason);
 
         MaintenanceRecord record = maintenanceService.cancelMaintenance(
+                company(),
                 MaintenanceRecordId.of(id),
                 reason);
 
@@ -148,6 +152,7 @@ public class MaintenanceController {
         logger.warn("Marking maintenance {} as failed: {}", id, notes);
 
         MaintenanceRecord record = maintenanceService.failMaintenance(
+                company(),
                 MaintenanceRecordId.of(id),
                 notes);
 
@@ -174,10 +179,10 @@ public class MaintenanceController {
 
         if (stationId != null) {
             logger.debug("Fetching maintenance history for station {}", stationId);
-            records = maintenanceService.getMaintenanceHistory(StationId.of(stationId));
+            records = maintenanceService.getMaintenanceHistory(company(), StationId.of(stationId));
         } else if (status != null) {
             logger.debug("Fetching maintenance tasks with status {}", status);
-            records = maintenanceService.getMaintenanceByStatus(status);
+            records = maintenanceService.getMaintenanceByStatus(company(), status);
         } else {
             return ResponseEntity.badRequest().build();
         }
@@ -197,7 +202,7 @@ public class MaintenanceController {
 
         logger.debug("Fetching upcoming maintenance for next {} days", days);
 
-        List<MaintenanceRecord> records = maintenanceService.getUpcomingMaintenance(days);
+        List<MaintenanceRecord> records = maintenanceService.getUpcomingMaintenance(company(), days);
         return ResponseEntity.ok(records.stream()
                 .map(MaintenanceRecordDto::from)
                 .toList());
@@ -212,7 +217,7 @@ public class MaintenanceController {
 
         logger.debug("Fetching overdue maintenance tasks");
 
-        List<MaintenanceRecord> records = maintenanceService.getOverdueMaintenance();
+        List<MaintenanceRecord> records = maintenanceService.getOverdueMaintenance(company());
         return ResponseEntity.ok(records.stream()
                 .map(MaintenanceRecordDto::from)
                 .toList());
@@ -228,7 +233,12 @@ public class MaintenanceController {
 
         logger.debug("Fetching maintenance summary for station {}", stationId);
 
-        var summary = maintenanceService.getMaintenanceSummary(StationId.of(stationId));
+        var summary = maintenanceService.getMaintenanceSummary(company(), StationId.of(stationId));
         return ResponseEntity.ok(MaintenanceSummaryDto.from(summary));
+    }
+
+    /** C7 / P6: la empresa sale siempre del JWT (CompanyContext). */
+    private static UUID company() {
+        return com.casrusil.siierpai.shared.infrastructure.context.CompanyContext.requireCompanyId().getValue();
     }
 }

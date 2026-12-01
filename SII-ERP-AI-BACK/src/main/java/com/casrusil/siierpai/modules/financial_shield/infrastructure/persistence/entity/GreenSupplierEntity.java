@@ -15,6 +15,10 @@ public class GreenSupplierEntity {
     private String name;
     private String category;
     private String certificationLevel;
+
+    /** C7 / P6: empresa dueña del registro. NULL solo en filas previas a la migración, que nadie ve. */
+    @jakarta.persistence.Column(name = "company_id")
+    private UUID companyId;
     
     public GreenSupplierEntity() {}
     
@@ -34,6 +38,8 @@ public class GreenSupplierEntity {
     public String getCategory() { return category; }
     public void setCategory(String category) { this.category = category; }
     
+    public UUID getCompanyId() { return companyId; }
+    public void setCompanyId(UUID companyId) { this.companyId = companyId; }
     public String getCertificationLevel() { return certificationLevel; }
     public void setCertificationLevel(String certificationLevel) { this.certificationLevel = certificationLevel; }
 }

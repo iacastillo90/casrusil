@@ -12,13 +12,13 @@ import java.util.UUID;
 
 public interface SustainabilityRecordRepository extends JpaRepository<SustainabilityRecordEntity, UUID> {
 
-    // C5: la tabla no tiene company_id; la empresa sale de la factura que originó el registro.
-    @Query("SELECT SUM(s.carbonFootprintKg) FROM SustainabilityRecordEntity s WHERE s.invoice.companyId = :companyId AND s.calculatedAt BETWEEN :startDate AND :endDate")
+    // C5 / C7: filtra por la columna company_id (copiada de la factura al guardar; backfill en la migración).
+    @Query("SELECT SUM(s.carbonFootprintKg) FROM SustainabilityRecordEntity s WHERE s.companyId = :companyId AND s.calculatedAt BETWEEN :startDate AND :endDate")
     BigDecimal sumCarbonFootprintBetween(@Param("companyId") UUID companyId,
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate);
 
-    @Query("SELECT s.categoryName, SUM(s.carbonFootprintKg) FROM SustainabilityRecordEntity s WHERE s.invoice.companyId = :companyId AND s.calculatedAt BETWEEN :startDate AND :endDate GROUP BY s.categoryName ORDER BY SUM(s.carbonFootprintKg) DESC")
+    @Query("SELECT s.categoryName, SUM(s.carbonFootprintKg) FROM SustainabilityRecordEntity s WHERE s.companyId = :companyId AND s.calculatedAt BETWEEN :startDate AND :endDate GROUP BY s.categoryName ORDER BY SUM(s.carbonFootprintKg) DESC")
     List<Object[]> findTopEmittingCategoriesBetween(@Param("companyId") UUID companyId,
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate);

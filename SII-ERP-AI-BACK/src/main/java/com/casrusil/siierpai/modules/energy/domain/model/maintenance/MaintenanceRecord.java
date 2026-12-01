@@ -14,6 +14,8 @@ import java.util.Objects;
 public class MaintenanceRecord {
     private final MaintenanceRecordId id;
     private final StationId stationId;
+    /** Empresa dueña de la estación (C7 / P6). NULL solo en filas huérfanas previas a la migración. */
+    private final java.util.UUID companyId;
     private final MaintenanceType type;
     private MaintenanceStatus status;
     private final LocalDateTime scheduledDate;
@@ -29,6 +31,7 @@ public class MaintenanceRecord {
     private MaintenanceRecord(Builder builder) {
         this.id = Objects.requireNonNull(builder.id, "Maintenance record ID is required");
         this.stationId = Objects.requireNonNull(builder.stationId, "Station ID is required");
+        this.companyId = builder.companyId;
         this.type = Objects.requireNonNull(builder.type, "Maintenance type is required");
         this.status = builder.status != null ? builder.status : MaintenanceStatus.SCHEDULED;
         this.scheduledDate = Objects.requireNonNull(builder.scheduledDate, "Scheduled date is required");
@@ -46,6 +49,7 @@ public class MaintenanceRecord {
      * Creates a new maintenance record.
      */
     public static MaintenanceRecord schedule(
+            java.util.UUID companyId,
             StationId stationId,
             MaintenanceType type,
             LocalDateTime scheduledDate,
@@ -53,6 +57,7 @@ public class MaintenanceRecord {
 
         return builder()
                 .id(MaintenanceRecordId.generate())
+                .companyId(Objects.requireNonNull(companyId, "Company ID is required"))
                 .stationId(stationId)
                 .type(type)
                 .scheduledDate(scheduledDate)
@@ -140,6 +145,10 @@ public class MaintenanceRecord {
         return id;
     }
 
+    public java.util.UUID getCompanyId() {
+        return companyId;
+    }
+
     public StationId getStationId() {
         return stationId;
     }
@@ -196,6 +205,7 @@ public class MaintenanceRecord {
     public static class Builder {
         private MaintenanceRecordId id;
         private StationId stationId;
+        private java.util.UUID companyId;
         private MaintenanceType type;
         private MaintenanceStatus status;
         private LocalDateTime scheduledDate;
@@ -210,6 +220,11 @@ public class MaintenanceRecord {
 
         public Builder id(MaintenanceRecordId id) {
             this.id = id;
+            return this;
+        }
+
+        public Builder companyId(java.util.UUID companyId) {
+            this.companyId = companyId;
             return this;
         }
 

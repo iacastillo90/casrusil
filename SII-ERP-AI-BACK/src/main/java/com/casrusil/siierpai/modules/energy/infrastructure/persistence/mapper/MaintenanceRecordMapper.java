@@ -20,6 +20,7 @@ public class MaintenanceRecordMapper {
         MaintenanceRecordEntity entity = new MaintenanceRecordEntity();
         entity.setId(record.getId().getValue());
         entity.setStationId(record.getStationId().getValue());
+        entity.setCompanyId(record.getCompanyId());
         entity.setType(record.getType());
         entity.setStatus(record.getStatus());
         entity.setScheduledDate(record.getScheduledDate());
@@ -41,6 +42,7 @@ public class MaintenanceRecordMapper {
         return MaintenanceRecord.builder()
                 .id(MaintenanceRecordId.of(entity.getId()))
                 .stationId(StationId.of(entity.getStationId()))
+                .companyId(entity.getCompanyId())
                 .type(entity.getType())
                 .status(entity.getStatus())
                 .scheduledDate(entity.getScheduledDate())
