@@ -9,5 +9,5 @@ import java.util.UUID;
 
 @Repository
 public interface GreenSupplierJpaRepository extends JpaRepository<GreenSupplierEntity, UUID> {
-    List<GreenSupplierEntity> findByCategoryIgnoreCase(String category);
+    List<GreenSupplierEntity> findByCompanyIdAndCategoryIgnoreCase(UUID companyId, String category);
 }

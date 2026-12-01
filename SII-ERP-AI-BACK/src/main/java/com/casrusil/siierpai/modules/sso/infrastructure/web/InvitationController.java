@@ -39,9 +39,9 @@ public class InvitationController {
 
     @PostMapping("/accept")
     public ResponseEntity<AcceptedInvitationResponse> accept(@Valid @RequestBody AcceptInvitationRequest request) {
-        User user = inviteUserUseCase.acceptInvitation(request.token(), request.fullName(), request.password());
-        return ResponseEntity.ok(new AcceptedInvitationResponse(user.getId().getValue(), user.getEmail(),
-                user.getRole().name()));
+        var accepted = inviteUserUseCase.acceptInvitation(request.token(), request.fullName(), request.password());
+        return ResponseEntity.ok(new AcceptedInvitationResponse(accepted.user().getId().getValue(),
+                accepted.user().getEmail(), accepted.role().name(), accepted.existingAccount()));
     }
 
     public record ValidateInvitationRequest(@NotBlank String token) {
@@ -49,11 +49,12 @@ public class InvitationController {
 
     public record AcceptInvitationRequest(
             @NotBlank String token,
-            @NotBlank String fullName,
+            /** Obligatorio solo si el email no tiene cuenta (ver existingAccount en /validate). */
+            String fullName,
             @NotBlank @Size(min = 8, message = "La contraseña debe tener al menos 8 caracteres") String password) {
     }
 
     /** Respuesta mínima: sin hash de contraseña ni ids de empresa. */
-    public record AcceptedInvitationResponse(UUID userId, String email, String role) {
+    public record AcceptedInvitationResponse(UUID userId, String email, String role, boolean existingAccount) {
     }
 }

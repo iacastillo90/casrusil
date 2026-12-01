@@ -74,6 +74,14 @@ public class UserInvitation {
         this.status = Status.ACCEPTED;
     }
 
+    /** Anula una invitación pendiente (la reemplaza otra o el administrador la retira). */
+    public void revoke() {
+        if (this.status != Status.PENDING) {
+            throw new IllegalStateException("Solo se puede anular una invitación pendiente");
+        }
+        this.status = Status.REVOKED;
+    }
+
     public boolean isValid() {
         return this.status == Status.PENDING && Instant.now().isBefore(expiresAt);
     }

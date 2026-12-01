@@ -41,15 +41,18 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final com.casrusil.siierpai.modules.sso.domain.port.in.ManageCompanyUseCase companyManagementService;
+    private final CompanyMembershipService membershipService;
 
     public AuthService(CompanyRepository companyRepository, UserRepository userRepository,
             PasswordEncoder passwordEncoder, JwtTokenProvider jwtTokenProvider,
-            com.casrusil.siierpai.modules.sso.domain.port.in.ManageCompanyUseCase companyManagementService) {
+            com.casrusil.siierpai.modules.sso.domain.port.in.ManageCompanyUseCase companyManagementService,
+            CompanyMembershipService membershipService) {
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
         this.companyManagementService = companyManagementService;
+        this.membershipService = membershipService;
     }
 
     @Transactional
@@ -72,7 +75,7 @@ public class AuthService {
         logger.info("Empresa y usuario registrados exitosamente. ID Usuario: {}", adminUser.getId().getValue());
 
         String token = jwtTokenProvider.generateToken(adminUser.getId(), company.getId(), adminUser.getRole());
-        return new AuthResult(token, adminUser, company);
+        return new AuthResult(token, adminUser, company, adminUser.getRole());
     }
 
     /**
@@ -104,18 +107,37 @@ public class AuthService {
             };
         }
 
-        Company company = companyRepository.findById(user.getCompanyId())
-                .orElseThrow(() -> new DomainException("Empresa no encontrada") {
+        // P6: se entra a la empresa por defecto si su membresía sigue utilizable; si no, a la
+        // primera membresía activa de una empresa activa. El rol es el de ESA membresía.
+        CompanyMembershipService.ActiveMembership active = membershipService.defaultMembership(user)
+                .orElseThrow(() -> new DomainException(
+                        "No tienes acceso a ninguna empresa activa. Pide a un administrador que te invite.") {
                 });
-
-        if (!company.isActive()) {
-            throw new DomainException("La empresa está inactiva") {
-            };
-        }
 
         logger.info("Login exitoso para el usuario ID: {}", user.getId().getValue());
 
-        String token = jwtTokenProvider.generateToken(user.getId(), company.getId(), user.getRole());
-        return new AuthResult(token, user, company);
+        return issue(user, active);
+    }
+
+    /**
+     * Cambia la empresa activa de la sesión (P6). La empresa destino se identifica por la
+     * membresía del propio usuario, nunca por un id de empresa enviado por el cliente: una
+     * membresía ajena, inactiva o de una empresa inactiva responde 404.
+     *
+     * @return un JWT nuevo con la empresa y el rol de esa membresía
+     */
+    public AuthResult switchCompany(com.casrusil.siierpai.shared.domain.valueobject.UserId userId,
+            java.util.UUID membershipId) {
+        User user = userRepository.findById(userId)
+                .filter(User::isActive)
+                .orElseThrow(InvalidCredentialsException::new);
+        return issue(user, membershipService.requireOwnActiveMembership(userId, membershipId));
+    }
+
+    private AuthResult issue(User user, CompanyMembershipService.ActiveMembership active) {
+        Company company = active.company();
+        UserRole role = active.membership().getRole();
+        String token = jwtTokenProvider.generateToken(user.getId(), company.getId(), role);
+        return new AuthResult(token, user, company, role);
     }
 }

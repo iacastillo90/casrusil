@@ -30,6 +30,17 @@ public class UserInvitationJpaAdapter implements UserInvitationRepository {
         return jpaRepository.findByToken(token).map(this::toDomain);
     }
 
+    @Override
+    public Optional<UserInvitation> findById(java.util.UUID id) {
+        return jpaRepository.findById(id).map(this::toDomain);
+    }
+
+    @Override
+    public java.util.List<UserInvitation> findPendingByCompany(CompanyId companyId) {
+        return jpaRepository.findByTargetCompanyIdAndStatusOrderByExpiresAtAsc(companyId.getValue(),
+                UserInvitation.Status.PENDING).stream().map(this::toDomain).toList();
+    }
+
     private UserInvitationEntity toEntity(UserInvitation model) {
         return new UserInvitationEntity(
                 model.getId(),

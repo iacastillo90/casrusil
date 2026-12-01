@@ -1,10 +1,13 @@
 package com.casrusil.siierpai.modules.sso.application.service;
 
+import com.casrusil.siierpai.modules.sso.domain.model.CompanyMembership;
 import com.casrusil.siierpai.modules.sso.domain.model.User;
 import com.casrusil.siierpai.modules.sso.domain.model.UserRole;
 import com.casrusil.siierpai.modules.sso.domain.port.in.ManageUserUseCase;
+import com.casrusil.siierpai.modules.sso.domain.port.out.CompanyMembershipRepository;
 import com.casrusil.siierpai.modules.sso.domain.port.out.UserRepository;
 import com.casrusil.siierpai.shared.domain.exception.DomainException;
+import com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import com.casrusil.siierpai.shared.domain.valueobject.UserId;
 import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
@@ -14,96 +17,101 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
 /**
- * Servicio de aplicación para la gestión de usuarios dentro de una empresa.
- * 
- * <p>
- * Permite a los administradores gestionar el personal de su empresa,
- * asignando roles y credenciales.
- * 
- * <h2>Seguridad Multi-tenant:</h2>
- * <p>
- * Todas las operaciones validan que el usuario que realiza la acción pertenezca
- * a la misma empresa que el usuario objetivo (o sea super-admin), garantizando
- * el aislamiento de datos entre tenants.
- * 
- * <h2>Responsabilidades:</h2>
- * <ul>
- * <li>Crear nuevos usuarios (empleados, contadores).</li>
- * <li>Actualizar roles y permisos.</li>
- * <li>Gestión de contraseñas.</li>
- * </ul>
- * 
- * @see ManageUserUseCase
- * @see User
- * @since 1.0
- */
-/**
- * Service for SSO user management operations.
+ * Gestión de los usuarios de una empresa (P6: por membresía).
+ *
+ * <p>Un usuario puede pertenecer a varias empresas con un rol distinto en cada una. Todas
+ * las operaciones de un administrador actúan sobre la membresía del usuario en la empresa
+ * activa (la del JWT): cambiar el rol o desactivar a alguien en la empresa A no toca su
+ * acceso a la empresa B. Un usuario sin membresía en la empresa activa se trata como
+ * inexistente (404), sin revelar que existe en otra empresa.</p>
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class SsoUserManagementService implements ManageUserUseCase {
 
+    /** Usuario con su membresía en una empresa (rol y estado en ESA empresa). */
+    public record CompanyMember(User user, CompanyMembership membership) {
+    }
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final com.casrusil.siierpai.shared.infrastructure.mail.EmailService emailService;
     private final com.casrusil.siierpai.modules.sso.domain.port.in.ManageCompanyUseCase companyService;
+    private final CompanyMembershipRepository membershipRepository;
 
+    /**
+     * Crea un usuario nuevo con membresía en la empresa. Si el email ya tiene cuenta no se
+     * crea otra (el email es único): si ya es miembro de esta empresa responde 409, y si es
+     * de otra empresa también 409, indicando que se le invite.
+     */
     @Override
     @Transactional
     public User createUser(String email, String fullName, String rawPassword, UserRole role, CompanyId companyId) {
-        verifyCompanyContext(companyId);
-        if (userRepository.findByEmail(email).isPresent()) {
-            throw new DomainException("User with email " + email + " already exists") {
-            };
+        requireSameCompanyAsContext(companyId);
+        var existing = userRepository.findByEmail(email);
+        if (existing.isPresent()) {
+            boolean alreadyMember = membershipRepository
+                    .findByUserIdAndCompanyId(existing.get().getId(), companyId)
+                    .isPresent();
+            throw new IllegalStateException(alreadyMember
+                    ? "Ese email ya es usuario de esta empresa"
+                    : "Ese email ya tiene una cuenta. Invítalo a la empresa en vez de crearlo.");
         }
         String passwordHash = passwordEncoder.encode(rawPassword);
         User user = User.create(email, fullName, passwordHash, role, companyId);
-        User savedUser = userRepository.save(user); // Save first
+        // UserRepository.save crea la membresía en la empresa con ese rol.
+        User savedUser = userRepository.save(user);
 
-        // Send Welcome Email
         String companyName = companyService.getCompany(companyId).getRazonSocial();
         emailService.sendWelcomeEmail(email, fullName != null ? fullName : email, companyName);
 
         return savedUser;
     }
 
+    /**
+     * Cambia el rol del usuario en la empresa activa (su membresía). No permite dejar a la
+     * empresa sin ningún ADMIN activo.
+     */
     @Override
     @Transactional
     public User updateUser(UserId id, String email, UserRole role) {
-        User user = userRepository.findById(id)
-                .orElseThrow(() -> new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException(
-                        "User not found"));
-        verifyCompanyContext(user.getCompanyId());
+        return changeRole(id, role).user();
+    }
 
-        // Check if email is being changed and if it's already taken
-        if (!user.getEmail().equals(email) && userRepository.findByEmail(email).isPresent()) {
-            throw new DomainException("User with email " + email + " already exists") {
-            };
+    /** Cambia el rol en la empresa activa y devuelve el usuario con su membresía actualizada. */
+    @Transactional
+    public CompanyMember changeRole(UserId id, UserRole role) {
+        if (role == null) {
+            throw new IllegalArgumentException("El rol es obligatorio");
         }
+        CompanyMember member = requireMemberOfCurrentCompany(id);
+        CompanyMembership membership = member.membership();
+        if (membership.getRole() == UserRole.ADMIN && role != UserRole.ADMIN && membership.isActive()) {
+            requireAnotherActiveAdmin(membership);
+        }
+        membership.changeRole(role);
+        membershipRepository.save(membership);
 
-        // We need a method in User to update email, but we only have updateRole.
-        // Let's assume we can't update email for now or we need to add it to domain.
-        // The plan said "updateUser", but domain only has "updateRole".
-        // I will add updateEmail to domain or just update role for now.
-        // Actually, let's stick to what's available or modify domain if needed.
-        // User.java has private email and no setter.
-        // I'll assume for now we only update role, or I should have added updateEmail.
-        // Let's modify User domain to allow email update if needed, but for now I'll
-        // just update role.
-        user.updateRole(role);
-        return userRepository.save(user);
+        // Compatibilidad: users.role refleja el rol en la empresa por defecto del usuario.
+        User user = member.user();
+        if (user.getCompanyId().equals(membership.getCompanyId())) {
+            user.updateRole(role);
+            user = userRepository.save(user);
+        }
+        return new CompanyMember(user, membership);
     }
 
     @Override
     @Transactional
     public void changePassword(UserId id, String oldPassword, String newPassword) {
-        User user = userRepository.findById(id)
-                .orElseThrow(() -> new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException(
-                        "User not found"));
-        verifyCompanyContext(user.getCompanyId());
+        User user = requireMemberOfCurrentCompany(id).user();
 
         if (!passwordEncoder.matches(oldPassword, user.getPasswordHash())) {
             throw new DomainException("Invalid old password") {
@@ -115,18 +123,31 @@ public class SsoUserManagementService implements ManageUserUseCase {
     }
 
     @Override
-    public java.util.List<User> getUsersByCompany(CompanyId companyId) {
-        verifyCompanyContext(companyId);
-        return userRepository.findAllByCompanyId(companyId);
+    public List<User> getUsersByCompany(CompanyId companyId) {
+        requireSameCompanyAsContext(companyId);
+        return getMembers(companyId).stream().map(CompanyMember::user).toList();
+    }
+
+    /** Usuarios de la empresa con su rol y estado en ella. */
+    @Transactional(readOnly = true)
+    public List<CompanyMember> getMembers(CompanyId companyId) {
+        requireSameCompanyAsContext(companyId);
+        List<CompanyMembership> memberships = membershipRepository.findByCompanyId(companyId);
+        Map<UserId, User> users = userRepository.findAllByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity(), (a, b) -> a));
+        return memberships.stream()
+                .filter(m -> users.containsKey(m.getUserId()))
+                .map(m -> new CompanyMember(users.get(m.getUserId()), m))
+                .toList();
     }
 
     /**
-     * Desactiva un usuario (soft delete). No permite que un administrador se
-     * desactive a sí mismo.
+     * Quita el acceso del usuario a la empresa activa (desactiva su membresía). No toca su
+     * cuenta ni sus otras empresas. No permite que un administrador se quite a sí mismo.
      *
-     * @param id          usuario a desactivar
+     * @param id          usuario a desactivar en la empresa activa
      * @param requesterId usuario autenticado que ejecuta la acción
-     * @return usuario desactivado
+     * @return el usuario (su cuenta sigue activa si tiene otras empresas)
      */
     @Transactional
     public User deactivateUser(UserId id, UserId requesterId) {
@@ -135,26 +156,45 @@ public class SsoUserManagementService implements ManageUserUseCase {
             };
         }
 
-        User user = userRepository.findById(id)
-                .orElseThrow(() -> new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException(
-                        "User not found"));
-        verifyCompanyContext(user.getCompanyId());
-
-        user.deactivate();
-        return userRepository.save(user);
+        CompanyMember member = requireMemberOfCurrentCompany(id);
+        CompanyMembership membership = member.membership();
+        if (membership.getRole() == UserRole.ADMIN && membership.isActive()) {
+            requireAnotherActiveAdmin(membership);
+        }
+        membership.deactivate();
+        membershipRepository.save(membership);
+        return member.user();
     }
 
-    private void verifyCompanyContext(CompanyId targetCompanyId) {
+    /**
+     * Usuario y su membresía en la empresa activa. Sin empresa en el contexto (procesos
+     * internos sin sesión) se usa la empresa por defecto del usuario.
+     */
+    private CompanyMember requireMemberOfCurrentCompany(UserId id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        CompanyId current = CompanyContext.getCompanyId();
+        CompanyId target = current != null ? current : user.getCompanyId();
+        CompanyMembership membership = membershipRepository.findByUserIdAndCompanyId(id, target)
+                // Un usuario de otra empresa se trata como inexistente (404), sin revelar el id.
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        return new CompanyMember(user, membership);
+    }
+
+    private void requireAnotherActiveAdmin(CompanyMembership membership) {
+        boolean anotherAdmin = membershipRepository.findByCompanyId(membership.getCompanyId()).stream()
+                .anyMatch(m -> !m.getId().equals(membership.getId())
+                        && m.isActive()
+                        && m.getRole() == UserRole.ADMIN);
+        if (!anotherAdmin) {
+            throw new IllegalStateException("La empresa debe tener al menos un administrador activo");
+        }
+    }
+
+    private static void requireSameCompanyAsContext(CompanyId targetCompanyId) {
         CompanyId currentCompanyId = CompanyContext.getCompanyId();
-        // If context is not set (e.g. during some background process or super admin),
-        // maybe allow?
-        // But for strict multi-tenancy, we should enforce it.
-        // However, AuthService creates user without context.
-        // This service is for "ManageUserUseCase", likely called from Controller where
-        // context is set.
         if (currentCompanyId != null && !currentCompanyId.equals(targetCompanyId)) {
-            // Un usuario de otra empresa se trata como inexistente (404), sin revelar el id.
-            throw new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
     }
 }

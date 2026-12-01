@@ -22,6 +22,10 @@ public class MaintenanceRecordEntity {
     @Column(name = "station_id", nullable = false)
     private UUID stationId;
 
+    /** C7 / P6: empresa dueña de la estación. NULL solo en filas huérfanas previas a la migración. */
+    @Column(name = "company_id")
+    private UUID companyId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "maintenance_type", nullable = false, length = 50)
     private MaintenanceType type;
@@ -72,6 +76,14 @@ public class MaintenanceRecordEntity {
 
     public UUID getStationId() {
         return stationId;
+    }
+
+    public UUID getCompanyId() {
+        return companyId;
+    }
+
+    public void setCompanyId(UUID companyId) {
+        this.companyId = companyId;
     }
 
     public void setStationId(UUID stationId) {

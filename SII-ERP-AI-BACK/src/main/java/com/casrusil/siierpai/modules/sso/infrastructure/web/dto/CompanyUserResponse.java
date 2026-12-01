@@ -28,4 +28,18 @@ public record CompanyUserResponse(UUID id, String email, String fullName, String
                 user.getRole() != null ? user.getRole().name() : null,
                 user.isActive());
     }
+
+    /**
+     * Usuario visto desde una empresa (P6): rol y estado son los de su membresía en ella.
+     * Un usuario desactivado en esta empresa aparece inactivo aunque tenga otras empresas.
+     */
+    public static CompanyUserResponse from(User user,
+            com.casrusil.siierpai.modules.sso.domain.model.CompanyMembership membership) {
+        return new CompanyUserResponse(
+                user.getId().getValue(),
+                user.getEmail(),
+                user.getFullName(),
+                membership.getRole().name(),
+                user.isActive() && membership.isActive());
+    }
 }
