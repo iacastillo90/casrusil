@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,11 +58,16 @@ export const SyncStatusDashboard = () => {
     const handleForceSync = async () => {
         setIsSyncing(true);
         try {
-            await siiService.syncSii();
+            const result = await siiService.syncSii();
+            toast.success("Sincronización con el SII completada", {
+                description: result.message,
+            });
             setLastRefresh(new Date());
             refetch();
         } catch (error) {
-            console.error('Sync error:', error);
+            toast.error("No se pudo sincronizar con el SII", {
+                description: error instanceof Error ? error.message : undefined,
+            });
         } finally {
             setIsSyncing(false);
         }

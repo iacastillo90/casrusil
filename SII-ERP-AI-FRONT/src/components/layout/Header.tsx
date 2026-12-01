@@ -26,8 +26,11 @@ export function Header() {
 
     const syncSii = useMutation({
         mutationFn: siiService.syncSii,
-        onSuccess: async () => {
-            toast.success("Sincronización SII solicitada");
+        // siiService.syncSii lanza error si el backend responde success:false.
+        onSuccess: async (result) => {
+            toast.success("Sincronización con el SII completada", {
+                description: result.message,
+            });
             await queryClient.invalidateQueries({ queryKey: ["sii-sync-status"] });
         },
         onError: (error) =>
