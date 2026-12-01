@@ -32,10 +32,10 @@ import org.springframework.web.bind.annotation.*;
 public class CompanyController {
 
     private final CompanyManagementService companyService;
-    private final com.casrusil.siierpai.modules.sso.domain.port.in.ManageUserUseCase userService;
+    private final com.casrusil.siierpai.modules.sso.application.service.SsoUserManagementService userService;
 
     public CompanyController(CompanyManagementService companyService,
-            com.casrusil.siierpai.modules.sso.domain.port.in.ManageUserUseCase userService) {
+            com.casrusil.siierpai.modules.sso.application.service.SsoUserManagementService userService) {
         this.companyService = companyService;
         this.userService = userService;
     }
@@ -77,8 +77,8 @@ public class CompanyController {
             return ResponseEntity.status(403).build();
         }
         // C6: nunca la entidad User (trae passwordHash), solo el DTO.
-        return ResponseEntity.ok(userService.getUsersByCompany(companyId).stream()
-                .map(CompanyUserResponse::from)
+        return ResponseEntity.ok(userService.getMembers(companyId).stream()
+                .map(m -> CompanyUserResponse.from(m.user(), m.membership()))
                 .toList());
     }
 

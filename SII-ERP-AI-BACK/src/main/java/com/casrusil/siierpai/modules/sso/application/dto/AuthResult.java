@@ -2,6 +2,7 @@ package com.casrusil.siierpai.modules.sso.application.dto;
 
 import com.casrusil.siierpai.modules.sso.domain.model.Company;
 import com.casrusil.siierpai.modules.sso.domain.model.User;
+import com.casrusil.siierpai.modules.sso.domain.model.UserRole;
 
 /**
  * Resultado de una operación de autenticación en la capa de aplicación.
@@ -13,10 +14,12 @@ import com.casrusil.siierpai.modules.sso.domain.model.User;
  * 
  * @param token   JWT generado
  * @param user    Usuario autenticado
- * @param company Empresa del usuario
+ * @param company Empresa activa de la sesión
+ * @param role    Rol del usuario en la empresa activa (de su membresía, P6)
  */
 public record AuthResult(
         String token,
         User user,
-        Company company) {
+        Company company,
+        UserRole role) {
 }

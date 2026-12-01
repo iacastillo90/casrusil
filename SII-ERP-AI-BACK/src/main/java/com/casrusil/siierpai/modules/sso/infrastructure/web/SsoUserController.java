@@ -62,8 +62,8 @@ public class SsoUserController {
     @PutMapping("/{id}/role")
     public ResponseEntity<CompanyUserResponse> updateRole(@PathVariable UUID id,
             @Valid @RequestBody UpdateRoleRequest request) {
-        User user = userService.updateUser(new UserId(id), null, request.role());
-        return ResponseEntity.ok(CompanyUserResponse.from(user));
+        var member = userService.changeRole(new UserId(id), request.role());
+        return ResponseEntity.ok(CompanyUserResponse.from(member.user(), member.membership()));
     }
 
     /**
@@ -93,14 +93,45 @@ public class SsoUserController {
         return userId;
     }
 
+    /**
+     * Invita un email a la empresa activa con un rol (P6). Si el email ya tiene cuenta en
+     * otra empresa, al aceptar se le agrega esta empresa. Reinvitar anula la invitación
+     * pendiente anterior. Ya miembro activo: 409.
+     */
     @PostMapping("/invite")
-    public ResponseEntity<Void> inviteUser(@Valid @RequestBody InviteUserRequest request) {
+    public ResponseEntity<InvitationSummary> inviteUser(@Valid @RequestBody InviteUserRequest request) {
         CompanyId companyId = CompanyContext.getCompanyId();
         if (companyId == null) {
             return ResponseEntity.status(403).build();
         }
-        inviteUserUseCase.inviteUser(request.email(), companyId, request.role().name());
-        return ResponseEntity.ok().build();
+        if (request.email() == null || request.email().isBlank() || request.role() == null) {
+            return ResponseEntity.badRequest().build();
+        }
+        var invitation = inviteUserUseCase.inviteUser(request.email(), companyId, request.role().name());
+        return ResponseEntity.ok(InvitationSummary.from(invitation));
+    }
+
+    /** Invitaciones pendientes y vigentes de la empresa activa (sin el token). */
+    @GetMapping("/invitations")
+    public ResponseEntity<java.util.List<InvitationSummary>> pendingInvitations() {
+        CompanyId companyId = CompanyContext.getCompanyId();
+        if (companyId == null) {
+            return ResponseEntity.status(403).build();
+        }
+        return ResponseEntity.ok(inviteUserUseCase.pendingInvitations(companyId).stream()
+                .map(InvitationSummary::from)
+                .toList());
+    }
+
+    /** Anula una invitación pendiente de la empresa activa; de otra empresa responde 404. */
+    @DeleteMapping("/invitations/{invitationId}")
+    public ResponseEntity<Void> revokeInvitation(@PathVariable UUID invitationId) {
+        CompanyId companyId = CompanyContext.getCompanyId();
+        if (companyId == null) {
+            return ResponseEntity.status(403).build();
+        }
+        inviteUserUseCase.revokeInvitation(companyId, invitationId);
+        return ResponseEntity.noContent().build();
     }
 
     // La validación y aceptación de invitaciones son públicas (el invitado no tiene
@@ -113,5 +144,13 @@ public class SsoUserController {
     }
 
     public record InviteUserRequest(String email, UserRole role) {
+    }
+
+    /** Invitación sin el token (el token solo viaja en el correo al invitado). */
+    public record InvitationSummary(UUID id, String email, String role, String status, java.time.Instant expiresAt) {
+        static InvitationSummary from(com.casrusil.siierpai.modules.sso.domain.model.UserInvitation invitation) {
+            return new InvitationSummary(invitation.getId(), invitation.getEmail(), invitation.getRole(),
+                    invitation.getStatus().name(), invitation.getExpiresAt());
+        }
     }
 }

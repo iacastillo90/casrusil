@@ -2,9 +2,8 @@ package com.casrusil.siierpai.modules.sso.infrastructure.web;
 
 import com.casrusil.siierpai.modules.sso.application.dto.AuthResult;
 import com.casrusil.siierpai.modules.sso.application.service.AuthService;
-import com.casrusil.siierpai.modules.sso.domain.model.Company;
+import com.casrusil.siierpai.modules.sso.application.service.CompanyMembershipService;
 import com.casrusil.siierpai.modules.sso.domain.model.User;
-import com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository;
 import com.casrusil.siierpai.modules.sso.domain.port.out.UserRepository;
 import com.casrusil.siierpai.modules.sso.infrastructure.security.JwtTokenProvider;
 import com.casrusil.siierpai.modules.sso.infrastructure.security.LoginRateLimiter;
@@ -50,6 +49,9 @@ import java.util.List;
  * <li>{@code POST /api/v1/auth/register}: Registrar nueva empresa.</li>
  * <li>{@code POST /api/v1/auth/login}: Iniciar sesión.</li>
  * <li>{@code POST /api/v1/auth/logout}: Cerrar sesión (revoca el token).</li>
+ * <li>{@code GET /api/v1/auth/me}: Usuario, empresa activa y sus empresas con rol (P6).</li>
+ * <li>{@code POST /api/v1/auth/switch-company}: Cambiar la empresa activa (P6).</li>
+ * <li>{@code POST /api/v1/auth/companies}: Crear otra empresa como ADMIN (P6).</li>
  * </ul>
  *
  * @see AuthService
@@ -66,7 +68,7 @@ public class AuthController {
     private final TokenBlacklistService tokenBlacklistService;
     private final JwtTokenProvider jwtTokenProvider;
     private final UserRepository userRepository;
-    private final CompanyRepository companyRepository;
+    private final CompanyMembershipService membershipService;
 
     /** true en producción para exigir HTTPS en la cookie (Secure). */
     @Value("${security.cookie.secure:false}")
@@ -80,13 +82,13 @@ public class AuthController {
             TokenBlacklistService tokenBlacklistService,
             JwtTokenProvider jwtTokenProvider,
             UserRepository userRepository,
-            CompanyRepository companyRepository) {
+            CompanyMembershipService membershipService) {
         this.authService = authService;
         this.loginRateLimiter = loginRateLimiter;
         this.tokenBlacklistService = tokenBlacklistService;
         this.jwtTokenProvider = jwtTokenProvider;
         this.userRepository = userRepository;
-        this.companyRepository = companyRepository;
+        this.membershipService = membershipService;
     }
 
     /**
@@ -101,8 +103,8 @@ public class AuthController {
      */
     @GetMapping("/me")
     public ResponseEntity<MeResponse> me() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !(authentication.getPrincipal() instanceof UserId userId)) {
+        UserId userId = currentUserId();
+        if (userId == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
@@ -111,29 +113,95 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
+        // P6: la empresa del JWT tiene que ser una membresía activa de una empresa activa.
+        // Si el usuario perdió el acceso a esa empresa, la sesión ya no es válida (401).
         CompanyId tokenCompanyId = CompanyContext.getCompanyId();
-        if (tokenCompanyId != null && !tokenCompanyId.getValue().equals(user.getCompanyId().getValue())) {
+        if (tokenCompanyId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        List<CompanyMembershipService.ActiveMembership> memberships = membershipService.activeMemberships(userId);
+        CompanyMembershipService.ActiveMembership current = memberships.stream()
+                .filter(m -> m.company().getId().equals(tokenCompanyId))
+                .findFirst()
+                .orElse(null);
+        if (current == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        Company company = companyRepository.findById(user.getCompanyId()).orElse(null);
-        if (company == null || !company.isActive()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-
-        List<MeResponse.CompanySummary> companies = List.of(
-                new MeResponse.CompanySummary(
-                        company.getId().getValue(),
-                        company.getRazonSocial(),
-                        company.getRut()));
+        List<MeResponse.CompanySummary> companies = memberships.stream()
+                .map(m -> new MeResponse.CompanySummary(
+                        m.company().getId().getValue(),
+                        m.company().getRazonSocial(),
+                        m.company().getRut(),
+                        m.membership().getRole().name(),
+                        m.membership().getId(),
+                        m == current))
+                .toList();
 
         return ResponseEntity.ok(new MeResponse(
                 user.getId().getValue(),
                 user.getEmail(),
                 user.getFullName(),
-                user.getRole().name(),
-                user.getCompanyId().getValue(),
+                current.membership().getRole().name(),
+                tokenCompanyId.getValue(),
                 companies));
+    }
+
+    /**
+     * Cambia la empresa activa (P6). El cliente envía la membresía elegida (de
+     * {@code GET /auth/me}), nunca un id de empresa: el servidor verifica que la membresía
+     * sea del usuario autenticado y esté activa. Responde con una cookie nueva y revoca el
+     * token anterior para que la sesión de la empresa previa no siga viva.
+     */
+    @PostMapping("/switch-company")
+    @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
+    public ResponseEntity<AuthResponse> switchCompany(@Valid @RequestBody SwitchCompanyRequest request,
+            HttpServletRequest httpRequest) {
+        UserId userId = currentUserId();
+        if (userId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        AuthResult result = authService.switchCompany(userId, request.membershipId());
+        revokeCurrentToken(httpRequest);
+        return okWithCookie(result);
+    }
+
+    /**
+     * Crea una empresa nueva y deja al usuario autenticado como su ADMIN (un contador que
+     * suma un cliente). No cambia la empresa activa: el cliente usa el {@code membershipId}
+     * devuelto con {@code POST /auth/switch-company}.
+     */
+    @PostMapping("/companies")
+    @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
+    public ResponseEntity<MeResponse.CompanySummary> createCompany(@Valid @RequestBody CreateCompanyRequest request) {
+        UserId userId = currentUserId();
+        if (userId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        CompanyMembershipService.ActiveMembership created = membershipService.createCompanyFor(
+                userId, request.rut(), request.razonSocial());
+        return ResponseEntity.status(HttpStatus.CREATED).body(new MeResponse.CompanySummary(
+                created.company().getId().getValue(),
+                created.company().getRazonSocial(),
+                created.company().getRut(),
+                created.membership().getRole().name(),
+                created.membership().getId(),
+                false));
+    }
+
+    private static UserId currentUserId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof UserId userId)) {
+            return null;
+        }
+        return userId;
+    }
+
+    private void revokeCurrentToken(HttpServletRequest httpRequest) {
+        String token = extractToken(httpRequest);
+        if (token != null && jwtTokenProvider.validateToken(token)) {
+            tokenBlacklistService.blacklist(token, jwtTokenProvider.getExpiration(token));
+        }
     }
 
     @PostMapping("/register")
@@ -168,10 +236,7 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletRequest httpRequest) {
-        String token = extractToken(httpRequest);
-        if (token != null && jwtTokenProvider.validateToken(token)) {
-            tokenBlacklistService.blacklist(token, jwtTokenProvider.getExpiration(token));
-        }
+        revokeCurrentToken(httpRequest);
         // Cookie vacía y expirada para borrarla en el navegador.
         ResponseCookie cleared = baseCookie("", Duration.ZERO).build();
         return ResponseEntity.noContent()
@@ -236,7 +301,7 @@ public class AuthController {
                 result.user().getEmail(),
                 result.company().getId().getValue(),
                 result.company().getRazonSocial(),
-                result.user().getRole().name());
+                result.role().name());
     }
 
     public record RegisterRequest(
@@ -247,5 +312,12 @@ public class AuthController {
     }
 
     public record LoginRequest(String email, String password) {
+    }
+
+    /** Membresía del propio usuario a la que se quiere cambiar (de GET /auth/me). */
+    public record SwitchCompanyRequest(@jakarta.validation.constraints.NotNull java.util.UUID membershipId) {
+    }
+
+    public record CreateCompanyRequest(@NotBlank String rut, @NotBlank String razonSocial) {
     }
 }

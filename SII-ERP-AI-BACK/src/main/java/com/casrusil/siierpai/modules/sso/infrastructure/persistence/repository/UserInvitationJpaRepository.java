@@ -7,4 +7,7 @@ import java.util.UUID;
 
 public interface UserInvitationJpaRepository extends JpaRepository<UserInvitationEntity, UUID> {
     Optional<UserInvitationEntity> findByToken(String token);
+
+    java.util.List<UserInvitationEntity> findByTargetCompanyIdAndStatusOrderByExpiresAtAsc(UUID targetCompanyId,
+            com.casrusil.siierpai.modules.sso.domain.model.UserInvitation.Status status);
 }

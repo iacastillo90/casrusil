@@ -61,6 +61,8 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
                         // /me requiere sesión aunque cuelgue de /auth
                         .requestMatchers("/api/v1/auth/me", "/auth/me").authenticated()
+                        // P6: cambiar de empresa y crear otra empresa requieren sesión
+                        .requestMatchers("/api/v1/auth/switch-company", "/api/v1/auth/companies").authenticated()
                         // Endpoints públicos de autenticación
                         .requestMatchers("/api/v1/auth/**", "/error").permitAll()
                         // Actuator: solo health/info son públicos (probes de LB/k8s).

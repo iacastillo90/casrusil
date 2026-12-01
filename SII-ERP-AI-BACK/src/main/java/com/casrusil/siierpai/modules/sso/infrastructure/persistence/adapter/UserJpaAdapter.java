@@ -2,6 +2,8 @@ package com.casrusil.siierpai.modules.sso.infrastructure.persistence.adapter;
 
 import com.casrusil.siierpai.modules.sso.domain.model.User;
 import com.casrusil.siierpai.modules.sso.domain.port.out.UserRepository;
+import com.casrusil.siierpai.modules.sso.domain.model.CompanyMembership;
+import com.casrusil.siierpai.modules.sso.domain.port.out.CompanyMembershipRepository;
 import com.casrusil.siierpai.modules.sso.infrastructure.persistence.entity.SsoUserEntity;
 import com.casrusil.siierpai.modules.sso.infrastructure.persistence.repository.SsoUserJpaRepository;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
@@ -23,16 +25,33 @@ import java.util.Optional;
 public class UserJpaAdapter implements UserRepository {
 
     private final SsoUserJpaRepository jpaRepository;
+    private final CompanyMembershipRepository membershipRepository;
 
-    public UserJpaAdapter(SsoUserJpaRepository jpaRepository) {
+    public UserJpaAdapter(SsoUserJpaRepository jpaRepository, CompanyMembershipRepository membershipRepository) {
         this.jpaRepository = jpaRepository;
+        this.membershipRepository = membershipRepository;
     }
 
+    /**
+     * Guarda el usuario y, si todavía no tiene membresía en su empresa por defecto, la crea
+     * con su rol (P6). Así todo alta de usuario (registro, alta por un administrador,
+     * invitación) deja al usuario con al menos una membresía, igual que el backfill de la
+     * migración para los usuarios existentes. Una membresía que ya existe no se toca: el rol
+     * por empresa se cambia en la membresía, no aquí.
+     */
     @Override
     public User save(User user) {
         SsoUserEntity entity = toEntity(user);
         SsoUserEntity savedEntity = jpaRepository.save(entity);
-        return toDomain(savedEntity);
+        User saved = toDomain(savedEntity);
+        if (membershipRepository.findByUserIdAndCompanyId(saved.getId(), saved.getCompanyId()).isEmpty()) {
+            CompanyMembership home = CompanyMembership.create(saved.getId(), saved.getCompanyId(), saved.getRole());
+            if (!saved.isActive()) {
+                home.deactivate();
+            }
+            membershipRepository.save(home);
+        }
+        return saved;
     }
 
     @Override
@@ -45,19 +64,16 @@ public class UserJpaAdapter implements UserRepository {
         return jpaRepository.findByEmail(email).map(this::toDomain);
     }
 
+    /**
+     * Usuarios con membresía (activa o no) en la empresa. Antes filtraba todos los usuarios
+     * en memoria por {@code users.company_id}; ahora sale de las membresías (P6).
+     */
     @Override
     public java.util.List<User> findAllByCompanyId(CompanyId companyId) {
-        // Assuming userJpaRepository has or can derive this query.
-        // We might need to add findAllByCompanyId to JpaRepository too if not present,
-        // or loop if relying on existing methods?
-        // Actually JpaRepository usually needs the method defined if it's not standard.
-        // But let's check UserJpaRepository first. If missing, I'll add it there too.
-        // For now I'll assume I can add the call here and then update the specific
-        // repository interface.
-        // Wait, SsoUserEntity likely has companyId as UUID.
-        return jpaRepository.findAll().stream()
-                .filter(u -> u.getCompanyId().equals(companyId.getValue())) // Inefficient but works for MVP without
-                                                                            // modifying JpaRepository file yet
+        java.util.List<java.util.UUID> userIds = membershipRepository.findByCompanyId(companyId).stream()
+                .map(m -> m.getUserId().getValue())
+                .toList();
+        return jpaRepository.findAllById(userIds).stream()
                 .map(this::toDomain)
                 .collect(java.util.stream.Collectors.toList());
     }

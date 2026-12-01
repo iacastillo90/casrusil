@@ -21,8 +21,24 @@ public interface InviteUserUseCase {
      * Acepta la invitación (un solo uso) y crea el usuario en la empresa que invitó.
      * Lo puede llamar el invitado sin sesión.
      */
-    User acceptInvitation(String token, String fullName, String rawPassword);
+    AcceptedInvitation acceptInvitation(String token, String fullName, String rawPassword);
 
-    record InvitationPreview(String email, String role, String companyName, Instant expiresAt) {
+    /** Resultado de aceptar: el usuario (nuevo o existente) y el rol que recibió en la empresa. */
+    record AcceptedInvitation(User user, com.casrusil.siierpai.modules.sso.domain.model.UserRole role,
+            boolean existingAccount) {
+    }
+
+    /** Invitaciones pendientes y vigentes de la empresa. */
+    java.util.List<UserInvitation> pendingInvitations(CompanyId companyId);
+
+    /** Anula una invitación pendiente de la empresa; de otra empresa responde 404. */
+    void revokeInvitation(CompanyId companyId, java.util.UUID invitationId);
+
+    /**
+     * @param existingAccount true si el email ya tiene cuenta: al aceptar se pide su
+     *                        contraseña actual y se agrega la empresa a esa cuenta (P6)
+     */
+    record InvitationPreview(String email, String role, String companyName, Instant expiresAt,
+            boolean existingAccount) {
     }
 }
