@@ -25,6 +25,12 @@ export interface GreenPassport {
     // Métricas del dashboard de sostenibilidad
     scoreLevel: string;
     ecoScore: number;
+    /**
+     * false cuando no hay ningún dato ambiental (sin proveedores verdes ni
+     * huella de carbono): el backend igual envía 50 por su base fija, y la UI
+     * no debe mostrarlo como un puntaje real.
+     */
+    hasEcoData: boolean;
     certifications: string[];
     lastUpdated: string;
     totalPurchases: number;
@@ -59,6 +65,7 @@ export interface InvoiceSustainability {
 const emptyGreenPassport: GreenPassport = {
     scoreLevel: 'Sin datos',
     ecoScore: 0,
+    hasEcoData: false,
     certifications: [],
     lastUpdated: new Date().toISOString(),
     totalPurchases: 0,
@@ -83,6 +90,9 @@ export const sustainabilityService = {
             ...emptyGreenPassport,
             ...data,
             ecoScore: Number(data.ecoScore ?? data.environmentalHealth ?? 0),
+            // calculateEnvironmentalHealth parte de una base fija de 50: sin
+            // proveedores verdes ni huella registrada, ese 50 no mide nada.
+            hasEcoData: Number(data.greenSuppliers ?? 0) > 0 || Number(data.carbonFootprint ?? 0) > 0,
         };
     },
     getEsgReport: async (): Promise<EsgReport> => {
