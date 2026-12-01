@@ -2,97 +2,128 @@ package com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto;
 
 import com.casrusil.siierpai.modules.integration_sii.domain.model.Caf;
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
+import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceLine;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.security.PrivateKey;
 import java.security.Signature;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 
 /**
- * Generador de Timbre Electrónico DTE (TED).
- * 
+ * Generador del Timbre Electrónico DTE (TED).
+ *
  * <p>
- * Crea la estructura XML del TED (Tag DD) que contiene los datos críticos
- * del documento firmados con la clave privada del CAF.
- * 
+ * Estructura según {@code DTE_v10.xsd}: {@code TED/DD} con RE, TD, F, FE, RR,
+ * RSR (1-40), MNT, IT1 (1-40), CAF y TSTED, y {@code FRMT} con la firma
+ * SHA1withRSA del elemento {@code DD} hecha con la llave privada del CAF.
+ * </p>
+ *
  * <p>
- * El TED es obligatorio para la validez tributaria del DTE y su representación
- * gráfica (código de barras PDF417).
- * 
- * @see CafParser
+ * El {@code DD} se escribe "aplanado" (sin espacios ni saltos entre
+ * etiquetas) y se firma exactamente el mismo texto que se inserta en el XML,
+ * codificado en ISO-8859-1. El mismo TED es el contenido del código PDF417.
+ * </p>
+ *
  * @since 1.0
  */
 @Component
 public class TedGenerator {
 
+    private static final DateTimeFormatter TSTED = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
+    private static final String RUT_SIN_RECEPTOR = "66666666-6";
+
     public String generateTedXml(Invoice invoice, Caf caf) {
-        try {
-            // 1. Construir la cadena de datos "Datos del Timbre" (DD)
-            String datosTimbre = buildDD(invoice, caf);
-
-            // 2. Firmar los datos usando la llave privada del CAF (SHA1withRSA)
-            byte[] firma = sign(datosTimbre, caf.privateKey());
-
-            // 3. Construir el XML final <TED>...
-            // Note: The indentation and newlines here are important for some parsers,
-            // but SII validates the signature against the content of DD.
-            return String.format("""
-                    <TED version="1.0">
-                    <DD>
-                    %s
-                    </DD>
-                    <FRMT algoritmo="SHA1withRSA">%s</FRMT>
-                    </TED>""", datosTimbre, Base64.getEncoder().encodeToString(firma));
-
-        } catch (Exception e) {
-            throw new RuntimeException("Error generating TED", e);
-        }
+        return generateTedXml(invoice, caf, LocalDateTime.now());
     }
 
-    private String buildDD(Invoice invoice, Caf caf) {
-        // Format:
-        // <RE>...</RE><TD>...</TD><F>...</F><FE>...</FE><RR>...</RR><RSR>...</RSR><MNT>...</MNT><IT1>...</IT1><CAF
-        // ...>...</CAF><TSTED>...</TSTED>
-        // Critical: The order of tags MUST be exact.
+    /**
+     * @param timestamp fecha y hora del timbraje (TSTED); se fija al emitir y
+     *                  no cambia en reenvíos
+     */
+    public String generateTedXml(Invoice invoice, Caf caf, LocalDateTime timestamp) {
+        String dd = buildDD(invoice, caf, timestamp);
+        byte[] firma = sign(dd, caf.privateKey());
+        return "<TED version=\"1.0\">" + dd
+                + "<FRMT algoritmo=\"SHA1withRSA\">" + Base64.getEncoder().encodeToString(firma) + "</FRMT>"
+                + "</TED>";
+    }
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("<RE>").append(invoice.getIssuerRut()).append("</RE>");
+    String buildDD(Invoice invoice, Caf caf, LocalDateTime timestamp) {
+        String rr = notBlank(invoice.getReceiverRut()) ? invoice.getReceiverRut() : RUT_SIN_RECEPTOR;
+        String rsr = firstNonBlank(invoice.getReceiverName(), rr);
+
+        StringBuilder sb = new StringBuilder("<DD>");
+        sb.append("<RE>").append(escape(invoice.getIssuerRut())).append("</RE>");
         sb.append("<TD>").append(invoice.getType().getCode()).append("</TD>");
         sb.append("<F>").append(invoice.getFolio()).append("</F>");
         sb.append("<FE>").append(invoice.getDate().format(DateTimeFormatter.ISO_DATE)).append("</FE>");
-        sb.append("<RR>").append(invoice.getReceiverRut() != null ? invoice.getReceiverRut() : "").append("</RR>");
-        sb.append("<RSR>").append(invoice.getBusinessName() != null ? invoice.getBusinessName() : "").append("</RSR>");
-        sb.append("<MNT>").append(invoice.getTotalAmount()).append("</MNT>");
-
-        // Item 1 Detail (Optional but recommended to include at least one)
-        sb.append("<IT1>").append("Detalle Factura").append("</IT1>");
-
-        // CAF content (The <CAF> tag from the authorized XML)
-        // We need to extract the <CAF>...</CAF> block from the full XML
-        String cafBlock = extractCafBlock(caf.xmlContent());
-        sb.append(cafBlock);
-
-        // Timestamp
-        sb.append("<TSTED>").append(java.time.LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")))
-                .append("</TSTED>");
-
+        sb.append("<RR>").append(escape(rr)).append("</RR>");
+        sb.append("<RSR>").append(escape(truncate(rsr, 40))).append("</RSR>");
+        sb.append("<MNT>").append(invoice.getTotalAmount().toBigInteger()).append("</MNT>");
+        sb.append("<IT1>").append(escape(truncate(firstItemName(invoice), 40))).append("</IT1>");
+        sb.append(flatten(extractCafBlock(caf.xmlContent())));
+        sb.append("<TSTED>").append(timestamp.format(TSTED)).append("</TSTED>");
+        sb.append("</DD>");
         return sb.toString();
     }
 
-    private byte[] sign(String data, java.security.PrivateKey privateKey) throws Exception {
-        Signature signature = Signature.getInstance("SHA1withRSA");
-        signature.initSign(privateKey);
-        signature.update(data.getBytes(StandardCharsets.ISO_8859_1)); // SII uses ISO-8859-1
-        return signature.sign();
+    private static String firstItemName(Invoice invoice) {
+        if (invoice.getItems() != null && !invoice.getItems().isEmpty()) {
+            InvoiceLine first = invoice.getItems().get(0);
+            if (notBlank(first.itemName())) {
+                return first.itemName();
+            }
+        }
+        return firstNonBlank(invoice.getItemsSummary(), "Detalle");
     }
 
-    private String extractCafBlock(String fullXml) {
-        int start = fullXml.indexOf("<CAF");
-        int end = fullXml.indexOf("</CAF>") + 6;
-        if (start == -1 || end == -1) {
-            throw new RuntimeException("Invalid CAF XML: Missing <CAF> tag");
+    private static byte[] sign(String data, PrivateKey privateKey) {
+        try {
+            Signature signature = Signature.getInstance("SHA1withRSA");
+            signature.initSign(privateKey);
+            signature.update(data.getBytes(StandardCharsets.ISO_8859_1));
+            return signature.sign();
+        } catch (Exception e) {
+            throw new IllegalStateException("No se pudo firmar el timbre electrónico con la llave del CAF", e);
         }
-        return fullXml.substring(start, end);
+    }
+
+    /** Bloque {@code <CAF ...>...</CAF>} del archivo de autorización. */
+    static String extractCafBlock(String fullXml) {
+        int start = fullXml.indexOf("<CAF");
+        int endTag = fullXml.indexOf("</CAF>");
+        if (start == -1 || endTag == -1) {
+            throw new IllegalStateException("CAF inválido: falta el elemento <CAF>");
+        }
+        return fullXml.substring(start, endTag + "</CAF>".length());
+    }
+
+    /** Quita espacios y saltos de línea entre etiquetas. */
+    static String flatten(String xml) {
+        return xml.replaceAll(">\\s+<", "><").trim();
+    }
+
+    private static String truncate(String value, int max) {
+        String v = value.trim();
+        return v.length() <= max ? v : v.substring(0, max);
+    }
+
+    private static String firstNonBlank(String preferred, String fallback) {
+        return notBlank(preferred) ? preferred : fallback;
+    }
+
+    private static boolean notBlank(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private static String escape(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&apos;");
     }
 }

@@ -59,6 +59,11 @@ import java.util.UUID;
 public class Invoice {
     public static final String ORIGIN_SII = "SII_SYNC";
     public static final String ORIGIN_MANUAL = "MANUAL_IMPORT";
+    /**
+     * Documento emitido por este sistema: el folio se asignó desde un CAF
+     * propio. Contabilidad lo distingue así de lo importado (RCV, CSV, XML).
+     */
+    public static final String ORIGIN_DTE_EMISSION = "DTE_EMISSION";
     public static final String DTE_STATUS_PENDING = "PENDIENTE";
     public static final String DTE_STATUS_SENT = "ENVIADO";
 
@@ -221,6 +226,20 @@ public class Invoice {
                 status, items, currency, receiverName);
         copy.applySiiStatus(dteStatus, siiTrackId, sentAt);
         return copy;
+    }
+
+    /** Copia con otro origen (ver {@link #ORIGIN_DTE_EMISSION}). */
+    public Invoice withOrigin(String origin) {
+        Invoice copy = new Invoice(id, companyId, type, folio, issuerRut, receiverRut, businessName, date, dueDate,
+                netAmount, taxAmount, totalAmount, fixedAssetAmount, commonUseVatAmount, origin, transactionType,
+                status, items, currency, receiverName);
+        copy.applySiiStatus(dteStatus, siiTrackId, sentAt);
+        return copy;
+    }
+
+    /** {@code true} si el documento lo emitió este sistema con folio de un CAF propio. */
+    public boolean isOwnEmission() {
+        return ORIGIN_DTE_EMISSION.equals(origin);
     }
 
     /**

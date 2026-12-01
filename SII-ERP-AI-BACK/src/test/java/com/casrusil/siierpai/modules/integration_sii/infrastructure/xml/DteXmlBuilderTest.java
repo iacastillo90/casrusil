@@ -53,7 +53,7 @@ class DteXmlBuilderTest {
         assertEquals("http://www.sii.cl/SiiDte", dte.getNamespaceURI());
 
         Element documento = first(doc, "Documento");
-        assertEquals("DTE_123", documento.getAttribute("ID"));
+        assertEquals("DTE_T33F123", documento.getAttribute("ID"));
 
         assertEnCabezado(doc, invoice);
         assertEquals(2, children(first(doc, "Documento"), "Detalle").size());
@@ -73,7 +73,7 @@ class DteXmlBuilderTest {
 
         String xml = builder.buildDte(invoice, TED);
 
-        int documento = xml.indexOf("<Documento ID=\"DTE_7\">");
+        int documento = xml.indexOf("<Documento ID=\"DTE_T33F7\">");
         int encabezado = xml.indexOf("<Encabezado>");
         int detalle = xml.indexOf("<Detalle>");
         int ted = xml.indexOf("<TED");
@@ -81,7 +81,7 @@ class DteXmlBuilderTest {
         int cierreDocumento = xml.indexOf("</Documento>");
         int cierreDte = xml.indexOf("</DTE>");
 
-        assertTrue(documento >= 0, "Falta <Documento ID=\"DTE_7\">");
+        assertTrue(documento >= 0, "Falta <Documento ID=\"DTE_T33F7\">");
         assertTrue(documento < encabezado && encabezado < detalle, "Orden Encabezado/Detalle inválido");
         assertTrue(detalle < ted && ted < tmst, "El TED debe ir después de Detalle y antes de TmstFirma");
         assertTrue(tmst < cierreDocumento && cierreDocumento < cierreDte, "Cierres desbalanceados");
@@ -97,7 +97,9 @@ class DteXmlBuilderTest {
         Document doc = parse(builder.buildDte(invoice, TED));
         Element totales = first(doc, "Totales");
 
-        assertEquals("1000", text(totales, "MntNeto"));
+        // Formato DTE v2.5: en la factura exenta MntNeto no aplica y MntExe es obligatorio.
+        assertEquals(0, children(totales, "MntNeto").size());
+        assertEquals("1000", text(totales, "MntExe"));
         assertEquals("1000", text(totales, "MntTotal"));
         assertEquals(0, children(totales, "IVA").size());
         assertEquals(0, children(totales, "TasaIVA").size());

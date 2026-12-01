@@ -69,8 +69,10 @@ class DteEmissionChainTest {
         String dteXml = dteXmlBuilder.buildDte(invoice, tedXml);
 
         String signedDteXml = signer.signXml(dteXml, DteXmlBuilder.documentId(invoice), certificate);
-        String envioXml = envioDteBuilder.wrap(signedDteXml, invoice.getCompanyId(),
-                invoice.getIssuerRut(), invoice.getIssuerRut());
+        String envioXml = envioDteBuilder.wrap(
+                java.util.List.of(new EnvioDteBuilder.SignedDte(33, signedDteXml)),
+                new EnvioDteBuilder.Caratula(invoice.getIssuerRut(), invoice.getIssuerRut(),
+                        LocalDate.of(2014, 8, 22), 0));
         String signedEnvioXml = signer.signXml(envioXml, "SetDoc", certificate);
 
         Document doc = parse(signedEnvioXml);
@@ -86,7 +88,7 @@ class DteEmissionChainTest {
         }
 
         Element documento = (Element) doc.getElementsByTagNameNS("*", "Documento").item(0);
-        assertEquals("DTE_123", documento.getAttribute("ID"));
+        assertEquals("DTE_T33F123", documento.getAttribute("ID"));
         assertTrue(doc.getElementsByTagNameNS("*", "TED").getLength() > 0, "Falta el TED en el DTE");
         assertTrue(doc.getElementsByTagNameNS("*", "TmstFirma").getLength() > 0, "Falta TmstFirma");
         assertTrue(signedEnvioXml.contains("<SetDTE ID=\"SetDoc\">"), "Falta SetDTE con ID SetDoc");
