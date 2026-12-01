@@ -1,5 +1,4 @@
--- A3 (P2) — PROVISIONAL: renombrar a la siguiente versión libre (V7, V8…) justo
--- antes del push autorizado. No editar una vez integrada.
+-- A3 (P2) — asientos automáticos: documento de origen e idempotencia. No editar una vez integrada.
 --
 -- Idempotencia de los asientos automáticos: cada documento tributario genera a lo
 -- sumo UN asiento. Antes se deduplicaba solo por folio (reference_id), que choca
