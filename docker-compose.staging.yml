@@ -42,7 +42,8 @@ services:
 
   backend:
     build:
-      context: ./SII-ERP-B2B-SERVICE
+      # P6: antes apuntaba por error a SII-ERP-B2B-SERVICE (retirado); el backend es el monolito.
+      context: ./SII-ERP-AI-BACK
       dockerfile: Dockerfile
     container_name: siierp_backend_staging
     restart: unless-stopped

@@ -5,7 +5,6 @@ on:
     branches: [ "main", "develop" ]
     paths:
       - 'SII-ERP-AI-BACK/**'
-      - 'SII-ERP-B2B-SERVICE/**'
 jobs:
   build-monolith:
     runs-on: ubuntu-24.04
@@ -33,30 +32,3 @@ jobs:
     - name: Build Docker Image
       working-directory: ./SII-ERP-AI-BACK
       run: docker build -t siierp-backend:latest .
-
-  build-b2b:
-    runs-on: ubuntu-24.04
-    steps:
-    - uses: actions/checkout@v4
-    - name: Set up JDK 21
-      uses: actions/setup-java@v4
-      with:
-        java-version: '21'
-        distribution: 'temurin'
-        cache: gradle
-    
-    - name: Run Tests (SII-ERP-B2B-SERVICE)
-      working-directory: ./SII-ERP-B2B-SERVICE
-      run: |
-        chmod +x gradlew
-        ./gradlew test
-
-    - name: Build with Gradle (B2B Microservice)
-      working-directory: ./SII-ERP-B2B-SERVICE
-      run: |
-        chmod +x gradlew
-        ./gradlew build -x test
-
-    - name: Build Docker Image
-      working-directory: ./SII-ERP-B2B-SERVICE
-      run: docker build -t siierp-b2b:latest .
