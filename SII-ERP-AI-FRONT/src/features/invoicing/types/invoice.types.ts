@@ -21,6 +21,12 @@ export interface Invoice {
      */
     recipientName: string;
     recipientRut: string;
+    /**
+     * La otra parte del documento: el cliente en una venta, el proveedor en una
+     * compra. Es lo que se muestra en la lista (F5).
+     */
+    counterpartyName: string;
+    counterpartyRut: string;
     lines: InvoiceLine[];
     netAmount: number;
     taxAmount: number;
