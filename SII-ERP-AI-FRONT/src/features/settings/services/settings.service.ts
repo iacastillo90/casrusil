@@ -9,6 +9,12 @@ interface CompanyApiDto {
     website?: string;
     phoneNumber: string;
     logoUrl?: string;
+    giro?: string;
+    acteco?: string;
+    comuna?: string;
+    /** Jackson serializa Company.isProfileComplete() como `profileComplete`. */
+    profileComplete?: boolean;
+    /** Nombre antiguo; se conserva por compatibilidad. */
     isProfileComplete?: boolean;
 }
 
@@ -29,7 +35,10 @@ const mapCompany = (dto: CompanyApiDto): CompanyProfile => ({
     phone: dto.phoneNumber ?? '',
     website: dto.website ?? '',
     logoUrl: dto.logoUrl,
-    isProfileComplete: dto.isProfileComplete ?? false,
+    giro: dto.giro ?? '',
+    acteco: dto.acteco ?? '',
+    comuna: dto.comuna ?? '',
+    isProfileComplete: dto.profileComplete ?? dto.isProfileComplete ?? false,
 });
 
 const mapUser = (dto: UserApiDto): User => ({
@@ -59,6 +68,11 @@ export const settingsService = {
             website: String(data.get('website') ?? ''),
             phoneNumber: String(data.get('phone') ?? ''),
             logoUrl: data.get('logoUrl') ? String(data.get('logoUrl')) : undefined,
+            // El PUT reemplaza estos campos: si no se envían, el backend los
+            // deja en null (y el SII los exige en los documentos).
+            giro: String(data.get('giro') ?? ''),
+            acteco: String(data.get('acteco') ?? ''),
+            comuna: String(data.get('comuna') ?? ''),
         };
 
         const { data: response } = await api.put<CompanyApiDto>('/company/profile', payload);
