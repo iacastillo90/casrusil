@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS public.legal_parameters (
     value       numeric(19,6)          NOT NULL,
     unit        character varying(16)  NOT NULL, -- RATE (fracción), UF, CLP, IMM, HOURS
     source      character varying(1000) NOT NULL,
+    pending     boolean                NOT NULL DEFAULT false, -- valor sin confirmar en la fuente
     CONSTRAINT legal_parameters_pkey PRIMARY KEY (code, valid_from)
 );
 
@@ -27,62 +28,92 @@ CREATE TABLE IF NOT EXISTS public.income_tax_brackets (
 );
 
 -- ---------------------------------------------------------------------------
--- Previred, "Indicadores Previsionales" noviembre 2026 (remuneraciones de
--- noviembre, cotizaciones a pagar en diciembre 2026):
--- https://www.previred.com/wp-content/uploads/2026/11/Indicadores-Previsionales-Previred-Noviembre-2026.pdf
+-- Previred, "Indicadores Previsionales" 2026 (enero a noviembre). Valores de
+-- la plataforma (no por empresa). Un valor nuevo se carga con su fecha de vigencia
+-- y el cálculo toma el último vigente; diciembre usa noviembre hasta que se cargue.
+-- pending = true: valor inferido o derivado, no impreso tal cual por la fuente.
+-- Documentos:
+--   01/2026: https://www.previred.com/wp-content/uploads/2026/01/Indicadores-Previsionales-Previred-Enero-2026.pdf
+--   02/2026: https://www.previred.com/wp-content/uploads/2026/02/Indicadores-Previsionales-Previred-Febrero-2026-2.pdf
+--   03/2026: https://www.previred.com/wp-content/uploads/2026/03/Indicadores-Previsionales-Previred-Marzo-2026.pdf
+--   04/2026: https://www.previred.com/wp-content/uploads/2026/04/Indicadores-Previsionales-Previred-Abril-2026.pdf
+--   05/2026: https://www.previred.com/wp-content/uploads/2026/05/Indicadores-Previsionales-Previred-Mayo-2026.pdf
+--   06/2026: https://www.previred.com/wp-content/uploads/2026/06/Indicadores-Previsionales-Previred-Junio-2026v2.pdf
+--   07/2026: https://www.previred.com/wp-content/uploads/2026/07/Indicadores-Previsionales-Previred-Julio-2026.pdf
+--   08/2026: https://www.previred.com/wp-content/uploads/2026/09/Indicadores-Previsionales-Previred-Agosto-2026.pdf
+--   09/2026: https://www.previred.com/wp-content/uploads/2026/09/Indicadores-Previsionales-Previred-Septiembre-2026.pdf
+--   10/2026: https://www.previred.com/wp-content/uploads/2026/10/Indicadores-Previsionales-Previred-Octubre-2026.pdf
+--   11/2026: https://www.previred.com/wp-content/uploads/2026/11/Indicadores-Previsionales-Previred-Noviembre-2026.pdf
 -- ---------------------------------------------------------------------------
-INSERT INTO public.legal_parameters (code, valid_from, value, unit, source) VALUES
- ('AFP_WORKER_RATE.CAPITAL',   '2026-11-01', 0.1144, 'RATE', 'Previred, Indicadores Previsionales nov-2026, tasa AFP cargo del trabajador'),
- ('AFP_WORKER_RATE.CUPRUM',    '2026-11-01', 0.1144, 'RATE', 'Previred, Indicadores Previsionales nov-2026, tasa AFP cargo del trabajador'),
- ('AFP_WORKER_RATE.HABITAT',   '2026-11-01', 0.1127, 'RATE', 'Previred, Indicadores Previsionales nov-2026, tasa AFP cargo del trabajador'),
- ('AFP_WORKER_RATE.PLANVITAL', '2026-11-01', 0.1116, 'RATE', 'Previred, Indicadores Previsionales nov-2026, tasa AFP cargo del trabajador'),
- ('AFP_WORKER_RATE.PROVIDA',   '2026-11-01', 0.1145, 'RATE', 'Previred, Indicadores Previsionales nov-2026, tasa AFP cargo del trabajador'),
- ('AFP_WORKER_RATE.MODELO',    '2026-11-01', 0.1058, 'RATE', 'Previred, Indicadores Previsionales nov-2026, tasa AFP cargo del trabajador'),
- ('AFP_WORKER_RATE.UNO',       '2026-11-01', 0.1046, 'RATE', 'Previred, Indicadores Previsionales nov-2026, tasa AFP cargo del trabajador'),
- ('AFP_EMPLOYER_INDIVIDUAL_RATE', '2026-11-01', 0.0010, 'RATE', 'Previred, Indicadores Previsionales nov-2026, tasa AFP cargo del empleador (0,1%)'),
- ('SIS_EMPLOYER_RATE',            '2026-11-01', 0.0179, 'RATE', 'Previred, Indicadores Previsionales nov-2026, SIS nueva tasa 1,79%'),
- ('SOCIAL_SECURITY_EMPLOYER_RATE','2026-11-01', 0.0090, 'RATE', 'Previred, Indicadores Previsionales nov-2026, Seguro Social cargo del empleador total a pagar 0,90%'),
- ('LIFE_EXPECTANCY_EMPLOYER_RATE','2026-11-01', 0.0071, 'RATE', 'Previred, Indicadores Previsionales nov-2026, Expectativa de Vida nueva tasa 0,71%'),
- ('PROTECTED_RETURN_EMPLOYER_RATE','2026-11-01', 0.0019, 'RATE', 'DERIVADO, confirmar: Seguro Social 0,90% menos Expectativa de Vida 0,71% (Previred nov-2026 no publica la tasa por separado)'),
- ('AFC_WORKER_RATE_INDEFINITE',      '2026-11-01', 0.0060, 'RATE', 'Previred, Indicadores Previsionales nov-2026, Seguro de Cesantía plazo indefinido trabajador'),
- ('AFC_EMPLOYER_RATE_INDEFINITE',    '2026-11-01', 0.0240, 'RATE', 'Previred, Indicadores Previsionales nov-2026, Seguro de Cesantía plazo indefinido empleador'),
- ('AFC_EMPLOYER_RATE_FIXED_TERM',    '2026-11-01', 0.0300, 'RATE', 'Previred, Indicadores Previsionales nov-2026, Seguro de Cesantía plazo fijo empleador'),
- ('AFC_EMPLOYER_RATE_INDEFINITE_11Y','2026-11-01', 0.0080, 'RATE', 'Previred, Indicadores Previsionales nov-2026, Seguro de Cesantía plazo indefinido 11 años o más'),
- ('AFC_EMPLOYER_RATE_HOUSEHOLD',     '2026-11-01', 0.0300, 'RATE', 'Previred, Indicadores Previsionales nov-2026, Seguro de Cesantía trabajador de casa particular'),
- ('TAXABLE_CAP_AFP_UF', '2026-11-01',  90.0, 'UF', 'Previred, Indicadores Previsionales nov-2026, renta tope imponible afiliados AFP (90 UF)'),
- ('TAXABLE_CAP_IPS_UF', '2026-11-01',  60.0, 'UF', 'Previred, Indicadores Previsionales nov-2026, renta tope imponible afiliados INP (60 UF)'),
- ('TAXABLE_CAP_AFC_UF', '2026-11-01', 135.2, 'UF', 'Previred, Indicadores Previsionales nov-2026, renta tope imponible Seguro de Cesantía (135,2 UF)'),
- ('FAMILY_ALLOWANCE_A_LIMIT',  '2026-11-01',  649039, 'CLP', 'Previred, Indicadores Previsionales nov-2026, asignación familiar tramo A (renta <= $649.039)'),
- ('FAMILY_ALLOWANCE_A_AMOUNT', '2026-11-01',   22601, 'CLP', 'Previred, Indicadores Previsionales nov-2026, asignación familiar tramo A ($22.601)'),
- ('FAMILY_ALLOWANCE_B_LIMIT',  '2026-11-01',  947990, 'CLP', 'Previred, Indicadores Previsionales nov-2026, asignación familiar tramo B (renta <= $947.990)'),
- ('FAMILY_ALLOWANCE_B_AMOUNT', '2026-11-01',   13870, 'CLP', 'Previred, Indicadores Previsionales nov-2026, asignación familiar tramo B ($13.870)'),
- ('FAMILY_ALLOWANCE_C_LIMIT',  '2026-11-01', 1478539, 'CLP', 'Previred, Indicadores Previsionales nov-2026, asignación familiar tramo C (renta <= $1.478.539)'),
- ('FAMILY_ALLOWANCE_C_AMOUNT', '2026-11-01',    4382, 'CLP', 'Previred, Indicadores Previsionales nov-2026, asignación familiar tramo C ($4.382)');
-
--- Salud: 7% legal (Previred nov-2026, "se debe cotizar el 7% a Fonasa").
-INSERT INTO public.legal_parameters (code, valid_from, value, unit, source) VALUES
- ('HEALTH_RATE', '2026-11-01', 0.07, 'RATE', 'Previred, Indicadores Previsionales nov-2026, distribución del 7% salud');
+INSERT INTO public.legal_parameters (code, valid_from, value, unit, source, pending) VALUES
+ ('AFP_WORKER_RATE.CAPITAL', '2026-01-01', 0.1144, 'RATE', 'Previred ene a nov-2026: tasa AFP cargo del trabajador (sin cambios en el año)', false),
+ ('AFP_WORKER_RATE.CUPRUM', '2026-01-01', 0.1144, 'RATE', 'Previred ene a nov-2026: tasa AFP cargo del trabajador (sin cambios en el año)', false),
+ ('AFP_WORKER_RATE.HABITAT', '2026-01-01', 0.1127, 'RATE', 'Previred ene a nov-2026: tasa AFP cargo del trabajador (sin cambios en el año)', false),
+ ('AFP_WORKER_RATE.PLANVITAL', '2026-01-01', 0.1116, 'RATE', 'Previred ene a nov-2026: tasa AFP cargo del trabajador (sin cambios en el año)', false),
+ ('AFP_WORKER_RATE.PROVIDA', '2026-01-01', 0.1145, 'RATE', 'Previred ene a nov-2026: tasa AFP cargo del trabajador (sin cambios en el año)', false),
+ ('AFP_WORKER_RATE.MODELO', '2026-01-01', 0.1058, 'RATE', 'Previred ene a nov-2026: tasa AFP cargo del trabajador (sin cambios en el año)', false),
+ ('AFP_WORKER_RATE.UNO', '2026-01-01', 0.1046, 'RATE', 'Previred ene a nov-2026: tasa AFP cargo del trabajador (sin cambios en el año)', false),
+ ('AFP_EMPLOYER_INDIVIDUAL_RATE', '2026-01-01', 0.0010, 'RATE', 'Previred ene a nov-2026: tasa AFP cargo del empleador 0,1%', false),
+ ('SIS_EMPLOYER_RATE', '2026-01-01', 0.0154, 'RATE', 'Previred ene a abr-2026: tasa SIS 1,54%', false),
+ ('SIS_EMPLOYER_RATE', '2026-05-01', 0.0162, 'RATE', 'Previred may y jun-2026: tasa SIS 1,62%', false),
+ ('SIS_EMPLOYER_RATE', '2026-07-01', 0.0200, 'RATE', 'Previred jul-2026: nueva tasa SIS 2,00%', false),
+ ('SIS_EMPLOYER_RATE', '2026-08-01', 0.0178, 'RATE', 'Previred ago a oct-2026: SIS 1,78%', false),
+ ('SIS_EMPLOYER_RATE', '2026-11-01', 0.0179, 'RATE', 'Previred nov-2026: SIS nueva tasa 1,79%', false),
+ ('SOCIAL_SECURITY_EMPLOYER_RATE', '2026-01-01', 0.0090, 'RATE', 'PENDIENTE: Previred ene a jul-2026 imprime 0,9% solo junto a "Independiente"; para dependientes se infiere 0,9% (formato Previred v101, campo 94)', true),
+ ('SOCIAL_SECURITY_EMPLOYER_RATE', '2026-08-01', 0.0090, 'RATE', 'Previred ago a nov-2026: Seguro Social cargo del empleador, total a pagar 0,90%', false),
+ ('LIFE_EXPECTANCY_EMPLOYER_RATE', '2026-01-01', 0.0090, 'RATE', 'PENDIENTE: Previred ene a jul-2026 no separa la expectativa de vida; se toma el 0,9% completo (formato Previred v101, campo 94)', true),
+ ('LIFE_EXPECTANCY_EMPLOYER_RATE', '2026-08-01', 0.0072, 'RATE', 'Previred ago a oct-2026: Expectativa de Vida 0,72%', false),
+ ('LIFE_EXPECTANCY_EMPLOYER_RATE', '2026-11-01', 0.0071, 'RATE', 'Previred nov-2026: Expectativa de Vida nueva tasa 0,71%', false),
+ ('PROTECTED_RETURN_EMPLOYER_RATE', '2026-01-01', 0.0000, 'RATE', 'PENDIENTE: Previred ene a jul-2026 no publica rentabilidad protegida', true),
+ ('PROTECTED_RETURN_EMPLOYER_RATE', '2026-08-01', 0.0018, 'RATE', 'PENDIENTE (derivado): Seguro Social 0,90% menos Expectativa de Vida 0,72% (Previred ago a oct-2026)', true),
+ ('PROTECTED_RETURN_EMPLOYER_RATE', '2026-11-01', 0.0019, 'RATE', 'PENDIENTE (derivado): Seguro Social 0,90% menos Expectativa de Vida 0,71% (Previred nov-2026)', true),
+ ('HEALTH_RATE', '2026-01-01', 0.07, 'RATE', 'Previred ene a nov-2026: se cotiza el 7% de salud', false),
+ ('AFC_WORKER_RATE_INDEFINITE', '2026-01-01', 0.0060, 'RATE', 'Previred ene a nov-2026: Seguro de Cesantía plazo indefinido trabajador 0,6%', false),
+ ('AFC_EMPLOYER_RATE_INDEFINITE', '2026-01-01', 0.0240, 'RATE', 'Previred ene a nov-2026: Seguro de Cesantía plazo indefinido empleador 2,4%', false),
+ ('AFC_EMPLOYER_RATE_FIXED_TERM', '2026-01-01', 0.0300, 'RATE', 'Previred ene a nov-2026: Seguro de Cesantía plazo fijo empleador 3,0%', false),
+ ('AFC_EMPLOYER_RATE_INDEFINITE_11Y', '2026-01-01', 0.0080, 'RATE', 'Previred ene a nov-2026: Seguro de Cesantía plazo indefinido 11 años o más 0,8%', false),
+ ('AFC_EMPLOYER_RATE_HOUSEHOLD', '2026-01-01', 0.0300, 'RATE', 'Previred ene a nov-2026: Seguro de Cesantía trabajador de casa particular 3,0%', false),
+ ('TAXABLE_CAP_AFP_UF', '2026-01-01', 89.9, 'UF', 'Previred ene-2026: tope imponible AFP 89,9 UF', false),
+ ('TAXABLE_CAP_AFP_UF', '2026-02-01', 90.0, 'UF', 'Previred feb a nov-2026: tope imponible AFP 90 UF', false),
+ ('TAXABLE_CAP_IPS_UF', '2026-01-01', 60.0, 'UF', 'Previred ene a nov-2026: tope imponible INP 60 UF', false),
+ ('TAXABLE_CAP_AFC_UF', '2026-01-01', 135.1, 'UF', 'Previred ene-2026: tope imponible Seguro de Cesantía 135,1 UF', false),
+ ('TAXABLE_CAP_AFC_UF', '2026-02-01', 135.2, 'UF', 'Previred feb a nov-2026: tope imponible Seguro de Cesantía 135,2 UF', false),
+ ('FAMILY_ALLOWANCE_A_LIMIT', '2026-01-01', 631976, 'CLP', 'Previred ene a may-2026: asignación familiar tramo A. renta hasta $631.976', false),
+ ('FAMILY_ALLOWANCE_A_AMOUNT', '2026-01-01', 22007, 'CLP', 'Previred ene a may-2026: asignación familiar tramo A. $22.007 por carga', false),
+ ('FAMILY_ALLOWANCE_B_LIMIT', '2026-01-01', 923067, 'CLP', 'Previred ene a may-2026: asignación familiar tramo B. renta hasta $923.067', false),
+ ('FAMILY_ALLOWANCE_B_AMOUNT', '2026-01-01', 13505, 'CLP', 'Previred ene a may-2026: asignación familiar tramo B. $13.505 por carga', false),
+ ('FAMILY_ALLOWANCE_C_LIMIT', '2026-01-01', 1439668, 'CLP', 'Previred ene a may-2026: asignación familiar tramo C. renta hasta $1.439.668', false),
+ ('FAMILY_ALLOWANCE_C_AMOUNT', '2026-01-01', 4267, 'CLP', 'Previred ene a may-2026: asignación familiar tramo C. $4.267 por carga', false),
+ ('FAMILY_ALLOWANCE_A_LIMIT', '2026-06-01', 649039, 'CLP', 'Previred jun a nov-2026: asignación familiar tramo A. renta hasta $649.039', false),
+ ('FAMILY_ALLOWANCE_A_AMOUNT', '2026-06-01', 22601, 'CLP', 'Previred jun a nov-2026: asignación familiar tramo A. $22.601 por carga', false),
+ ('FAMILY_ALLOWANCE_B_LIMIT', '2026-06-01', 947990, 'CLP', 'Previred jun a nov-2026: asignación familiar tramo B. renta hasta $947.990', false),
+ ('FAMILY_ALLOWANCE_B_AMOUNT', '2026-06-01', 13870, 'CLP', 'Previred jun a nov-2026: asignación familiar tramo B. $13.870 por carga', false),
+ ('FAMILY_ALLOWANCE_C_LIMIT', '2026-06-01', 1478539, 'CLP', 'Previred jun a nov-2026: asignación familiar tramo C. renta hasta $1.478.539', false),
+ ('FAMILY_ALLOWANCE_C_AMOUNT', '2026-06-01', 4382, 'CLP', 'Previred jun a nov-2026: asignación familiar tramo C. $4.382 por carga', false),
+ ('MINIMUM_WAGE', '2026-01-01', 539000, 'CLP', 'Previred ene a abr-2026: renta mínima imponible trabajadores dependientes', false),
+ ('MINIMUM_WAGE_UNDER18_OVER65', '2026-01-01', 402082, 'CLP', 'Previred ene a abr-2026: renta mínima menores de 18 y mayores de 65', false),
+ ('MINIMUM_WAGE_NON_REMUNERATIVE', '2026-01-01', 347434, 'CLP', 'Previred ene a abr-2026: ingreso mínimo para fines no remuneracionales', false);
 
 -- ---------------------------------------------------------------------------
 -- Ingreso mínimo mensual: Ley 21.830 (Diario Oficial 22-06-2026), arts. 1-3,
--- vigente desde el 01-05-2026.
+-- vigente desde el 01-05-2026 (retroactivo).
 -- https://www.diariooficial.interior.gob.cl/publicaciones/2026/06/22/44481-B/01/2829298.pdf
 -- ---------------------------------------------------------------------------
-INSERT INTO public.legal_parameters (code, valid_from, value, unit, source) VALUES
- ('MINIMUM_WAGE',                  '2026-05-01', 553553, 'CLP', 'Ley 21.830 art. 1 (DO 22-06-2026)'),
- ('MINIMUM_WAGE_UNDER18_OVER65',   '2026-05-01', 412938, 'CLP', 'Ley 21.830 art. 2 (DO 22-06-2026)'),
- ('MINIMUM_WAGE_NON_REMUNERATIVE', '2026-05-01', 356815, 'CLP', 'Ley 21.830 art. 3 (DO 22-06-2026)');
+INSERT INTO public.legal_parameters (code, valid_from, value, unit, source, pending) VALUES
+ ('MINIMUM_WAGE',                  '2026-05-01', 553553, 'CLP', 'Ley 21.830 art. 1 (DO 22-06-2026)', false),
+ ('MINIMUM_WAGE_UNDER18_OVER65',   '2026-05-01', 412938, 'CLP', 'Ley 21.830 art. 2 (DO 22-06-2026)', false),
+ ('MINIMUM_WAGE_NON_REMUNERATIVE', '2026-05-01', 356815, 'CLP', 'Ley 21.830 art. 3 (DO 22-06-2026)', false);
 
 -- ---------------------------------------------------------------------------
--- Código del Trabajo.
+-- Código del Trabajo y Ley 21.561.
 -- ---------------------------------------------------------------------------
-INSERT INTO public.legal_parameters (code, valid_from, value, unit, source) VALUES
- ('GRATIFICATION_RATE',         '2026-01-01', 0.25, 'RATE', 'Código del Trabajo art. 50 (25% de lo devengado; texto no descargado en esta ronda: confirmar)'),
- ('GRATIFICATION_CAP_IMM_YEAR', '2026-01-01', 4.75, 'IMM',  'Código del Trabajo art. 50 (tope 4,75 ingresos mínimos mensuales al año; confirmar)'),
- ('SEVERANCE_CAP_UF',           '2026-01-01', 90.0, 'UF',   'Código del Trabajo art. 172 inc. 3 (90 UF), dt.gob.cl/portal/1628/w3-article-60604.html'),
- ('OVERTIME_SURCHARGE',         '2026-01-01', 0.50, 'RATE', 'Código del Trabajo art. 32 (recargo 50%; confirmar)'),
- ('WEEKLY_HOURS_MAX',           '2024-04-26', 44,   'HOURS','Ley 21.561, mintrab.gob.cl/40horas-implementacion/ (44 h desde 26-04-2024)'),
- ('WEEKLY_HOURS_MAX',           '2026-04-26', 42,   'HOURS','Ley 21.561, mintrab.gob.cl/40horas-implementacion/ (42 h desde 26-04-2026)');
+INSERT INTO public.legal_parameters (code, valid_from, value, unit, source, pending) VALUES
+ ('GRATIFICATION_RATE',         '2026-01-01', 0.25, 'RATE', 'PENDIENTE: Código del Trabajo art. 50, 25% de lo devengado (texto oficial no descargado en esta ronda)', true),
+ ('GRATIFICATION_CAP_IMM_YEAR', '2026-01-01', 4.75, 'IMM',  'PENDIENTE: Código del Trabajo art. 50, tope 4,75 ingresos mínimos al año (texto oficial no descargado en esta ronda)', true),
+ ('SEVERANCE_CAP_UF',           '2026-01-01', 90.0, 'UF',   'Código del Trabajo art. 172 inc. 3 (90 UF), dt.gob.cl/portal/1628/w3-article-60604.html', false),
+ ('OVERTIME_SURCHARGE',         '2026-01-01', 0.50, 'RATE', 'PENDIENTE: Código del Trabajo art. 32, recargo 50% (texto oficial no descargado en esta ronda)', true),
+ ('WEEKLY_HOURS_MAX',           '2024-04-26', 44,   'HOURS','Ley 21.561, mintrab.gob.cl/40horas-implementacion/ (44 h desde 26-04-2024)', false),
+ ('WEEKLY_HOURS_MAX',           '2026-04-26', 42,   'HOURS','Ley 21.561, mintrab.gob.cl/40horas-implementacion/ (42 h desde 26-04-2026)', false);
 
 -- ---------------------------------------------------------------------------
 -- Impuestos que hoy están fijos en otros módulos (F04 annual_close, F05 fees).

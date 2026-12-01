@@ -65,6 +65,24 @@ class LegalParametersIntegrationTest extends BaseIntegrationTest {
         assertEquals(0, new BigDecimal("0.27").compareTo(
                 legalParameters.require(LegalParameterCode.IDPC_RATE_GENERAL, LocalDate.of(2026, 6, 1))));
 
+        // Valores que cambian durante 2026 (Previred ene a nov).
+        assertEquals(0, new BigDecimal("89.9").compareTo(
+                legalParameters.require(LegalParameterCode.TAXABLE_CAP_AFP_UF, LocalDate.of(2026, 1, 1))));
+        assertEquals(0, new BigDecimal("90").compareTo(
+                legalParameters.require(LegalParameterCode.TAXABLE_CAP_AFP_UF, LocalDate.of(2026, 2, 1))));
+        assertEquals(0, new BigDecimal("0.0154").compareTo(
+                legalParameters.require(LegalParameterCode.SIS_EMPLOYER_RATE, LocalDate.of(2026, 3, 1))));
+        assertEquals(0, new BigDecimal("0.0200").compareTo(
+                legalParameters.require(LegalParameterCode.SIS_EMPLOYER_RATE, LocalDate.of(2026, 7, 1))));
+        assertEquals(0, new BigDecimal("0.0178").compareTo(
+                legalParameters.require(LegalParameterCode.SIS_EMPLOYER_RATE, LocalDate.of(2026, 10, 1))));
+        assertEquals(0, new BigDecimal("539000").compareTo(
+                legalParameters.require(LegalParameterCode.MINIMUM_WAGE, LocalDate.of(2026, 4, 1))));
+        assertEquals(0, new BigDecimal("22007").compareTo(
+                legalParameters.require(LegalParameterCode.FAMILY_ALLOWANCE_A_AMOUNT, LocalDate.of(2026, 5, 1))));
+        assertEquals(0, new BigDecimal("22601").compareTo(
+                legalParameters.require(LegalParameterCode.FAMILY_ALLOWANCE_A_AMOUNT, LocalDate.of(2026, 6, 1))));
+
         List<IncomeTaxBracket> brackets = legalParameters.incomeTaxBrackets(nov);
         assertEquals(8, brackets.size());
         assertEquals(0, new BigDecimal("13.5").compareTo(brackets.get(0).upperUtm()));
@@ -73,9 +91,19 @@ class LegalParametersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void periodBeforeTheFirstLoadedValueIsA422() {
-        assertTrue(legalParameters.find(LegalParameterCode.SIS_EMPLOYER_RATE, LocalDate.of(2026, 10, 31)).isEmpty());
+        assertTrue(legalParameters.find(LegalParameterCode.SIS_EMPLOYER_RATE, LocalDate.of(2025, 12, 31)).isEmpty());
         assertThrows(LegalParameterMissingException.class,
                 () -> legalParameters.incomeTaxBrackets(LocalDate.of(2025, 12, 31)));
+    }
+
+    @Test
+    void everyMonthOf2026HasTheValuesNeededToCalculate() {
+        for (int month = 1; month <= 12; month++) {
+            LocalDate date = LocalDate.of(2026, month, 1);
+            com.casrusil.siierpai.modules.payroll.domain.model.PayrollLegalRates rates =
+                    com.casrusil.siierpai.modules.payroll.domain.model.PayrollLegalRates.load(legalParameters, date);
+            assertEquals(0, new BigDecimal("0.1127").compareTo(rates.afpWorkerRate().apply("Habitat")), "mes " + month);
+        }
     }
 
     @Test

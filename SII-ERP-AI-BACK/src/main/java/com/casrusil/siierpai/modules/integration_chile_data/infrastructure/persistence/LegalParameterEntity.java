@@ -38,6 +38,10 @@ public class LegalParameterEntity {
     @Column(name = "source", length = 1000, nullable = false)
     private String source;
 
+    /** Valor inferido o derivado, sin confirmar tal cual en la fuente. No bloquea el cálculo. */
+    @Column(name = "pending", nullable = false)
+    private boolean pending;
+
     @Getter
     @Setter
     @NoArgsConstructor
