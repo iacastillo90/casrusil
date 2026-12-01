@@ -78,10 +78,17 @@ export const siiService = {
     },
 
     /**
-     * Forzar sincronización SII
+     * Forzar sincronización SII.
+     *
+     * El backend responde 200 con `{ success: false, message }` cuando la
+     * sincronización no se pudo hacer (p. ej. sin certificado). Ese caso se
+     * trata como error para que ninguna pantalla muestre un éxito falso.
      */
     syncSii: async (): Promise<{ success: boolean; message?: string }> => {
         const { data } = await api.post<{ success: boolean; message?: string }>('/sii/sync');
+        if (!data || data.success !== true) {
+            throw new Error(data?.message || 'El SII no confirmó la sincronización');
+        }
         return data;
     },
 

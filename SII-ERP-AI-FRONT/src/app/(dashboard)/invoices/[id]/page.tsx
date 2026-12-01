@@ -1,5 +1,6 @@
 "use client";
 
+import { httpStatusOf } from "@/lib/api";
 import { useState } from "react";
 import { useInvoice } from "@/features/invoicing/hooks/useInvoices";
 import { useParams } from "next/navigation";
@@ -29,7 +30,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 export default function InvoiceDetailPage() {
     const params = useParams();
     const id = params.id as string;
-    const { data: invoice, isLoading, isError } = useInvoice(id);
+    const { data: invoice, isLoading, isError, error } = useInvoice(id);
     const queryClient = useQueryClient();
     const [isSendingToSii, setIsSendingToSii] = useState(false);
 
@@ -59,7 +60,11 @@ export default function InvoiceDetailPage() {
     }
 
     if (!invoice) {
-        const isRealError = isError;
+        // 400/403/404: el documento no existe para esta empresa (una factura
+        // de otra empresa responde 400). Solo un error sin código HTTP o un
+        // 5xx es un problema de conexión o del servidor (F11).
+        const status = httpStatusOf(error);
+        const isRealError = isError && (status === undefined || status >= 500);
         return (
             <div className="flex items-center justify-center min-h-[400px]">
                 <div className="text-center space-y-2">
@@ -73,8 +78,10 @@ export default function InvoiceDetailPage() {
                     </h2>
                     <p className="text-muted-foreground">
                         {isRealError
-                            ? "Ocurrió un error al consultar el documento. Revisa tu conexión e inténtalo de nuevo."
-                            : "La factura solicitada no existe o no tienes permisos para verla."}
+                            ? status === undefined
+                                ? "No hubo respuesta del servidor. Revisa tu conexión e inténtalo de nuevo."
+                                : "El servidor no pudo consultar el documento. Inténtalo de nuevo en unos minutos."
+                            : "La factura solicitada no existe en tu empresa."}
                     </p>
                 </div>
             </div>

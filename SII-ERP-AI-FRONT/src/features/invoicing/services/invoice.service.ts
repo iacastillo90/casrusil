@@ -1,4 +1,5 @@
 import api from '@/lib/axios';
+import { useAuthStore } from '@/features/auth/stores/auth.store';
 import type { Invoice } from '../types/invoice.types';
 
 export interface InvoiceListParams {
@@ -182,16 +183,74 @@ export const toUpdateInvoiceRequest = (
     };
 };
 
-const mapInvoice = (dto: InvoiceApiDto): Invoice => ({
+/** Marcador que la importación RCV guarda en lugar del RUT propio (B11). */
+const RUT_PROPIO_PLACEHOLDER = 'EMPRESA_PROPIA';
+
+interface OwnCompany {
+    rut: string;
+    name: string;
+}
+
+/** Empresa activa según la sesión (`/auth/me` la deja en el store). */
+const getOwnCompany = (): OwnCompany => {
+    const { companyId, companies } = useAuthStore.getState();
+    const company = companies.find((item) => item.id === companyId) ?? companies[0];
+    return { rut: company?.rut ?? '', name: company?.razonSocial ?? '' };
+};
+
+const ownRutOr = (rut: string | null | undefined, own: OwnCompany): string =>
+    !rut || rut === RUT_PROPIO_PLACEHOLDER ? own.rut : rut;
+
+/**
+ * Normaliza emisor, receptor y contraparte según el libro.
+ *
+ * <p>
+ * `businessName` cambia de significado según el origen (B11): en un documento
+ * creado desde la app es la razón social del EMISOR (la empresa) y el cliente
+ * viene en `receiverName`; en uno importado del RCV es la CONTRAPARTE. Por eso
+ * no se usa `businessName` como emisor a ciegas (F4):
+ * </p>
+ * <ul>
+ * <li>Venta (documento propio): emisor = la empresa de la sesión; receptor =
+ * `receiverName`, o `businessName` si no viene y no es la propia empresa.</li>
+ * <li>Compra: emisor = el proveedor (`businessName`, `issuerRut`); receptor = la
+ * empresa.</li>
+ * </ul>
+ */
+const resolveParties = (dto: InvoiceApiDto, own: OwnCompany) => {
+    const businessName = (dto.businessName ?? '').trim();
+    const receiverName = (dto.receiverName ?? '').trim();
+
+    if (dto.transactionType === 'PURCHASE') {
+        const issuerRut = dto.issuerRut === RUT_PROPIO_PLACEHOLDER ? '' : dto.issuerRut;
+        return {
+            issuerRut,
+            issuerName: businessName,
+            recipientRut: ownRutOr(dto.receiverRut, own),
+            recipientName: own.name,
+            counterpartyRut: issuerRut,
+            counterpartyName: businessName,
+        };
+    }
+
+    const recipientName =
+        receiverName ||
+        (businessName && businessName.toLowerCase() !== own.name.toLowerCase() ? businessName : '');
+    return {
+        issuerRut: ownRutOr(dto.issuerRut, own),
+        issuerName: own.name || (receiverName ? businessName : ''),
+        recipientRut: dto.receiverRut === RUT_PROPIO_PLACEHOLDER ? '' : dto.receiverRut,
+        recipientName,
+        counterpartyRut: dto.receiverRut === RUT_PROPIO_PLACEHOLDER ? '' : dto.receiverRut,
+        counterpartyName: recipientName,
+    };
+};
+
+const mapInvoice = (dto: InvoiceApiDto, own: OwnCompany = getOwnCompany()): Invoice => ({
     id: dto.id,
     folio: dto.folio,
     status: dto.status,
-    issuerRut: dto.issuerRut,
-    issuerName: dto.businessName,
-    recipientRut: dto.receiverRut,
-    // `businessName` es la razón social del emisor; la del receptor viene en
-    // `receiverName` (persistida por el backend desde el fix de facturación).
-    recipientName: (dto.receiverName ?? '').trim(),
+    ...resolveParties(dto, own),
     lines: (dto.items ?? []).map((item) => ({
         id: item.lineNumber != null ? String(item.lineNumber) : '',
         description: item.itemName ?? '',
@@ -214,7 +273,8 @@ export const invoiceService = {
      */
     getInvoices: async (params?: InvoiceListParams): Promise<InvoiceListResponse> => {
         const { data } = await api.get<InvoiceApiDto[]>('/invoices', { params });
-        const invoices = (data ?? []).map(mapInvoice);
+        const own = getOwnCompany();
+        const invoices = (data ?? []).map((dto) => mapInvoice(dto, own));
 
         return {
             invoices,
@@ -242,8 +302,15 @@ export const invoiceService = {
     /**
      * Crea una nueva factura con el contrato exacto del backend.
      */
-    createInvoice: async (request: CreateInvoiceRequest): Promise<Invoice> => {
-        const { data } = await api.post<InvoiceApiDto>('/invoices', request);
+    /**
+     * Emite un documento. `idempotencyKey` viaja en el header
+     * `Idempotency-Key`: un reintento con la misma clave no debe consumir otro
+     * folio (el backend lo garantiza; ver issue #40 / A2.6).
+     */
+    createInvoice: async (request: CreateInvoiceRequest, idempotencyKey?: string): Promise<Invoice> => {
+        const { data } = await api.post<InvoiceApiDto>('/invoices', request, {
+            headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+        });
         return mapInvoice(data);
     },
 

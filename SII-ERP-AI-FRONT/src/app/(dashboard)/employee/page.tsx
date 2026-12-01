@@ -7,9 +7,15 @@ import { Button } from '@/components/ui/button';
 import { UnavailableAction } from '@/components/shared/UnavailableAction';
 import { Download, FileText, CalendarClock } from 'lucide-react';
 import { Payslip } from '@/features/employee/services/employee.service';
+import { EmptyState, ErrorState } from '@/features/accounting/components/DataStates';
+import { httpStatusOf } from '@/lib/api';
 
 export default function EmployeePortalPage() {
-    const { data: payslips, isLoading } = useMyPayslips();
+    const { data: payslips, isLoading, error, refetch, isFetching } = useMyPayslips();
+    // 404 = el usuario no tiene ficha de empleado vinculada
+    // (PayrollServiceImpl.getMyPayslips). Antes se mostraba como "No tienes
+    // liquidaciones", que oculta el problema real (F8).
+    const sinFicha = httpStatusOf(error) === 404;
 
     if (isLoading) {
         return <div className="p-8 text-center text-gray-500">Cargando portal del empleado...</div>;
@@ -38,7 +44,19 @@ export default function EmployeePortalPage() {
                     </CardTitle>
                 </CardHeader>
                 <CardContent>
-                    {(!payslips || payslips.length === 0) ? (
+                    {sinFicha ? (
+                        <EmptyState
+                            title="Tu usuario no está vinculado a una ficha de empleado"
+                            description="Pide a RR.HH. o al administrador que vincule tu usuario a tu ficha para ver tus liquidaciones."
+                        />
+                    ) : error ? (
+                        <ErrorState
+                            title="No se pudieron cargar tus liquidaciones"
+                            message={error instanceof Error ? error.message : 'Error desconocido'}
+                            onRetry={() => refetch()}
+                            retrying={isFetching}
+                        />
+                    ) : (!payslips || payslips.length === 0) ? (
                         <div className="text-center py-8 text-muted-foreground">
                             No tienes liquidaciones disponibles.
                         </div>

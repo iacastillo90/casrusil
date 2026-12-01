@@ -17,7 +17,6 @@ import { Upload, FileSpreadsheet, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/axios";
-import { useAuthStore } from "@/features/auth/stores/auth.store";
 
 export type BookType = "SALE" | "PURCHASE";
 
@@ -39,16 +38,10 @@ export function CsvImportModal({ defaultBookType = "SALE" }: CsvImportModalProps
     const [file, setFile] = useState<File | null>(null);
     const [bookType, setBookType] = useState<BookType>(defaultBookType);
     const [importing, setImporting] = useState(false);
-    const companyId = useAuthStore((state) => state.companyId);
     const queryClient = useQueryClient();
 
     const handleImport = async () => {
         if (!file) return;
-
-        if (!companyId) {
-            toast.error("No se pudo identificar la empresa. Vuelve a iniciar sesión.");
-            return;
-        }
 
         setImporting(true);
         try {
@@ -56,7 +49,9 @@ export function CsvImportModal({ defaultBookType = "SALE" }: CsvImportModalProps
             formData.append("file", file);
 
             const { data } = await api.post<InvoiceImportResult>("/invoices/import", formData, {
-                params: { companyId, bookType },
+                // La empresa la resuelve el backend desde el JWT (CompanyContext):
+                // nunca se envía companyId desde el cliente (F6 / C1).
+                params: { bookType },
             });
 
             if (data.successCount > 0) {

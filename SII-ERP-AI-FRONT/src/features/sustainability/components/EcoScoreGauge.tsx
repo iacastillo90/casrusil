@@ -6,6 +6,8 @@ import { Leaf } from "lucide-react";
 interface EcoScoreGaugeProps {
     score: number;
     max?: number;
+    /** Sin datos ambientales no se muestra ningún puntaje. */
+    hasData?: boolean;
 }
 
 function scoreColor(pct: number): string {
@@ -22,7 +24,26 @@ function scoreLabel(pct: number): string {
     return "Bajo";
 }
 
-export function EcoScoreGauge({ score, max = 100 }: EcoScoreGaugeProps) {
+export function EcoScoreGauge({ score, max = 100, hasData = true }: EcoScoreGaugeProps) {
+    if (!hasData) {
+        return (
+            <Card className="border-green-500/20 h-full">
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                        <Leaf className="h-4 w-4 text-green-600" />
+                        Eco-Score
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+                    <p className="text-lg font-semibold">Sin datos suficientes</p>
+                    <p className="text-sm text-muted-foreground">
+                        Registra compras a proveedores verdes o tu huella de carbono para calcular el puntaje.
+                    </p>
+                </CardContent>
+            </Card>
+        );
+    }
+
     const safeMax = max > 0 ? max : 100;
     const pct = Math.max(0, Math.min(100, (score / safeMax) * 100));
     const color = scoreColor(pct);

@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/features/accounting/components/PageHeader';
 import { ErrorState } from '@/features/accounting/components/DataStates';
 import { formatCLP } from '@/lib/formatters';
+import { httpStatusOf } from '@/lib/api';
 
 interface AnnualCloseResponse {
     companyId: string;
@@ -83,15 +84,22 @@ export default function AnnualClosePage() {
             </div>
 
             {calculate.error ? (
-                <ErrorState
-                    title="No se pudo calcular el F22"
-                    message={
-                        calculate.error instanceof Error
-                            ? `${calculate.error.message} El cálculo requiere que la empresa tenga un perfil tributario configurado; si no existe, el backend responde 500.`
-                            : 'Error desconocido'
-                    }
-                    onRetry={() => calculate.mutate(year)}
-                />
+                httpStatusOf(calculate.error) === 422 ? (
+                    // 422 = falta el perfil tributario (régimen) de la empresa.
+                    // El mensaje del backend remite a "Configuración > Empresa >
+                    // Perfil tributario", pantalla que todavía no existe (F10):
+                    // se explica aquí sin mandar al usuario a un lugar inexistente.
+                    <ErrorState
+                        title="Falta el perfil tributario de la empresa"
+                        message="El F22 se calcula según el régimen tributario de la empresa, y todavía no está configurado. Esa configuración aún no está disponible en la aplicación: pídele al administrador que la cargue."
+                    />
+                ) : (
+                    <ErrorState
+                        title="No se pudo calcular el F22"
+                        message={calculate.error instanceof Error ? calculate.error.message : 'Error desconocido'}
+                        onRetry={() => calculate.mutate(year)}
+                    />
+                )
             ) : null}
 
             {result ? (

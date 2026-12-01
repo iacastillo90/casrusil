@@ -6,7 +6,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { formatCLP, formatDate, formatRut } from "@/lib/formatters";
 import { Eye, Send, FileText } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import type { Invoice } from "../types/invoice.types";
+
+/** Libro del documento: venta (emitido por la empresa) o compra (recibido). */
+export function bookLabel(transactionType: Invoice["transactionType"]): string {
+    if (transactionType === "PURCHASE") return "Compra";
+    if (transactionType === "SALE") return "Venta";
+    return "Sin libro";
+}
 
 interface InvoiceTableProps {
     invoices: Invoice[];
@@ -42,8 +50,9 @@ export function InvoiceTable({ invoices, isLoading = false, onView, onSend }: In
                 <TableHeader>
                     <TableRow>
                         <TableHead>Folio</TableHead>
-                        <TableHead>Receptor</TableHead>
-                        <TableHead>RUT receptor</TableHead>
+                        <TableHead>Libro</TableHead>
+                        <TableHead>Contraparte</TableHead>
+                        <TableHead>RUT contraparte</TableHead>
                         <TableHead>Emisión</TableHead>
                         <TableHead className="text-right">Total</TableHead>
                         <TableHead className="text-center">Estado</TableHead>
@@ -54,12 +63,15 @@ export function InvoiceTable({ invoices, isLoading = false, onView, onSend }: In
                     {invoices.map((invoice) => (
                         <TableRow key={invoice.id}>
                             <TableCell className="font-mono text-xs">#{invoice.folio}</TableCell>
+                            <TableCell>
+                                <Badge variant="outline">{bookLabel(invoice.transactionType)}</Badge>
+                            </TableCell>
                             <TableCell className="font-medium">
-                                {invoice.recipientName ||
-                                    (invoice.recipientRut ? formatRut(invoice.recipientRut) : '—')}
+                                {invoice.counterpartyName ||
+                                    (invoice.counterpartyRut ? formatRut(invoice.counterpartyRut) : '—')}
                             </TableCell>
                             <TableCell className="font-mono text-xs">
-                                {invoice.recipientRut ? formatRut(invoice.recipientRut) : "-"}
+                                {invoice.counterpartyRut ? formatRut(invoice.counterpartyRut) : "-"}
                             </TableCell>
                             <TableCell>{formatDate(invoice.issueDate)}</TableCell>
                             <TableCell className="text-right font-semibold">{formatCLP(invoice.totalAmount)}</TableCell>

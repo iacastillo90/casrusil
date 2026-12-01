@@ -9,6 +9,18 @@ import { toast } from "sonner";
 import { InviteUserModal } from "./InviteUserModal";
 import { useAuthStore } from "@/features/auth/stores/auth.store";
 
+/** Nombre visible de cada rol del backend (enum UserRole). */
+const ROLE_LABELS: Record<string, string> = {
+    ADMIN: 'Admin',
+    ACCOUNTANT: 'Contador',
+    TREASURER: 'Tesorero',
+    HR: 'RR.HH.',
+    SALES: 'Ventas',
+    OPERATIONS: 'Operaciones',
+    AUDITOR: 'Auditor',
+    USER: 'Usuario',
+};
+
 export function UserManagement() {
     const { users, isLoading, fetchSettings, removeUser } = useSettingsStore();
     const { user: currentUser } = useAuthStore();
@@ -35,7 +47,10 @@ export function UserManagement() {
             case 'ACCOUNTANT':
                 return <Badge variant="outline" className="border-green-200 text-green-700 bg-green-50 gap-1"><Shield className="w-3 h-3" /> Contador</Badge>;
             default:
-                return <Badge variant="outline" className="text-muted-foreground">Visualizador</Badge>;
+                // Antes todo rol distinto de ADMIN/ACCOUNTANT salía como
+                // "Visualizador" (F7). Se muestra el rol real; si llega uno
+                // desconocido se muestra tal cual en vez de inventar un nombre.
+                return <Badge variant="outline" className="text-muted-foreground">{ROLE_LABELS[role] ?? role}</Badge>;
         }
     };
 
