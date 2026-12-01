@@ -139,12 +139,16 @@ public class PeriodClosingService {
             if (entryDate.isBefore(start) || entryDate.isAfter(end)) {
                 continue;
             }
+            if (entry.getType() == com.casrusil.siierpai.modules.accounting.domain.model.EntryType.CLOSING) {
+                continue;
+            }
+            // Saldo neto por cuenta (una nota de crédito o una reversa resta).
             for (AccountingEntryLine line : entry.getLines()) {
                 String accountCode = line.accountCode();
                 if (accountCode.startsWith(REVENUE_PREFIX)) {
-                    revenueByAccount.merge(accountCode, line.credit(), BigDecimal::add);
+                    revenueByAccount.merge(accountCode, line.credit().subtract(line.debit()), BigDecimal::add);
                 } else if (accountCode.startsWith(EXPENSE_PREFIX)) {
-                    expenseByAccount.merge(accountCode, line.debit(), BigDecimal::add);
+                    expenseByAccount.merge(accountCode, line.debit().subtract(line.credit()), BigDecimal::add);
                 }
             }
         }
@@ -167,15 +171,19 @@ public class PeriodClosingService {
 
         // Saldar cada cuenta de ingresos (débito por su saldo acreedor).
         totals.revenueByAccount().forEach((account, balance) -> {
-            if (balance.signum() != 0) {
+            if (balance.signum() > 0) {
                 lines.add(AccountingEntryLine.debit(account, "Cierre de ingresos " + period, balance));
+            } else if (balance.signum() < 0) {
+                lines.add(AccountingEntryLine.credit(account, "Cierre de ingresos " + period, balance.negate()));
             }
         });
 
         // Saldar cada cuenta de gastos (crédito por su saldo deudor).
         totals.expenseByAccount().forEach((account, balance) -> {
-            if (balance.signum() != 0) {
+            if (balance.signum() > 0) {
                 lines.add(AccountingEntryLine.credit(account, "Cierre de gastos " + period, balance));
+            } else if (balance.signum() < 0) {
+                lines.add(AccountingEntryLine.debit(account, "Cierre de gastos " + period, balance.negate()));
             }
         });
 
@@ -191,8 +199,10 @@ public class PeriodClosingService {
             lines.add(AccountingEntryLine.debit(UTILIDAD_EJERCICIO, "Pérdida del Ejercicio " + period, profitLoss.abs()));
         }
 
+        // Fecha = último día del período cerrado (antes quedaba con la fecha de hoy).
         AccountingEntry closingEntry = new AccountingEntry(
                 companyId,
+                period.atEndOfMonth(),
                 "Closing Entry - " + period,
                 period.toString(),
                 "PERIOD_CLOSING",
