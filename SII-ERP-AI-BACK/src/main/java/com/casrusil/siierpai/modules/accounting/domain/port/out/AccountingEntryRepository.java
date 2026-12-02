@@ -111,4 +111,31 @@ public interface AccountingEntryRepository {
          * Returns the most recent entries for a company, newest first.
          */
         List<AccountingEntry> findRecentByCompanyId(CompanyId companyId, int limit);
+
+        // Los métodos siguientes tienen implementación por defecto (filtrando
+        // findByCompanyId) para no romper implementaciones existentes del puerto;
+        // el adaptador JPA los sobrescribe con consultas indexadas.
+
+        /** Asientos generados por este documento (idempotencia de asientos automáticos). */
+        default List<AccountingEntry> findBySourceDocument(CompanyId companyId, java.util.UUID sourceDocumentId) {
+                return findByCompanyId(companyId).stream()
+                                .filter(e -> sourceDocumentId.equals(e.getSourceDocumentId()))
+                                .toList();
+        }
+
+        default boolean existsBySourceDocument(CompanyId companyId, java.util.UUID sourceDocumentId) {
+                return !findBySourceDocument(companyId, sourceDocumentId).isEmpty();
+        }
+
+        /** Busca un asiento por id dentro de la empresa (nunca de otra empresa). */
+        default java.util.Optional<AccountingEntry> findById(CompanyId companyId, java.util.UUID entryId) {
+                return findByCompanyId(companyId).stream().filter(e -> entryId.equals(e.getId())).findFirst();
+        }
+
+        default List<AccountingEntry> findByReference(CompanyId companyId, String referenceType, String referenceId) {
+                return findByCompanyId(companyId).stream()
+                                .filter(e -> referenceType.equals(e.getReferenceType())
+                                                && referenceId.equals(e.getReferenceId()))
+                                .toList();
+        }
 }

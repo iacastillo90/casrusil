@@ -68,6 +68,8 @@ public class AccountingController {
     private final BalanceSheetService balanceSheetService;
     private final com.casrusil.siierpai.modules.accounting.application.service.ReportingService reportingService;
     private final ManageInvoiceUseCase manageInvoiceUseCase;
+    private final com.casrusil.siierpai.modules.accounting.application.service.ManualEntryService manualEntryService;
+    private final com.casrusil.siierpai.modules.accounting.application.service.EightColumnBalanceService eightColumnBalanceService;
 
     public AccountingController(AccountingEntryRepository accountingEntryRepository,
             AccountRepository accountRepository,
@@ -78,7 +80,9 @@ public class AccountingController {
             com.casrusil.siierpai.modules.accounting.infrastructure.parser.BalanceSheetParser balanceSheetParser,
             BalanceSheetService balanceSheetService,
             com.casrusil.siierpai.modules.accounting.application.service.ReportingService reportingService,
-            ManageInvoiceUseCase manageInvoiceUseCase) {
+            ManageInvoiceUseCase manageInvoiceUseCase,
+            com.casrusil.siierpai.modules.accounting.application.service.ManualEntryService manualEntryService,
+            com.casrusil.siierpai.modules.accounting.application.service.EightColumnBalanceService eightColumnBalanceService) {
         this.accountingEntryRepository = accountingEntryRepository;
         this.accountRepository = accountRepository;
         this.f29CalculatorService = f29CalculatorService;
@@ -89,6 +93,8 @@ public class AccountingController {
         this.balanceSheetService = balanceSheetService;
         this.reportingService = reportingService;
         this.manageInvoiceUseCase = manageInvoiceUseCase;
+        this.manualEntryService = manualEntryService;
+        this.eightColumnBalanceService = eightColumnBalanceService;
     }
 
     @GetMapping("/reports/income-statement")
@@ -140,13 +146,84 @@ public class AccountingController {
     public ResponseEntity<List<AccountingEntryApiDto>> getEntriesByInvoice(@PathVariable java.util.UUID invoiceId) {
         CompanyId companyId = CompanyContext.requireCompanyId();
         Invoice invoice = manageInvoiceUseCase.getInvoice(invoiceId);
-        List<AccountingEntryApiDto> entries = accountingEntryRepository
-                .findByCompanyIdAndReferenceTypeInAndReferenceId(companyId, List.of("INVOICE", "FACTURA_AI"),
-                        String.valueOf(invoice.getFolio()))
-                .stream()
-                .map(AccountingEntryApiDto::from)
-                .toList();
-        return ResponseEntity.ok(entries);
+        // Primero por documento de origen (exacto); si el asiento es anterior a esa
+        // columna, por folio + tipo DTE + libro.
+        List<AccountingEntry> found = accountingEntryRepository.findBySourceDocument(companyId, invoice.getId());
+        if (found.isEmpty()) {
+            String docType = invoice.getType() != null ? String.valueOf(invoice.getType().getCode()) : null;
+            found = accountingEntryRepository
+                    .findByCompanyIdAndReferenceTypeInAndReferenceId(companyId, List.of("INVOICE", "FACTURA_AI"),
+                            String.valueOf(invoice.getFolio()))
+                    .stream()
+                    .filter(e -> docType == null || e.getDocumentType() == null || docType.equals(e.getDocumentType()))
+                    .toList();
+        }
+        return ResponseEntity.ok(found.stream().map(AccountingEntryApiDto::from).toList());
+    }
+
+    // ========== Asientos manuales ==========
+
+    public record ManualEntryLineRequest(String accountCode, BigDecimal debit, BigDecimal credit) {
+    }
+
+    public record ManualEntryRequest(
+            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date,
+            String description,
+            List<ManualEntryLineRequest> lines) {
+        com.casrusil.siierpai.modules.accounting.application.service.ManualEntryService.EntryCommand toCommand() {
+            return new com.casrusil.siierpai.modules.accounting.application.service.ManualEntryService.EntryCommand(
+                    date, description,
+                    lines == null ? null
+                            : lines.stream()
+                                    .map(l -> l == null ? null
+                                            : new com.casrusil.siierpai.modules.accounting.application.service.ManualEntryService.LineCommand(
+                                                    l.accountCode(), l.debit(), l.credit()))
+                                    .toList());
+        }
+    }
+
+    public record ReverseEntryRequest(LocalDate date) {
+    }
+
+    @GetMapping("/entries/{entryId}")
+    public ResponseEntity<AccountingEntryApiDto> getEntry(@PathVariable java.util.UUID entryId) {
+        CompanyId companyId = CompanyContext.requireCompanyId();
+        return ResponseEntity.ok(AccountingEntryApiDto.from(manualEntryService.find(companyId, entryId)));
+    }
+
+    @PostMapping("/entries")
+    public ResponseEntity<AccountingEntryApiDto> createManualEntry(@RequestBody ManualEntryRequest request) {
+        CompanyId companyId = CompanyContext.requireCompanyId();
+        AccountingEntry entry = manualEntryService.create(companyId, request.toCommand());
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(AccountingEntryApiDto.from(entry));
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/entries/{entryId}")
+    public ResponseEntity<AccountingEntryApiDto> updateManualEntry(@PathVariable java.util.UUID entryId,
+            @RequestBody ManualEntryRequest request) {
+        CompanyId companyId = CompanyContext.requireCompanyId();
+        return ResponseEntity.ok(AccountingEntryApiDto.from(
+                manualEntryService.update(companyId, entryId, request.toCommand())));
+    }
+
+    @PostMapping("/entries/{entryId}/reverse")
+    public ResponseEntity<AccountingEntryApiDto> reverseManualEntry(@PathVariable java.util.UUID entryId,
+            @RequestBody(required = false) ReverseEntryRequest request) {
+        CompanyId companyId = CompanyContext.requireCompanyId();
+        AccountingEntry reversal = manualEntryService.reverse(companyId, entryId,
+                request != null ? request.date() : null);
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED)
+                .body(AccountingEntryApiDto.from(reversal));
+    }
+
+    // ========== Balance de 8 columnas ==========
+
+    @GetMapping("/balance-8-columns")
+    public ResponseEntity<com.casrusil.siierpai.modules.accounting.application.service.EightColumnBalanceService.EightColumnBalance> getEightColumnBalance(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate to) {
+        CompanyId companyId = CompanyContext.requireCompanyId();
+        return ResponseEntity.ok(eightColumnBalanceService.generate(companyId, from, to));
     }
 
     @GetMapping("/accounts/tree")
@@ -240,11 +317,11 @@ public class AccountingController {
 
     @PostMapping("/periods/close")
     public ResponseEntity<ClosedPeriod> closePeriod(
-            @RequestParam String period,
-            @RequestParam String userId) {
+            @RequestParam String period) {
         CompanyId companyId = CompanyContext.requireCompanyId();
         YearMonth yearMonth = parsePeriod(period);
-        UserId user = new UserId(java.util.UUID.fromString(userId));
+        // El actor del cierre sale de la sesión (JWT), nunca de la petición.
+        UserId user = com.casrusil.siierpai.modules.accounting.application.support.CurrentActor.require();
         ClosedPeriod closedPeriod = periodClosingService.closePeriod(companyId, yearMonth, user);
         return ResponseEntity.ok(closedPeriod);
     }

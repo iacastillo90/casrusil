@@ -8,7 +8,10 @@ import java.util.List;
 @Builder
 public class PeriodAuditResponse {
     private String period;
+    /** Observaciones que impiden cerrar. */
     private List<String> issuesFound;
+    /** Observaciones informativas que no bloquean el cierre. */
+    private List<String> warnings;
     private boolean readyToClose;
     private String aiRecommendation;
 }

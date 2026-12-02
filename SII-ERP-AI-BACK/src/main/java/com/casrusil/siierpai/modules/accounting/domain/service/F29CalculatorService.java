@@ -63,75 +63,40 @@ public class F29CalculatorService {
         LocalDate start = period.atDay(1);
         LocalDate end = period.atEndOfMonth();
 
-        // 🚀 FERRARI ENGINE OPTIMIZATION: Query solo el período solicitado
-        // ANTES: Escaneaba TODAS las facturas desde el inicio de los tiempos
-        // AHORA: Solo las del mes específico (100x más rápido)
         List<AccountingEntry> entries = accountingEntryRepository
                 .findByCompanyIdAndEntryDateBetween(companyId, start, end);
 
-        BigDecimal totalSalesTaxable = BigDecimal.ZERO;
-        BigDecimal totalSalesExempt = BigDecimal.ZERO;
-        BigDecimal totalPurchasesTaxable = BigDecimal.ZERO;
-        BigDecimal totalPurchasesExempt = BigDecimal.ZERO;
-        BigDecimal vatDebit = BigDecimal.ZERO;
-        BigDecimal vatCredit = BigDecimal.ZERO;
-        List<String> evidenceIds = new ArrayList<>();
+        PeriodVat month = aggregate(entries, start, end);
+        List<String> evidenceIds = new ArrayList<>(month.evidence());
 
-        for (AccountingEntry entry : entries) {
-            LocalDate entryDate = entry.getEntryDate();
+        BigDecimal totalSalesTaxable = month.salesTaxable();
+        BigDecimal totalSalesExempt = month.salesExempt();
+        BigDecimal totalPurchasesTaxable = month.purchasesTaxable();
+        BigDecimal totalPurchasesExempt = month.purchasesExempt();
+        BigDecimal vatDebit = month.vatDebit();
+        BigDecimal vatCredit = month.vatCredit().add(month.vatCreditCommonUse());
 
-            // Filter by period
-            if (entryDate.isBefore(start) || entryDate.isAfter(end)) {
-                continue;
-            }
-            String evidence = String.format("Date: %s | Desc: %s | Ref: %s %s | ID: %s",
-                    entryDate,
-                    entry.getDescription(),
-                    entry.getReferenceType() != null ? entry.getReferenceType() : "N/A",
-                    entry.getReferenceId() != null ? entry.getReferenceId() : "N/A",
-                    entry.getId());
-            evidenceIds.add(evidence);
-
-            // Process each line in the entry
-            for (AccountingEntryLine line : entry.getLines()) {
-                String accountCode = line.accountCode();
-
-                if (IVA_DEBITO_FISCAL_CODES.contains(accountCode)) {
-                    // VAT collected on sales (Liability: Credit + / Debit -)
-                    // If IS_DEBIT (NC), subtract.
-                    vatDebit = vatDebit.add(line.credit()).subtract(line.debit());
-
-                } else if (IVA_CREDITO_FISCAL_CODES.contains(accountCode)) {
-                    // VAT paid on purchases (Asset: Debit + / Credit -)
-                    // If IS_CREDIT (NC), subtract.
-                    vatCredit = vatCredit.add(line.debit()).subtract(line.credit());
-
-                } else if (accountCode.startsWith("4")) {
-                    // CLASS 4: REVENUE (INGRESOS) (Credit + / Debit -)
-                    if (accountCode.equals(VENTAS_EXENTAS)) {
-                        totalSalesExempt = totalSalesExempt.add(line.credit()).subtract(line.debit());
-                    } else {
-                        totalSalesTaxable = totalSalesTaxable.add(line.credit()).subtract(line.debit());
-                    }
-
-                } else if (accountCode.startsWith("5")) {
-                    // CLASS 5: EXPENSES (GASTOS) (Debit + / Credit -)
-                    totalPurchasesTaxable = totalPurchasesTaxable.add(line.debit()).subtract(line.credit());
-                }
-            }
+        // --- Proporcionalidad (art. 23 N°3 Ley IVA, art. 43 Reglamento) ---
+        // Solo el IVA de compras de USO COMÚN (cuenta 110802) se castiga con el
+        // factor; el IVA de compras destinadas a operaciones afectas se usa
+        // completo. Antes se castigaba todo el crédito apenas hubiera una venta
+        // exenta (con el dataset de evals el F29 daba 35.467 en vez de 30.400).
+        // ❔ El factor se calcula con las ventas acumuladas desde enero hasta el
+        // mes declarado; verificar contra el texto vigente del art. 43 del
+        // Reglamento (DS 55) antes de usar en producción.
+        BigDecimal usableCommonUse = month.vatCreditCommonUse();
+        if (usableCommonUse.signum() > 0) {
+            LocalDate yearStart = LocalDate.of(period.getYear(), 1, 1);
+            PeriodVat ytd = aggregate(
+                    accountingEntryRepository.findByCompanyIdAndEntryDateBetween(companyId, yearStart, end),
+                    yearStart, end);
+            BigDecimal totalVentas = ytd.salesTaxable().add(ytd.salesExempt());
+            BigDecimal factor = totalVentas.signum() > 0
+                    ? ytd.salesTaxable().divide(totalVentas, 4, RoundingMode.HALF_UP)
+                    : BigDecimal.ONE;
+            usableCommonUse = usableCommonUse.multiply(factor).setScale(0, RoundingMode.HALF_UP);
         }
-
-        // --- PROPORTIONAL IVA LOGIC (Ley de IVA Art. 43) ---
-        BigDecimal factorProporcionalidad = BigDecimal.ONE;
-        if (totalSalesExempt.compareTo(BigDecimal.ZERO) > 0) {
-            BigDecimal totalVentas = totalSalesTaxable.add(totalSalesExempt);
-            if (totalVentas.compareTo(BigDecimal.ZERO) > 0) {
-                factorProporcionalidad = totalSalesTaxable.divide(totalVentas, 4, RoundingMode.HALF_UP);
-            }
-        }
-        
-        // El crédito fiscal utilizable se castiga según el factor
-        BigDecimal usableVatCredit = vatCredit.multiply(factorProporcionalidad).setScale(0, RoundingMode.HALF_UP);
+        BigDecimal usableVatCredit = month.vatCredit().add(usableCommonUse);
 
         // Calculate net VAT payable
         BigDecimal vatPayable = vatDebit.subtract(usableVatCredit);
@@ -170,6 +135,11 @@ public class F29CalculatorService {
             // Code 503: Ventas Netas
             details.add(new F29Report.F29Line("503", "Ventas Netas", totalSalesTaxable));
         }
+        if (totalSalesExempt.compareTo(BigDecimal.ZERO) > 0) {
+            // ❔ Código del F29 para ventas exentas no verificado en el formulario
+            // vigente: se informa sin código SII.
+            details.add(new F29Report.F29Line("—", "Ventas exentas o no gravadas (neto)", totalSalesExempt));
+        }
 
         // Créditos (Compras)
         if (vatCredit.compareTo(BigDecimal.ZERO) > 0) {
@@ -202,6 +172,80 @@ public class F29CalculatorService {
                 totalPayable,
                 details,
                 evidenceIds);
+    }
+
+    /** Totales de IVA de un rango, leídos de los asientos (excluye asientos de cierre). */
+    private record PeriodVat(BigDecimal salesTaxable, BigDecimal salesExempt, BigDecimal purchasesTaxable,
+            BigDecimal purchasesExempt, BigDecimal vatDebit, BigDecimal vatCredit, BigDecimal vatCreditCommonUse,
+            List<String> evidence) {
+    }
+
+    private static final Set<String> IVA_CREDITO_USO_COMUN_CODES = Set.of("110802");
+    private static final Set<String> VENTAS_AFECTAS_CODES = Set.of("410101", "4.1.01.001");
+    private static final Set<String> VENTAS_EXENTAS_CODES = Set.of(VENTAS_EXENTAS);
+    private static final Set<String> PROVEEDORES_CODES = Set.of("210101", "2.1.01.001", "210105", "2.1.01.005");
+
+    private PeriodVat aggregate(List<AccountingEntry> entries, LocalDate start, LocalDate end) {
+        BigDecimal salesTaxable = BigDecimal.ZERO;
+        BigDecimal salesExempt = BigDecimal.ZERO;
+        BigDecimal purchasesTaxable = BigDecimal.ZERO;
+        BigDecimal purchasesExempt = BigDecimal.ZERO;
+        BigDecimal vatDebit = BigDecimal.ZERO;
+        BigDecimal vatCredit = BigDecimal.ZERO;
+        BigDecimal vatCreditCommonUse = BigDecimal.ZERO;
+        List<String> evidence = new ArrayList<>();
+
+        for (AccountingEntry entry : entries) {
+            LocalDate entryDate = entry.getEntryDate();
+            if (entryDate.isBefore(start) || entryDate.isAfter(end)) {
+                continue;
+            }
+            // El asiento de cierre salda las cuentas de resultado: no es una venta
+            // ni una compra y anularía la base imponible del mes.
+            if (entry.getType() == com.casrusil.siierpai.modules.accounting.domain.model.EntryType.CLOSING) {
+                continue;
+            }
+            evidence.add(String.format("Date: %s | Desc: %s | Ref: %s %s | ID: %s",
+                    entryDate,
+                    entry.getDescription(),
+                    entry.getReferenceType() != null ? entry.getReferenceType() : "N/A",
+                    entry.getReferenceId() != null ? entry.getReferenceId() : "N/A",
+                    entry.getId()));
+
+            boolean hasVatCredit = false;
+            BigDecimal purchaseNet = BigDecimal.ZERO;
+            for (AccountingEntryLine line : entry.getLines()) {
+                String code = line.accountCode();
+                BigDecimal debit = line.debit() != null ? line.debit() : BigDecimal.ZERO;
+                BigDecimal credit = line.credit() != null ? line.credit() : BigDecimal.ZERO;
+                if (IVA_DEBITO_FISCAL_CODES.contains(code)) {
+                    vatDebit = vatDebit.add(credit).subtract(debit);
+                } else if (IVA_CREDITO_FISCAL_CODES.contains(code)) {
+                    vatCredit = vatCredit.add(debit).subtract(credit);
+                    hasVatCredit = true;
+                } else if (IVA_CREDITO_USO_COMUN_CODES.contains(code)) {
+                    vatCreditCommonUse = vatCreditCommonUse.add(debit).subtract(credit);
+                    hasVatCredit = true;
+                } else if (VENTAS_AFECTAS_CODES.contains(code)) {
+                    salesTaxable = salesTaxable.add(credit).subtract(debit);
+                } else if (VENTAS_EXENTAS_CODES.contains(code)) {
+                    salesExempt = salesExempt.add(credit).subtract(debit);
+                } else if (!PROVEEDORES_CODES.contains(code)) {
+                    purchaseNet = purchaseNet.add(debit).subtract(credit);
+                }
+                // "Otros ingresos" (4201, p. ej. un aporte de caja) ya no cuenta como
+                // venta neta: el F29 solo considera las cuentas de ventas.
+            }
+            if (entry.getType() == com.casrusil.siierpai.modules.accounting.domain.model.EntryType.PURCHASE) {
+                if (hasVatCredit) {
+                    purchasesTaxable = purchasesTaxable.add(purchaseNet);
+                } else {
+                    purchasesExempt = purchasesExempt.add(purchaseNet);
+                }
+            }
+        }
+        return new PeriodVat(salesTaxable, salesExempt, purchasesTaxable, purchasesExempt, vatDebit, vatCredit,
+                vatCreditCommonUse, evidence);
     }
 
     /**

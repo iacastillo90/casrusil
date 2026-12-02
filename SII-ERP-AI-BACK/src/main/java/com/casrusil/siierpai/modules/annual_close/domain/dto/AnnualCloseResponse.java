@@ -16,4 +16,9 @@ public class AnnualCloseResponse {
     private BigDecimal calculatedTax; // Impuesto de Primera Categoría (IDPC)
     private BigDecimal totalPPM; // Pagos Provisionales Mensuales
     private BigDecimal taxToPayOrReturn; // A pagar o devolver
+    private String regime; // Régimen del perfil tributario
+    private BigDecimal idpcRate; // Tasa aplicada (fracción)
+    private String baseCriterion; // DEVENGADO (lo que calcula el sistema)
+    private boolean monetaryCorrectionApplies; // Solo régimen 14 A
+    private java.util.List<String> warnings; // Limitaciones del borrador
 }

@@ -34,7 +34,10 @@ public class AiIntegrationService {
         try {
             aiResponse = chatLanguageModel.generate(prompt);
         } catch (Exception e) {
-            aiResponse = "Error conectando con la IA: " + e.getMessage();
+            // No se devuelve el mensaje crudo del proveedor (R12): puede filtrar claves o detalles internos.
+            org.slf4j.LoggerFactory.getLogger(AiIntegrationService.class)
+                    .warn("Fallo del proveedor de IA en el análisis de cierre: {}", e.getMessage());
+            aiResponse = "La recomendación de IA no está disponible en este momento. Las observaciones del cierre son válidas sin ella.";
         }
         
         AiInsight insight = AiInsight.builder()

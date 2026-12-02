@@ -60,6 +60,10 @@ public class AccountingEntryEntity {
     @Column(name = "type", nullable = false)
     private com.casrusil.siierpai.modules.accounting.domain.model.EntryType type;
 
+    /** Documento de origen (factura). Índice único parcial por empresa: idempotencia. */
+    @Column(name = "source_document_id")
+    private UUID sourceDocumentId;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "accounting_entry_lines", schema = "accounting", joinColumns = @JoinColumn(name = "entry_id"))
     private List<AccountingEntryLineEmbeddable> lines = new ArrayList<>();
@@ -182,6 +186,14 @@ public class AccountingEntryEntity {
 
     public void setType(com.casrusil.siierpai.modules.accounting.domain.model.EntryType type) {
         this.type = type;
+    }
+
+    public UUID getSourceDocumentId() {
+        return sourceDocumentId;
+    }
+
+    public void setSourceDocumentId(UUID sourceDocumentId) {
+        this.sourceDocumentId = sourceDocumentId;
     }
 
     public List<AccountingEntryLineEmbeddable> getLines() {

@@ -10,7 +10,12 @@ public record AccountingEntryApiDto(
         String id,
         LocalDate entryDate,
         String description,
-        List<Line> lines) {
+        List<Line> lines,
+        String status,
+        String referenceType,
+        String referenceId,
+        String type,
+        String sourceDocumentId) {
 
     public static AccountingEntryApiDto from(AccountingEntry entry) {
         return new AccountingEntryApiDto(
@@ -19,7 +24,12 @@ public record AccountingEntryApiDto(
                 entry.getDescription(),
                 entry.getLines().stream()
                         .map(line -> new Line(line.accountCode(), line.accountName(), line.debit(), line.credit()))
-                        .toList());
+                        .toList(),
+                entry.getStatus(),
+                entry.getReferenceType(),
+                entry.getReferenceId(),
+                entry.getType() != null ? entry.getType().name() : null,
+                entry.getSourceDocumentId() != null ? entry.getSourceDocumentId().toString() : null);
     }
 
     public record Line(

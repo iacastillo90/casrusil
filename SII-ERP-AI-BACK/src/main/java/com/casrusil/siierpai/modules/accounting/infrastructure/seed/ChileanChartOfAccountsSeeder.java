@@ -59,6 +59,25 @@ public class ChileanChartOfAccountsSeeder {
                 createAccount(accountRepository, companyId, "110801", "IVA Crédito Fiscal del Mes", AccountType.ASSET,
                                 "IVA crédito fiscal del período");
 
+                createAccount(accountRepository, companyId, "110802", "IVA Crédito Fiscal Uso Común",
+                                AccountType.ASSET,
+                                "IVA de compras de uso común, sujeto a proporcionalidad (art. 23 N°3 Ley IVA)");
+                createAccount(accountRepository, companyId, "1103", "Existencias", AccountType.ASSET, "Inventarios");
+                createAccount(accountRepository, companyId, "110301", "Mercaderías", AccountType.ASSET,
+                                "Existencias de mercaderías");
+                createAccount(accountRepository, companyId, "110399", "Existencias por Clasificar", AccountType.ASSET,
+                                "Compras pendientes de clasificación");
+                createAccount(accountRepository, companyId, "12", "ACTIVO FIJO", AccountType.ASSET,
+                                "Activos no corrientes");
+                createAccount(accountRepository, companyId, "1201", "Depreciación Acumulada", AccountType.ASSET,
+                                "Depreciación acumulada de activos fijos");
+                createAccount(accountRepository, companyId, "15", "PROPIEDADES, PLANTA Y EQUIPO", AccountType.ASSET,
+                                "Bienes del activo inmovilizado");
+                createAccount(accountRepository, companyId, "1501", "Maquinarias y Equipos", AccountType.ASSET,
+                                "Activo fijo");
+                createAccount(accountRepository, companyId, "150101", "Activo Fijo (PPE)", AccountType.ASSET,
+                                "Maquinaria, equipos, muebles y vehículos");
+
                 // PASIVOS (Liabilities)
                 createAccount(accountRepository, companyId, "2", "PASIVO", AccountType.LIABILITY, "Pasivos totales");
                 createAccount(accountRepository, companyId, "21", "PASIVO CIRCULANTE", AccountType.LIABILITY,
@@ -67,6 +86,8 @@ public class ChileanChartOfAccountsSeeder {
                                 "Cuentas por pagar a proveedores");
                 createAccount(accountRepository, companyId, "210101", "Proveedores Nacionales", AccountType.LIABILITY,
                                 "Cuentas por pagar proveedores nacionales");
+                createAccount(accountRepository, companyId, "210105", "Proveedores de Energía",
+                                AccountType.LIABILITY, "Cuentas por pagar a proveedores de energía");
                 createAccount(accountRepository, companyId, "2104", "IVA Débito Fiscal", AccountType.LIABILITY,
                                 "IVA por pagar");
                 createAccount(accountRepository, companyId, "210401", "IVA Débito Fiscal del Mes",
@@ -137,6 +158,12 @@ public class ChileanChartOfAccountsSeeder {
                 createAccount(accountRepository, companyId, "520402", "Agua", AccountType.EXPENSE, "Consumo de agua");
                 createAccount(accountRepository, companyId, "520403", "Teléfono e Internet", AccountType.EXPENSE,
                                 "Servicios de comunicación");
+                createAccount(accountRepository, companyId, "5297", "Depreciación", AccountType.EXPENSE,
+                                "Gasto por depreciación");
+                createAccount(accountRepository, companyId, "5298", "Gastos Generales", AccountType.EXPENSE,
+                                "Gastos generales de administración");
+                createAccount(accountRepository, companyId, "5299", "Gastos por Clasificar", AccountType.EXPENSE,
+                                "Gastos pendientes de clasificación");
                 createAccount(accountRepository, companyId, "53", "GASTOS DE VENTAS", AccountType.EXPENSE,
                                 "Gastos relacionados con ventas");
                 createAccount(accountRepository, companyId, "5301", "Publicidad", AccountType.EXPENSE,
