@@ -245,9 +245,36 @@ class PermissionMatrixTest extends BaseIntegrationTest {
         return builder;
     }
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+    private final java.util.Map<String, java.util.UUID> roleUsers = new java.util.HashMap<>();
+
+    /**
+     * P6: el filtro de seguridad toma el rol de la membresía vigente, no del JWT. Por eso
+     * cada rol usa un usuario propio con membresía de ese rol en la empresa de prueba. Se
+     * guardan confirmados (transacción propia) porque la clase es PER_CLASS y cada test
+     * revierte su transacción, mientras el mapa de usuarios por rol se reutiliza.
+     */
     private String token(String role) {
+        org.springframework.transaction.support.TransactionTemplate committed =
+                new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        committed.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        java.util.UUID userId = roleUsers.computeIfAbsent(role, r -> committed.execute(status -> {
+            java.util.UUID id = java.util.UUID.randomUUID();
+            java.util.UUID company = java.util.UUID.fromString(COMPANY_ID);
+            jdbc.update("INSERT INTO sso.users (id, company_id, created_at, email, full_name, is_active,"
+                    + " password_hash, role) VALUES (?, ?, now(), ?, ?, true, 'x', ?)",
+                    id, company, "matriz-" + r.toLowerCase() + "-" + id + "@example.com", "Matriz " + r, r);
+            jdbc.update("INSERT INTO sso.company_memberships (id, user_id, company_id, role, is_active, created_at)"
+                    + " VALUES (?, ?, ?, ?, true, now())", java.util.UUID.randomUUID(), id, company, r);
+            return id;
+        }));
         return jwtTokenProvider.generateToken(
-                new UserId(java.util.UUID.fromString(USER_ID)),
+                new UserId(userId),
                 new CompanyId(java.util.UUID.fromString(COMPANY_ID)),
                 UserRole.valueOf(role));
     }

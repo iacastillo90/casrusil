@@ -45,6 +45,13 @@ public class CompanyMembershipJpaAdapter implements CompanyMembershipRepository 
     }
 
     @Override
+    public Optional<com.casrusil.siierpai.modules.sso.domain.model.UserRole> findEffectiveRole(UserId userId,
+            CompanyId companyId) {
+        return jpaRepository.findEffectiveRole(userId.getValue(), companyId.getValue())
+                .map(com.casrusil.siierpai.modules.sso.domain.model.UserRole::valueOf);
+    }
+
+    @Override
     public List<CompanyMembership> findByCompanyId(CompanyId companyId) {
         return jpaRepository.findByCompanyIdOrderByCreatedAtAsc(companyId.getValue()).stream()
                 .map(CompanyMembershipJpaAdapter::toDomain)

@@ -19,6 +19,12 @@ public record UpdateInvoiceRequest(
         String issuerRut,
         String recipientName) {
 
+    /** Copia sin emisor: en una venta el emisor es siempre la empresa de la sesión (P6). */
+    public UpdateInvoiceRequest withoutIssuer() {
+        return new UpdateInvoiceRequest(type, clientRut, lines, netAmount, taxAmount, totalAmount, issueDate, folio,
+                status, null, recipientName);
+    }
+
     public UpdateInvoiceCommand toCommand() {
         List<UpdateInvoiceLineCommand> commandLines = lines == null
                 ? null
