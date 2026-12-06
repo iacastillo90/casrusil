@@ -12,12 +12,9 @@ test.describe.serial('facturación con folios reales', () => {
    * CAF de prueba con una llave RSA real generada en cada corrida.
    *
    * <p>
-   * Formato que acepta HOY CafParser: RSASK DENTRO de <DA> y en base64 PKCS#8
-   * sin cabeceras PEM. No es el formato del SII (RSASK va fuera de <CAF>, en
-   * PKCS#1 con "-----BEGIN RSA PRIVATE KEY-----"); ese caso lo cubre el test
-   * marcado test.fail al final del archivo. Se usa este formato aquí para que
-   * el resto del flujo (emitir y ver el detalle) quede cubierto mientras el
-   * parser se corrige.
+   * Formato heredado que CafParser sigue aceptando: RSASK DENTRO de <DA> y en
+   * base64 PKCS#8 sin cabeceras PEM. El formato del SII (RSASK fuera de <CAF>,
+   * en PKCS#1 PEM) lo cubre el test del final del archivo.
    * </p>
    */
   function cafXmlAceptadoHoy(rutEmisor: string) {
@@ -117,14 +114,11 @@ test.describe.serial('facturación con folios reales', () => {
 
 /**
  * CAF con la estructura real del SII: <RSASK> es hermano de <CAF> (no hijo de
- * <DA>) y trae la llave en PKCS#1 con cabeceras PEM. Hoy POST /sii/caf
- * responde 500 "Error parsing CAF XML": CafParser.java:59 busca RSASK dentro
- * de <DA> y CafParser.java:107-117 solo decodifica PKCS#8. Con un CAF real
- * descargado del SII no se pueden cargar folios.
- * Bug: https://github.com/iacastillo90/casrusil/issues/39
+ * <DA>) y trae la llave en PKCS#1 con cabeceras PEM. Era el bug #39
+ * (https://github.com/iacastillo90/casrusil/issues/39), corregido en CafParser:
+ * ahora debe cargarse.
  */
 test('CAF con RSASK en PKCS#1 fuera de <CAF> (formato SII) se carga', async ({ page }) => {
-  test.fail(true, 'Bug del producto: https://github.com/iacastillo90/casrusil/issues/39');
   const { admin, companyRut } = users();
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 1024 });
   const rsask = privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
