@@ -1,6 +1,3 @@
--- PROVISIONAL (A2, feat/p1-dte): se renumera a la siguiente versión libre al
--- hacer rebase justo antes del push autorizado.
---
 -- Emisiones de DTE: clave de idempotencia por empresa (doble clic o reintento
 -- nunca consumen dos folios) y XML con timbre tal como se emitió (para envío
 -- al SII y PDF sin regenerar el TED).
