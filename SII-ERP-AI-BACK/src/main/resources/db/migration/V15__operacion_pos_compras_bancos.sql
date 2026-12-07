@@ -15,6 +15,8 @@ ALTER TABLE public.purchase_orders ADD COLUMN IF NOT EXISTS accounting_entry_id 
 
 -- 3. Bancos: origen de cada movimiento y sin duplicados por movimiento del banco.
 ALTER TABLE public.bank_sync_transactions ADD COLUMN IF NOT EXISTS source character varying(20);
+-- Asiento contable con el que se concilió el movimiento (si se indicó).
+ALTER TABLE public.bank_sync_transactions ADD COLUMN IF NOT EXISTS reconciled_entry_id uuid;
 
 -- Los movimientos que inventaba la sincronización anterior ("Pago Proveedores"
 -- -150.000 y "Abono Cliente" 500.000 con un id aleatorio) se marcan como simulados:

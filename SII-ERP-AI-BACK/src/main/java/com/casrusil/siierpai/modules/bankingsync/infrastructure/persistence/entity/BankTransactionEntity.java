@@ -36,6 +36,12 @@ public class BankTransactionEntity {
     @Column(name = "status", nullable = false)
     private String status;
 
+    @Column(name = "source", nullable = false)
+    private String source;
+
+    @Column(name = "reconciled_entry_id")
+    private UUID reconciledEntryId;
+
     protected BankTransactionEntity() {}
 
     public BankTransactionEntity(UUID id, UUID companyId, String bankName, String accountNumber, String transactionId, LocalDateTime transactionDate, String description, BigDecimal amount, String status) {
@@ -66,6 +72,10 @@ public class BankTransactionEntity {
     public void setDescription(String description) { this.description = description; }
     public BigDecimal getAmount() { return amount; }
     public void setAmount(BigDecimal amount) { this.amount = amount; }
+    public String getSource() { return source; }
+    public void setSource(String source) { this.source = source; }
+    public UUID getReconciledEntryId() { return reconciledEntryId; }
+    public void setReconciledEntryId(UUID reconciledEntryId) { this.reconciledEntryId = reconciledEntryId; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
 }

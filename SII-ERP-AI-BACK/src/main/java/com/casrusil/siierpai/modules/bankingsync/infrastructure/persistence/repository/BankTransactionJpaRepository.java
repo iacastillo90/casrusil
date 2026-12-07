@@ -10,4 +10,7 @@ import java.util.UUID;
 @Repository
 public interface BankTransactionJpaRepository extends JpaRepository<BankTransactionEntity, UUID> {
     List<BankTransactionEntity> findByCompanyId(UUID companyId);
+
+    boolean existsByCompanyIdAndAccountNumberAndTransactionId(UUID companyId, String accountNumber,
+            String transactionId);
 }
