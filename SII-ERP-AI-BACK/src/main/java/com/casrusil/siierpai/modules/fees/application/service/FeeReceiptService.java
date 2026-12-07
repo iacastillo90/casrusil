@@ -14,11 +14,12 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Year;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
-import com.casrusil.siierpai.modules.fees.domain.util.RetentionRateCalculator;
+import com.casrusil.siierpai.modules.integration_chile_data.domain.exception.LegalParameterMissingException;
+import com.casrusil.siierpai.modules.integration_chile_data.domain.model.LegalParameterCode;
+import com.casrusil.siierpai.modules.integration_chile_data.domain.port.out.LegalParameterProvider;
 
 @Service
 public class FeeReceiptService {
@@ -28,12 +29,23 @@ public class FeeReceiptService {
     private final FeeReceiptRepository feeReceiptRepository;
     private final FeeReceiptParser feeReceiptParser;
     private final CompanyRepository companyRepository;
+    private final LegalParameterProvider legalParameters;
 
     public FeeReceiptService(FeeReceiptRepository feeReceiptRepository, FeeReceiptParser feeReceiptParser,
-            CompanyRepository companyRepository) {
+            CompanyRepository companyRepository, LegalParameterProvider legalParameters) {
         this.feeReceiptRepository = feeReceiptRepository;
         this.feeReceiptParser = feeReceiptParser;
         this.companyRepository = companyRepository;
+        this.legalParameters = legalParameters;
+    }
+
+    /**
+     * Tasa de retención de boletas de honorarios vigente a la fecha de emisión,
+     * leída de {@code legal_parameters} ({@code FEES_RETENTION_RATE}). Si no hay
+     * tasa cargada para esa fecha responde 422 en vez de suponer una.
+     */
+    public BigDecimal retentionRate(java.time.LocalDate issueDate) {
+        return legalParameters.require(LegalParameterCode.FEES_RETENTION_RATE, issueDate);
     }
 
     /**
@@ -87,7 +99,7 @@ public class FeeReceiptService {
 
             // Validate Retention Rates
             for (FeeReceipt r : finalReceipts) {
-                BigDecimal expectedRate = RetentionRateCalculator.getRate(Year.of(r.getIssueDate().getYear()));
+                BigDecimal expectedRate = retentionRate(r.getIssueDate());
                 BigDecimal calculatedRetention = r.getGrossAmount().multiply(expectedRate).setScale(0,
                         RoundingMode.HALF_UP);
 
@@ -102,6 +114,9 @@ public class FeeReceiptService {
             feeReceiptRepository.saveAll(finalReceipts);
 
             return new ImportResult(finalReceipts.size(), 0, "Import successful");
+        } catch (LegalParameterMissingException e) {
+            // Sin tasa vigente no se valida con una supuesta: 422 al cliente.
+            throw e;
         } catch (Exception e) {
             logger.error("Error importing fee receipts", e);
             return new ImportResult(0, 0, e.getMessage());

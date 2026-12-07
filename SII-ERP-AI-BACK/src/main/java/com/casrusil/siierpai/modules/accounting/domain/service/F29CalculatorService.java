@@ -18,8 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-import com.casrusil.siierpai.modules.compliance.infrastructure.persistence.entity.TaxParameterEntity;
-import com.casrusil.siierpai.modules.compliance.infrastructure.persistence.repository.TaxParameterJpaRepository;
+import com.casrusil.siierpai.modules.integration_chile_data.domain.model.LegalParameterCode;
+import com.casrusil.siierpai.modules.integration_chile_data.domain.port.out.LegalParameterProvider;
 import java.math.RoundingMode;
 
 
@@ -40,16 +40,16 @@ public class F29CalculatorService {
     private final FeeReceiptRepository feeReceiptRepository;
     private final AnomalyDetectionService anomalyDetectionService;
 
-    private final TaxParameterJpaRepository taxParameterRepository;
+    private final LegalParameterProvider legalParameters;
 
     public F29CalculatorService(AccountingEntryRepository accountingEntryRepository,
             FeeReceiptRepository feeReceiptRepository,
             AnomalyDetectionService anomalyDetectionService,
-            TaxParameterJpaRepository taxParameterRepository) {
+            LegalParameterProvider legalParameters) {
         this.accountingEntryRepository = accountingEntryRepository;
         this.feeReceiptRepository = feeReceiptRepository;
         this.anomalyDetectionService = anomalyDetectionService;
-        this.taxParameterRepository = taxParameterRepository;
+        this.legalParameters = legalParameters;
     }
 
     /**
@@ -107,15 +107,13 @@ public class F29CalculatorService {
                 .map(FeeReceipt::getRetentionAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // La tasa BHE depende del año del período (tabla tax_parameters), no de
-        // una constante. Solo se consulta si hay retenciones que informar.
+        // La tasa BHE vigente en el período sale de legal_parameters
+        // (FEES_RETENTION_RATE); sin tasa cargada, 422. Solo se consulta si hay
+        // retenciones que informar.
         BigDecimal bheRate = null;
         if (feeWithholding.compareTo(BigDecimal.ZERO) > 0) {
-            String parameterId = "YEAR_" + period.getYear();
-            bheRate = taxParameterRepository.findById(parameterId)
-                    .map(TaxParameterEntity::getBheRetentionRate)
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Falta el parámetro tributario " + parameterId + " para calcular la retención BHE"));
+            bheRate = legalParameters.require(LegalParameterCode.FEES_RETENTION_RATE, start)
+                    .movePointRight(2).stripTrailingZeros();
         }
 
         // Calculate final total to pay

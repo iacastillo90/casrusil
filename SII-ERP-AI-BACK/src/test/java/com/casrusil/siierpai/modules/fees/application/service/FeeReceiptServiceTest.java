@@ -4,7 +4,13 @@ import com.casrusil.siierpai.modules.fees.domain.model.FeeReceipt;
 import com.casrusil.siierpai.modules.fees.domain.port.out.FeeReceiptRepository;
 import com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
+import com.casrusil.siierpai.modules.integration_chile_data.domain.exception.LegalParameterMissingException;
+import com.casrusil.siierpai.modules.integration_chile_data.support.DatedLegalParameters;
+import com.casrusil.siierpai.modules.sso.domain.model.Company;
 import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.time.Instant;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -14,15 +20,49 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class FeeReceiptServiceTest {
 
     private final StubFeeReceiptRepository repository = new StubFeeReceiptRepository();
+    private final FeeReceiptParser parser = mock(FeeReceiptParser.class);
+    private final CompanyRepository companyRepository = mock(CompanyRepository.class);
     private final FeeReceiptService service = new FeeReceiptService(
             repository,
-            mock(FeeReceiptParser.class),
-            mock(CompanyRepository.class));
+            parser,
+            companyRepository,
+            DatedLegalParameters.taxRatesAsSeeded());
+
+    @Test
+    void retentionRate_seLeeDeLegalParametersSegunFechaDeEmision() {
+        assertEquals(0, new BigDecimal("0.1375").compareTo(service.retentionRate(LocalDate.of(2024, 7, 1))));
+        assertEquals(0, new BigDecimal("0.145").compareTo(service.retentionRate(LocalDate.of(2025, 12, 31))));
+        assertEquals(0, new BigDecimal("0.1525").compareTo(service.retentionRate(LocalDate.of(2026, 1, 1))));
+        assertEquals(0, new BigDecimal("0.16").compareTo(service.retentionRate(LocalDate.of(2027, 3, 3))));
+        assertEquals(0, new BigDecimal("0.17").compareTo(service.retentionRate(LocalDate.of(2028, 3, 3))));
+    }
+
+    @Test
+    void retentionRate_anoSinTasaCargada_422() {
+        assertThrows(LegalParameterMissingException.class, () -> service.retentionRate(LocalDate.of(2023, 12, 31)));
+    }
+
+    @Test
+    void importFromCsv_boletaDeAnoSinTasa_responde422YNoGuarda() throws Exception {
+        CompanyId companyId = new CompanyId(UUID.randomUUID());
+        when(companyRepository.findById(companyId)).thenReturn(Optional.of(new Company(companyId, "76123456-7",
+                "Empresa SpA", "a@b.cl", true, Instant.now(), null, null, null, null, true, null, null, null)));
+        when(parser.parse(any(), eq(companyId))).thenReturn(List.of(receipt(companyId, 9L, LocalDate.of(2023, 5, 1))));
+
+        assertThrows(LegalParameterMissingException.class,
+                () -> service.importFromCsv(new ByteArrayInputStream(new byte[0]), companyId));
+        assertTrue(repository.all.isEmpty());
+    }
 
     @Test
     void listFees_withoutYear_returnsAllOrderedByDateAndFolioDesc() {
