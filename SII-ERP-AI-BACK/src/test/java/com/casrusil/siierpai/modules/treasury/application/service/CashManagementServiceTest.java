@@ -86,6 +86,25 @@ class CashManagementServiceTest {
         assertEquals(List.of("5204", "110101"), codes(entry.getLines()));
     }
 
+    @Test
+    void recordCashTransaction_asientoConFechaDelMovimientoNoLaDeHoy() {
+        CompanyId companyId = CompanyId.random();
+        seedDetailedPlan(companyId);
+        LocalDate fechaMovimiento = LocalDate.of(2025, 3, 14);
+
+        service.recordCashTransaction(CashTransaction.create(
+                companyId,
+                fechaMovimiento,
+                "Ingreso caja de marzo registrado tarde",
+                new BigDecimal("5000"),
+                null,
+                "OTHER",
+                "CLP",
+                BigDecimal.ONE));
+
+        assertEquals(fechaMovimiento, captureEntry().getEntryDate());
+    }
+
     private AccountingEntry captureEntry() {
         ArgumentCaptor<AccountingEntry> captor = ArgumentCaptor.forClass(AccountingEntry.class);
         verify(accountingEntryService).recordEntry(captor.capture());
