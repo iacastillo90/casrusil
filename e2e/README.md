@@ -20,7 +20,7 @@ El script:
 - Registra una empresa/admin vía `POST /api/v1/auth/register`.
 - Crea un usuario por rol vía `POST /api/v1/sso/users` y hace login.
 - Intenta crear `B2B_CLIENT` y documenta que el enum `UserRole` no lo soporta.
-- Prueba 9 endpoints clave y escribe:
+- Prueba 16 endpoints (9 clave y los 7 de contabilidad y perfil tributario del PR #52) y escribe:
   - `api/report.md` — matriz rol × endpoint, esperado vs obtenido.
   - `api/results.json` — detalle para CI.
   - `.generated/users.json` — credenciales para Playwright.
