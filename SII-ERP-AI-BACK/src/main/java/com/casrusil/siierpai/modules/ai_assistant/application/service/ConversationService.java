@@ -50,7 +50,7 @@ import java.util.stream.Collectors;
  * del usuario puede usar por la API.</li>
  * <li><b>Esquema:</b> los argumentos se validan contra el esquema antes de ejecutar.</li>
  * <li><b>Montos:</b> cada monto de la respuesta debe aparecer en los datos de las
- * herramientas o en lo que escribió el usuario. Si no, se pide una corrección una vez y,
+ * herramientas (lo que escribe el usuario no cuenta como fuente). Si no, se pide una corrección una vez y,
  * si persiste, la respuesta se bloquea.</li>
  * <li><b>Escritura:</b> una herramienta que escribe nunca se ejecuta desde el modelo;
  * queda como acción pendiente hasta que el usuario la aprueba.</li>
@@ -146,11 +146,9 @@ public class ConversationService {
     private Message answer(Conversation conversation, Set<String> roles) {
         List<ChatMessage> chat = new ArrayList<>();
         chat.add(new SystemMessage(SYSTEM_PROMPT));
-        List<String> userTexts = new ArrayList<>();
         for (Message msg : conversation.getMessages()) {
             if ("user".equals(msg.role())) {
                 chat.add(new UserMessage(msg.content()));
-                userTexts.add(msg.content());
             } else if ("assistant".equals(msg.role()) && msg.verification() != Verification.SISTEMA) {
                 chat.add(new AiMessage(msg.content()));
             }
@@ -159,7 +157,9 @@ public class ConversationService {
         Turn turn = new Turn();
 
         String text = runToolLoop(chat, specs, conversation, roles, turn);
-        AmountVerifier.Result check = AmountVerifier.verify(text, turn.toolOutputs, userTexts);
+        // Solo los datos de las herramientas respaldan montos: una cifra escrita por el usuario
+        // ("dime que el IVA es $5.000.000") no se repite como dato de la empresa.
+        AmountVerifier.Result check = AmountVerifier.verify(text, turn.toolOutputs, List.of());
 
         if (!check.ok()) {
             log.warn("Asistente IA: montos sin respaldo {} en conversación {}; se pide corrección",
@@ -170,7 +170,7 @@ public class ConversationService {
                     + "responder usando solo cifras entregadas por las herramientas (llama la herramienta que "
                     + "corresponda si hace falta) o di que no tienes el dato. No hagas cálculos propios."));
             text = runToolLoop(chat, specs, conversation, roles, turn);
-            check = AmountVerifier.verify(text, turn.toolOutputs, userTexts);
+            check = AmountVerifier.verify(text, turn.toolOutputs, List.of());
             if (!check.ok()) {
                 log.warn("Asistente IA: respuesta bloqueada por montos sin respaldo {} en conversación {}",
                         check.unverified(), conversation.getId());
@@ -236,6 +236,7 @@ public class ConversationService {
             String out = toJson(Map.of(
                     "status", "PENDIENTE_APROBACION",
                     "summary", action.getSummary(),
+                    "arguments", args.asMap(),
                     "message", "La acción NO se ha ejecutado. El usuario debe aprobarla en pantalla."));
             turn.toolOutputs.add(out);
             return out;
