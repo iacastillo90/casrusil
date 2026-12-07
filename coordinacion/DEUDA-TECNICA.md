@@ -97,8 +97,8 @@ Archivos bloqueados (presentes en PRs abiertos #32, #33, #34, #35 y #36 al empez
 | F01 | `payroll/application/service/PayrollServiceImpl.java:41-43` | f) valor de negocio fijo | Tasas AFP 11,44 %, salud 7 %, AFC 0,6 % fijas en código | alto | M | requiere decisión |
 | F02 | `payroll/application/service/PayrollServiceImpl.java:184` | f) valor fijo | Gratificación 25 % sin tope legal | medio | S | requiere decisión |
 | F03 | `payroll/application/service/PayrollServiceImpl.java:227-236` | f) valor fijo | Tramos del impuesto único en UTM fijos en código | medio | M | requiere decisión |
-| F04 | `annual_close/application/service/IDPCCalculatorService.java:19-28` | f) valor fijo | Tasas IDPC 27 % / 25 % fijas | medio | M | requiere decisión |
-| F05 | `fees/domain/util/RetentionRateCalculator.java:11-18` | f) valor fijo | Tasas de retención de honorarios por año (Ley 21.133) en código | bajo | S | requiere decisión |
+| F04 | `annual_close/application/service/IDPCCalculatorService.java:19-28` | f) valor fijo | Tasas IDPC 27 % / 25 % fijas | medio | M | cerrado: lee `legal_parameters` (V9, V14), 422 sin tasa (rama chore/limpieza-ola-1) |
+| F05 | `fees/domain/util/RetentionRateCalculator.java:11-18` | f) valor fijo | Tasas de retención de honorarios por año (Ley 21.133) en código | bajo | S | cerrado: clase eliminada; FeeReceiptService y F29 leen `legal_parameters`, 422 sin tasa (rama chore/limpieza-ola-1) |
 | F06 | `accounting/domain/service/AnomalyDetectionService.java:78` | f) valor fijo | Promedio de IVA débito por defecto $500.000 | medio | S | pendiente |
 | F07 | `accounting/infrastructure/web/AuditController.java:99` | f) valor fijo | `period` por defecto `"2025-10"` en `/audit/reconciliation` | medio | S | pendiente |
 | F08 | `invoicing/infrastructure/adapter/in/rest/InvoiceImportController.java:120,123` | f) valor fijo | RUT propio guardado como literal `"EMPRESA_PROPIA"` al importar CSV | alto | M | requiere decisión |

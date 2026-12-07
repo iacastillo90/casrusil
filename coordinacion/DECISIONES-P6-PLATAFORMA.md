@@ -37,7 +37,8 @@ Fecha: 2026-12-01 · Decidido por el dueño (Iván) · Implementado por A5 (PR #
      una migración futura si el dueño lo decide.
 
 ## Pendiente o para decidir
-- Borrar con una migración las tablas huérfanas de `modules/user`.
+- ~~Borrar con una migración las tablas huérfanas de `modules/user`.~~ Hecho en V13
+  (`V13__borrar_tablas_modules_user.sql`, rama `chore/limpieza-ola-1`).
 - `docker-compose.staging.yml` usa `SPRING_JPA_HIBERNATE_DDL_AUTO=update` mientras el resto usa
   Flyway con `validate`. No se tocó en esta ronda.
 - Front: la constante `USERS` de `SII-ERP-AI-FRONT/src/lib/constants.ts` apunta a
