@@ -42,6 +42,13 @@ public class LegalParameterEntity {
     @Column(name = "pending", nullable = false)
     private boolean pending;
 
+    /**
+     * Último día de vigencia, si la fuente lo fija (V14). Vacío: rige hasta que
+     * se cargue un valor posterior. Pasada esta fecha no hay valor (422).
+     */
+    @Column(name = "valid_to")
+    private LocalDate validTo;
+
     @Getter
     @Setter
     @NoArgsConstructor

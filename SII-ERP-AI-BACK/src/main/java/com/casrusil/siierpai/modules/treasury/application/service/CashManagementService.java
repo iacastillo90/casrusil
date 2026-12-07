@@ -95,8 +95,11 @@ public class CashManagementService {
             lines.add(AccountingEntryLine.credit(cashAccount, "Cash Withdrawal (" + transaction.getCurrency() + ")", absAmount));
         }
 
+        // El asiento lleva la fecha del movimiento de caja (no la de hoy): un
+        // movimiento registrado con fecha pasada cae en su período contable.
         AccountingEntry entry = new AccountingEntry(
                 transaction.getCompanyId(),
+                transaction.getDate(),
                 transaction.getDescription(),
                 transaction.getId().toString(),
                 "CASH",

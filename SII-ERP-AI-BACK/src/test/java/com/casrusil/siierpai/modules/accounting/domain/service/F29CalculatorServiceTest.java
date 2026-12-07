@@ -5,8 +5,8 @@ import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntryLine
 import com.casrusil.siierpai.modules.accounting.domain.model.EntryType;
 import com.casrusil.siierpai.modules.accounting.domain.model.F29Report;
 import com.casrusil.siierpai.modules.accounting.domain.port.out.AccountingEntryRepository;
-import com.casrusil.siierpai.modules.compliance.infrastructure.persistence.entity.TaxParameterEntity;
-import com.casrusil.siierpai.modules.compliance.infrastructure.persistence.repository.TaxParameterJpaRepository;
+import com.casrusil.siierpai.modules.integration_chile_data.domain.exception.LegalParameterMissingException;
+import com.casrusil.siierpai.modules.integration_chile_data.domain.port.out.LegalParameterProvider;
 import com.casrusil.siierpai.modules.fees.domain.model.FeeReceipt;
 import com.casrusil.siierpai.modules.fees.domain.port.out.FeeReceiptRepository;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
@@ -43,7 +43,7 @@ class F29CalculatorServiceTest {
     private AnomalyDetectionService anomalyDetectionService;
 
     @Mock
-    private TaxParameterJpaRepository taxParameterRepository;
+    private LegalParameterProvider legalParameters;
 
     @Test
     void calculateF29_ShouldReturnZeroReport_WhenNoEntries() {
@@ -102,18 +102,10 @@ class F29CalculatorServiceTest {
     }
 
     @Test
-    void calculateF29_ShouldUseBheRateFromTaxParametersForEachYear() {
+    void calculateF29_ShouldUseBheRateFromLegalParametersForEachYear() {
         CompanyId companyId = CompanyId.random();
         YearMonth period2024 = YearMonth.of(2024, 6);
         YearMonth period2025 = YearMonth.of(2025, 6);
-
-        TaxParameterEntity params2024 = new TaxParameterEntity();
-        params2024.setId("YEAR_2024");
-        params2024.setBheRetentionRate(new BigDecimal("13.75"));
-
-        TaxParameterEntity params2025 = new TaxParameterEntity();
-        params2025.setId("YEAR_2025");
-        params2025.setBheRetentionRate(new BigDecimal("15.00"));
 
         FeeReceipt fee2024 = FeeReceipt.create(companyId, 1L, "11111111-1", "22222222-2", "Prestador 2024",
                 period2024.atDay(10), new BigDecimal("10000"), new BigDecimal("1375"), new BigDecimal("8625"));
@@ -130,8 +122,8 @@ class F29CalculatorServiceTest {
                 org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(fee2024))
                 .thenReturn(List.of(fee2025));
-        when(taxParameterRepository.findById("YEAR_2024")).thenReturn(Optional.of(params2024));
-        when(taxParameterRepository.findById("YEAR_2025")).thenReturn(Optional.of(params2025));
+        when(legalParameters.require("FEES_RETENTION_RATE", period2024.atDay(1))).thenReturn(new BigDecimal("0.1375"));
+        when(legalParameters.require("FEES_RETENTION_RATE", period2025.atDay(1))).thenReturn(new BigDecimal("0.1450"));
 
         F29Report report2024 = f29CalculatorService.calculateF29(companyId, period2024);
         F29Report report2025 = f29CalculatorService.calculateF29(companyId, period2025);
@@ -141,9 +133,30 @@ class F29CalculatorServiceTest {
         assertTrue(report2024.details().stream()
                 .anyMatch(line -> line.code().equals("151") && line.description().contains("13.75")));
         assertTrue(report2025.details().stream()
-                .anyMatch(line -> line.code().equals("151") && line.description().contains("15.00")));
+                .anyMatch(line -> line.code().equals("151") && line.description().contains("14.5%")));
 
-        verify(taxParameterRepository).findById("YEAR_2024");
-        verify(taxParameterRepository).findById("YEAR_2025");
+        verify(legalParameters).require("FEES_RETENTION_RATE", period2024.atDay(1));
+        verify(legalParameters).require("FEES_RETENTION_RATE", period2025.atDay(1));
+    }
+
+    @Test
+    void calculateF29_sinTasaDeRetencionCargada_422() {
+        CompanyId companyId = CompanyId.random();
+        YearMonth period = YearMonth.of(2019, 6);
+        FeeReceipt fee = FeeReceipt.create(companyId, 3L, "11111111-1", "22222222-2", "Prestador 2019",
+                period.atDay(10), new BigDecimal("10000"), new BigDecimal("1300"), new BigDecimal("8700"));
+        when(accountingEntryRepository.findByCompanyIdAndEntryDateBetween(
+                org.mockito.ArgumentMatchers.eq(companyId),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(feeReceiptRepository.findByCompanyIdAndIssueDateBetween(
+                org.mockito.ArgumentMatchers.eq(companyId),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(List.of(fee));
+        when(legalParameters.require("FEES_RETENTION_RATE", period.atDay(1)))
+                .thenThrow(new LegalParameterMissingException("FEES_RETENTION_RATE", period.atDay(1)));
+
+        org.junit.jupiter.api.Assertions.assertThrows(LegalParameterMissingException.class,
+                () -> f29CalculatorService.calculateF29(companyId, period));
     }
 }

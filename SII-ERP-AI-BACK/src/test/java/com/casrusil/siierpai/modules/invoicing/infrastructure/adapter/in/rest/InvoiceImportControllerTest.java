@@ -29,7 +29,6 @@ class InvoiceImportControllerTest {
 
     private MockMvc mockMvc;
     private StubCreateInvoiceUseCase createInvoiceUseCase;
-    private com.casrusil.siierpai.modules.accounting.domain.port.out.AccountRepository accountRepository;
     private PartnerRepository partnerRepository;
     private com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository companyRepository;
     private final com.casrusil.siierpai.shared.domain.valueobject.CompanyId company =
@@ -39,7 +38,6 @@ class InvoiceImportControllerTest {
     @BeforeEach
     void setUp() {
         createInvoiceUseCase = new StubCreateInvoiceUseCase();
-        accountRepository = org.mockito.Mockito.mock(com.casrusil.siierpai.modules.accounting.domain.port.out.AccountRepository.class);
         partnerRepository = org.mockito.Mockito.mock(PartnerRepository.class);
 
         companyRepository = org.mockito.Mockito.mock(com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository.class);
@@ -48,7 +46,7 @@ class InvoiceImportControllerTest {
                         "admin@propia.cl", true, java.time.Instant.now(), null, null, null, null, true, null, null,
                         null)));
 
-        InvoiceImportController controller = new InvoiceImportController(createInvoiceUseCase, accountRepository,
+        InvoiceImportController controller = new InvoiceImportController(createInvoiceUseCase,
                 partnerRepository, companyRepository);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
@@ -114,7 +112,7 @@ class InvoiceImportControllerTest {
         try (var parser = org.apache.commons.csv.CSVParser.parse(csv, org.apache.commons.csv.CSVFormat.Builder
                 .create().setDelimiter(';').setHeader().setSkipHeaderRecord(true).build())) {
             var record = parser.getRecords().get(0);
-            InvoiceImportController controller = new InvoiceImportController(createInvoiceUseCase, accountRepository,
+            InvoiceImportController controller = new InvoiceImportController(createInvoiceUseCase,
                     partnerRepository, companyRepository);
             assertEquals(new BigDecimal("1234567"), controller.parseAmount(record, "Monto Neto"));
             // Columna vacía o ausente sigue valiendo cero (comportamiento previo).

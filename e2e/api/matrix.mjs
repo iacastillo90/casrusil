@@ -170,7 +170,100 @@ const endpoints = [
   },
 ];
 
+/**
+ * Endpoints del PR #52 (A3): asiento manual, balance de 8 columnas y perfil
+ * tributario. Todos son ADMIN y ACCOUNTANT (@PreAuthorize de AccountingController
+ * y AnnualCloseController). Las rutas con id usan asientos reales creados por
+ * ADMIN, así ALLOW exige el status de éxito exacto y no solo "no 403".
+ */
+function accountingEndpoints(admin) {
+  const today = new Date().toISOString().slice(0, 10);
+  const entryBody = (description) => ({
+    date: today,
+    description,
+    lines: [
+      { accountCode: '110101', debit: 1000, credit: 0 },
+      { accountCode: '410101', debit: 0, credit: 1000 },
+    ],
+  });
+  async function newEntry(description) {
+    const response = await http('POST', '/accounting/entries', { token: admin.token, json: entryBody(description) });
+    if (response.status !== 201 || !response.json?.id) {
+      throw new Error(`No se pudo crear el asiento de apoyo (${response.status}): ${response.text}`);
+    }
+    return response.json.id;
+  }
+  let sharedEntry;
+  const shared = async () => (sharedEntry ??= await newEntry('Asiento E2E matriz (lectura y edición)'));
+  const allow = ['ADMIN', 'ACCOUNTANT'];
+  return [
+    {
+      key: 'entries/create',
+      label: 'POST /accounting/entries',
+      method: 'POST',
+      path: '/accounting/entries',
+      json: () => entryBody('Asiento E2E matriz (alta)'),
+      allow,
+      allowStatus: [201],
+    },
+    {
+      key: 'entries/get',
+      label: 'GET /accounting/entries/{id}',
+      method: 'GET',
+      path: async () => `/accounting/entries/${await shared()}`,
+      allow,
+      allowStatus: [200],
+    },
+    {
+      key: 'entries/update',
+      label: 'PUT /accounting/entries/{id}',
+      method: 'PUT',
+      path: async () => `/accounting/entries/${await shared()}`,
+      json: () => entryBody('Asiento E2E matriz (editado)'),
+      allow,
+      allowStatus: [200],
+    },
+    {
+      key: 'entries/reverse',
+      label: 'POST /accounting/entries/{id}/reverse',
+      method: 'POST',
+      // Un asiento nuevo por llamada: reversar dos veces el mismo responde 409.
+      path: async () => `/accounting/entries/${await newEntry('Asiento E2E matriz (a reversar)')}/reverse`,
+      json: () => ({}),
+      allow,
+      allowStatus: [201],
+    },
+    {
+      key: 'balance-8-columns',
+      label: 'GET /accounting/balance-8-columns',
+      method: 'GET',
+      path: `/accounting/balance-8-columns?from=${today.slice(0, 4)}-01-01&to=${today}`,
+      allow,
+      allowStatus: [200],
+    },
+    {
+      key: 'tax-profile/put',
+      label: 'PUT /annual-close/tax-profile',
+      method: 'PUT',
+      path: '/annual-close/tax-profile',
+      json: () => ({ regime: 'REGIME_14D3_PROPYME_GENERAL', ppmRate: 0.0025 }),
+      allow,
+      allowStatus: [200],
+    },
+    {
+      // Va después del PUT: con el perfil ya guardado, ALLOW es 200 (sin perfil sería 404).
+      key: 'tax-profile/get',
+      label: 'GET /annual-close/tax-profile',
+      method: 'GET',
+      path: '/annual-close/tax-profile',
+      allow,
+      allowStatus: [200],
+    },
+  ];
+}
+
 function isAllowedResponse(endpoint, status) {
+  if (endpoint.allowStatus) return endpoint.allowStatus.includes(status);
   if (endpoint.allowMeansNot403) return status !== 401 && status !== 403;
   return status === 200;
 }
@@ -236,7 +329,7 @@ async function main() {
   const b2bIsolation = await checkB2bIsolation(admin, created);
 
   const endpointResults = [];
-  for (const endpoint of endpoints) {
+  for (const endpoint of [...endpoints, ...accountingEndpoints(admin)]) {
     const results = {};
     for (const role of ALL_ROLES) {
       const token = tokens[role];
@@ -244,7 +337,9 @@ async function main() {
         results[role] = undefined;
         continue;
       }
-      const response = await http(endpoint.method, endpoint.path, { token, root: endpoint.root });
+      const target = typeof endpoint.path === 'function' ? await endpoint.path() : endpoint.path;
+      const json = typeof endpoint.json === 'function' ? endpoint.json() : undefined;
+      const response = await http(endpoint.method, target, { token, json, root: endpoint.root });
       results[role] = { status: response.status, body: response.text.slice(0, 180) };
     }
     endpointResults.push({ endpoint, results });
@@ -309,6 +404,7 @@ ${discrepancies.length === 0 ? 'Sin discrepancias en los endpoints probados.' : 
 - **B2B_CLIENT** ya existe en UserRole y se crea por POST /sso/users; el endpoint B2B se prueba con su token.
 - **payroll / USER**: el endpoint permite USER y ahora resuelve el empleado desde el usuario autenticado; solo devuelve sus liquidaciones (test backend PayrollPayslipIsolationTest). La fila USER de MAPA-FUNCIONAL.md estaba desactualizada.
 - **actuator / ADMIN**: metrics está expuesto en application.properties y protegido por ADMIN; responde 200.
+- **Contabilidad y perfil tributario (PR #52)**: ALLOW exige el status de éxito exacto (201 al crear o reversar, 200 al leer o editar). GET/PUT /accounting/entries/{id} usan un asiento real creado por ADMIN; el reverse crea un asiento nuevo por llamada. GET /annual-close/tax-profile corre después del PUT.
 - **invoices / ALLOW (400)**: UUID inexistente; lo relevante es que no sea 403.
 - **B2B aislamiento**: ${b2bIsolation.ok ? 'OK: cada cliente ve solo su orden' : 'FALLO: ' + JSON.stringify(b2bIsolation)} (A=${b2bIsolation.orderA ?? '-'}, B=${b2bIsolation.orderB ?? '-'}).
 

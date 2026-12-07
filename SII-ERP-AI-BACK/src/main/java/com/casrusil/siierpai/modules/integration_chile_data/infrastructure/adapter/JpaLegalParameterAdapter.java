@@ -26,7 +26,10 @@ public class JpaLegalParameterAdapter implements LegalParameterProvider {
     @Override
     @Transactional(readOnly = true)
     public Optional<BigDecimal> find(String code, LocalDate date) {
+        // El último valor con valid_from <= fecha; si la fuente fijó su fin
+        // (valid_to) y la fecha lo pasa, no hay valor vigente.
         return parameterRepository.findFirstByCodeAndValidFromLessThanEqualOrderByValidFromDesc(code, date)
+                .filter(p -> p.getValidTo() == null || !date.isAfter(p.getValidTo()))
                 .map(LegalParameterEntity::getValue);
     }
 
