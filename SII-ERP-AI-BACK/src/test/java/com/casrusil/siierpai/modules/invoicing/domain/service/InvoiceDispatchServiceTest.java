@@ -46,10 +46,7 @@ class InvoiceDispatchServiceTest {
                 .thenReturn(Optional.empty());
         service = new InvoiceDispatchService(
                 invoiceRepository,
-                mock(CafRepository.class),
-                mock(TedGenerator.class),
-                mock(Pdf417Generator.class),
-                mock(InvoicePdfGenerator.class),
+                mock(com.casrusil.siierpai.modules.integration_sii.domain.service.DtePdfService.class),
                 emailSender,
                 mock(InvoiceAuditTrailService.class),
                 partnerRepository);

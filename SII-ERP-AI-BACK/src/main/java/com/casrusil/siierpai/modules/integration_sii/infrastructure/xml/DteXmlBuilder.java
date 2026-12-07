@@ -1,49 +1,54 @@
 package com.casrusil.siierpai.modules.integration_sii.infrastructure.xml;
 
+import com.casrusil.siierpai.modules.integration_sii.domain.model.DteExtras;
+import com.casrusil.siierpai.modules.integration_sii.domain.model.DteReference;
+import com.casrusil.siierpai.modules.integration_sii.domain.service.DteTotalsCalculator;
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
 import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceLine;
+import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceType;
 import com.casrusil.siierpai.modules.sso.domain.model.Company;
 import com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 /**
- * Constructor de XML para Documentos Tributarios Electrónicos (DTE).
+ * Constructor del XML de un Documento Tributario Electrónico.
  *
  * <p>
- * Genera la estructura del DTE según el formato del SII:
+ * Dos formatos, según el tipo:
  * </p>
- *
- * <pre>
- * DTE
- *  └─ Documento ID="DTE_{folio}"
- *      ├─ Encabezado
- *      │   ├─ IdDoc (TipoDTE, Folio, FchEmis)
- *      │   ├─ Emisor (RUTEmisor, RznSoc, GiroEmis, Acteco, DirOrigen, CmnaOrigen)
- *      │   ├─ Receptor (RUTRecep, RznSocRecep, DirRecep, CmnaRecep)
- *      │   └─ Totales (MntNeto, TasaIVA, IVA, MntTotal)
- *      ├─ Detalle (uno por línea)
- *      ├─ TED
- *      └─ TmstFirma
- * </pre>
+ * <ul>
+ * <li><b>DTE</b> (33, 34, 52, 56, 61) — esquema {@code DTE_v10.xsd}: Emisor
+ * con {@code RznSoc/GiroEmis/Acteco}; Totales con {@code TasaIVA};
+ * {@code Referencia} con {@code FchRef}; {@code IndTraslado} en la guía.</li>
+ * <li><b>Boleta</b> (39, 41) — esquema {@code EnvioBOLETA_v11.xsd} y formato
+ * de boletas v4.2: {@code IndServicio} obligatorio, Emisor con
+ * {@code RznSocEmisor/GiroEmisor}, sin {@code TasaIVA}, montos de línea
+ * brutos y {@code Referencia} sin fecha.</li>
+ * </ul>
  *
  * <p>
- * Los datos de emisor/receptor que no existen en el agregado {@link Invoice}
- * (giro, acteco, direcciones y comuna) se emiten sólo si están configurados en
- * {@code sii.emisor.*} / {@code sii.receptor.*}. El maestro de empresas debe
- * proveerlos antes de emitir contra el SII; ver informe del agente E.
+ * El orden de los elementos sigue la secuencia del XSD (Encabezado, Detalle,
+ * Referencia, TED, TmstFirma).
  * </p>
  *
- * @see XmlDsigSigner
- * @see TedGenerator
+ * @see com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.XmlDsigSigner
+ * @see com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.TedGenerator
  * @since 1.0
  */
 @Component
 public class DteXmlBuilder {
 
     private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
+    private static final String RUT_SIN_RECEPTOR = "66666666-6";
+    /** IndServicio 3 = boleta de ventas y servicios (formato de boletas v4.2). */
+    private static final int IND_SERVICIO_VENTAS_Y_SERVICIOS = 3;
 
     @Value("${sii.emisor.giro:}")
     private String emisorGiro;
@@ -70,146 +75,192 @@ public class DteXmlBuilder {
     }
 
     /**
-     * Identificador XML del documento. Debe coincidir con la referencia que se
-     * firma ({@link XmlDsigSigner}) y con el {@code ID} del elemento
-     * {@code Documento}.
-     *
-     * @param invoice factura a emitir
-     * @return identificador con el formato {@code DTE_{folio}}
+     * Identificador XML del documento ({@code Documento/@ID}); debe coincidir
+     * con la referencia que firma {@code XmlDsigSigner}. Incluye el tipo para
+     * que dos documentos con el mismo folio y distinto tipo no choquen dentro
+     * de un sobre.
      */
     public static String documentId(Invoice invoice) {
-        return "DTE_" + invoice.getFolio();
+        return "DTE_T" + invoice.getType().getCode() + "F" + invoice.getFolio();
     }
 
     public String buildDte(Invoice invoice, String tedXml) {
-        Company company = companyRepository.findById(invoice.getCompanyId()).orElse(null);
-        StringBuilder sb = new StringBuilder();
+        return buildDte(invoice, DteExtras.empty(), tedXml, LocalDateTime.now());
+    }
 
-        // Sin declaración XML: el DTE se embebe dentro de <EnvioDTE>, que ya la
-        // incluye. Una segunda declaración invalidaría el sobre.
+    public String buildDte(Invoice invoice, DteExtras extras, String tedXml, LocalDateTime timestamp) {
+        DteExtras data = extras != null ? extras : DteExtras.empty();
+        Company company = companyRepository.findById(invoice.getCompanyId()).orElse(null);
+        boolean boleta = invoice.getType().isBoleta();
+
+        StringBuilder sb = new StringBuilder();
+        // Sin declaración XML: el DTE se embebe en el sobre, que ya la incluye.
         sb.append("<DTE version=\"1.0\" xmlns=\"http://www.sii.cl/SiiDte\">");
         sb.append("<Documento ID=\"").append(escape(documentId(invoice))).append("\">");
 
         sb.append("<Encabezado>");
-        appendIdDoc(sb, invoice);
-        appendEmisor(sb, invoice, company);
-        appendReceptor(sb, invoice, company);
-        appendTotales(sb, invoice);
+        appendIdDoc(sb, invoice, data, boleta);
+        appendEmisor(sb, invoice, company, boleta);
+        appendReceptor(sb, invoice, data, boleta);
+        appendTotales(sb, invoice, data, boleta);
         sb.append("</Encabezado>");
 
-        appendDetalle(sb, invoice);
+        appendDetalle(sb, invoice, data, boleta);
+        appendReferencias(sb, data.referencias(), boleta);
 
-        // El TED ya viene como <TED>...</TED> desde TedGenerator.
         sb.append(tedXml != null ? tedXml : "");
-
-        sb.append("<TmstFirma>")
-                .append(java.time.LocalDateTime.now().format(TIMESTAMP))
-                .append("</TmstFirma>");
-
+        sb.append("<TmstFirma>").append(timestamp.format(TIMESTAMP)).append("</TmstFirma>");
         sb.append("</Documento>");
         sb.append("</DTE>");
-
         return sb.toString();
     }
 
-    private void appendIdDoc(StringBuilder sb, Invoice invoice) {
+    private void appendIdDoc(StringBuilder sb, Invoice invoice, DteExtras data, boolean boleta) {
         sb.append("<IdDoc>");
         sb.append("<TipoDTE>").append(invoice.getType().getCode()).append("</TipoDTE>");
         sb.append("<Folio>").append(invoice.getFolio()).append("</Folio>");
         sb.append("<FchEmis>").append(invoice.getDate().format(DateTimeFormatter.ISO_DATE)).append("</FchEmis>");
+        if (boleta) {
+            sb.append("<IndServicio>").append(IND_SERVICIO_VENTAS_Y_SERVICIOS).append("</IndServicio>");
+        } else {
+            appendIfPresent(sb, "TipoDespacho", data.tipoDespacho());
+            appendIfPresent(sb, "IndTraslado", data.indTraslado());
+            appendIfPresent(sb, "FmaPago", data.formaPago());
+        }
         sb.append("</IdDoc>");
     }
 
-    private void appendEmisor(StringBuilder sb, Invoice invoice, Company company) {
+    private void appendEmisor(StringBuilder sb, Invoice invoice, Company company, boolean boleta) {
         sb.append("<Emisor>");
         sb.append("<RUTEmisor>").append(escape(invoice.getIssuerRut())).append("</RUTEmisor>");
-
-        // Prioridad: perfil de empresa; fallback a sii.emisor.* en properties.
-        String razonSocial = firstNonBlank(
-                company != null ? company.getRazonSocial() : null,
+        String razonSocial = firstNonBlank(company != null ? company.getRazonSocial() : null,
                 invoice.getBusinessName());
-        if (notBlank(razonSocial)) {
-            sb.append("<RznSoc>").append(escape(razonSocial)).append("</RznSoc>");
+        String giro = firstNonBlank(company != null ? company.getGiro() : null, emisorGiro);
+        if (boleta) {
+            appendIfPresent(sb, "RznSocEmisor", truncate(razonSocial, 100));
+            appendIfPresent(sb, "GiroEmisor", truncate(giro, 80));
+        } else {
+            appendIfPresent(sb, "RznSoc", truncate(razonSocial, 100));
+            appendIfPresent(sb, "GiroEmis", truncate(giro, 80));
+            appendIfPresent(sb, "Acteco", firstNonBlank(company != null ? company.getActeco() : null, emisorActeco));
         }
-        appendIfPresent(sb, "GiroEmis", firstNonBlank(company != null ? company.getGiro() : null, emisorGiro));
-        appendIfPresent(sb, "Acteco", firstNonBlank(company != null ? company.getActeco() : null, emisorActeco));
-        appendIfPresent(sb, "DirOrigen",
-                firstNonBlank(company != null ? company.getCommercialAddress() : null, emisorDireccion));
-        appendIfPresent(sb, "CmnaOrigen", firstNonBlank(company != null ? company.getComuna() : null, emisorComuna));
+        appendIfPresent(sb, "DirOrigen", truncate(firstNonBlank(
+                company != null ? company.getCommercialAddress() : null, emisorDireccion), 70));
+        appendIfPresent(sb, "CmnaOrigen", truncate(firstNonBlank(
+                company != null ? company.getComuna() : null, emisorComuna), 20));
         sb.append("</Emisor>");
     }
 
-    private void appendReceptor(StringBuilder sb, Invoice invoice, Company company) {
+    private void appendReceptor(StringBuilder sb, Invoice invoice, DteExtras data, boolean boleta) {
         sb.append("<Receptor>");
-        sb.append("<RUTRecep>").append(escape(invoice.getReceiverRut())).append("</RUTRecep>");
-        // RznSocRecep es obligatoria en el esquema.
-        appendIfPresent(sb, "RznSocRecep", invoice.getReceiverName());
-        appendIfPresent(sb, "DirRecep", receptorDireccion);
-        appendIfPresent(sb, "CmnaRecep", receptorComuna);
+        String rut = notBlank(invoice.getReceiverRut()) ? invoice.getReceiverRut() : RUT_SIN_RECEPTOR;
+        sb.append("<RUTRecep>").append(escape(rut)).append("</RUTRecep>");
+        appendIfPresent(sb, "RznSocRecep", truncate(invoice.getReceiverName(), 100));
+        if (!boleta) {
+            appendIfPresent(sb, "GiroRecep", truncate(data.giroReceptor(), 40));
+        }
+        appendIfPresent(sb, "DirRecep", truncate(firstNonBlank(data.direccionReceptor(), receptorDireccion), 70));
+        appendIfPresent(sb, "CmnaRecep", truncate(firstNonBlank(data.comunaReceptor(), receptorComuna), 20));
         sb.append("</Receptor>");
     }
 
-    private void appendTotales(StringBuilder sb, Invoice invoice) {
+    private void appendTotales(StringBuilder sb, Invoice invoice, DteExtras data, boolean boleta) {
+        InvoiceType type = invoice.getType();
+        BigDecimal neto = whole(invoice.getNetAmount());
+        BigDecimal iva = whole(invoice.getTaxAmount());
+        BigDecimal total = whole(invoice.getTotalAmount());
+        BigDecimal exento = type.isExento() ? total : whole(data.montoExento());
+
         sb.append("<Totales>");
-        sb.append("<MntNeto>").append(invoice.getNetAmount()).append("</MntNeto>");
-        // Los documentos exentos (34) no llevan tasa ni monto de IVA.
-        boolean afecto = invoice.getTaxAmount() != null
-                && invoice.getTaxAmount().signum() > 0;
-        if (afecto) {
-            sb.append("<TasaIVA>").append(tasaIva(invoice)).append("</TasaIVA>");
-            sb.append("<IVA>").append(invoice.getTaxAmount()).append("</IVA>");
+        boolean conNeto = !type.isExento() && (neto.signum() > 0 || exento.signum() == 0);
+        if (conNeto) {
+            sb.append("<MntNeto>").append(neto.toPlainString()).append("</MntNeto>");
         }
-        sb.append("<MntTotal>").append(invoice.getTotalAmount()).append("</MntTotal>");
+        if (type.isExento() || exento.signum() > 0) {
+            sb.append("<MntExe>").append(exento.toPlainString()).append("</MntExe>");
+        }
+        if (conNeto) {
+            if (!boleta) {
+                sb.append("<TasaIVA>").append(DteTotalsCalculator.IVA_PERCENT).append("</TasaIVA>");
+            }
+            sb.append("<IVA>").append(iva.toPlainString()).append("</IVA>");
+        }
+        sb.append("<MntTotal>").append(total.toPlainString()).append("</MntTotal>");
         sb.append("</Totales>");
     }
 
-    /**
-     * Tasa de IVA vigente. Se deriva de la relación IVA/neto del propio
-     * documento (19 para documentos afectos), evitando leer un período fijo.
-     */
-    private String tasaIva(Invoice invoice) {
-        if (invoice.getNetAmount() == null || invoice.getNetAmount().signum() == 0) {
-            return "19";
-        }
-        return invoice.getTaxAmount()
-                .multiply(java.math.BigDecimal.valueOf(100))
-                .divide(invoice.getNetAmount(), 0, java.math.RoundingMode.HALF_UP)
-                .toPlainString();
-    }
-
-    private void appendDetalle(StringBuilder sb, Invoice invoice) {
+    private void appendDetalle(StringBuilder sb, Invoice invoice, DteExtras data, boolean boleta) {
         if (invoice.getItems() == null || invoice.getItems().isEmpty()) {
             sb.append("<Detalle>");
             sb.append("<NroLinDet>1</NroLinDet>");
-            sb.append("<NmbItem>").append(escape(invoice.getItemsSummary())).append("</NmbItem>");
-            sb.append("<MontoItem>").append(invoice.getNetAmount()).append("</MontoItem>");
+            sb.append("<NmbItem>").append(escape(truncate(invoice.getItemsSummary(), 80))).append("</NmbItem>");
+            sb.append("<MontoItem>").append(whole(invoice.getNetAmount()).toPlainString()).append("</MontoItem>");
             sb.append("</Detalle>");
             return;
         }
 
-        int lineNumber = 1;
-        for (InvoiceLine line : invoice.getItems()) {
+        boolean docExento = invoice.getType().isExento();
+        List<InvoiceLine> items = invoice.getItems();
+        for (int i = 0; i < items.size(); i++) {
+            InvoiceLine line = items.get(i);
             sb.append("<Detalle>");
-            sb.append("<NroLinDet>").append(lineNumber++).append("</NroLinDet>");
+            sb.append("<NroLinDet>").append(i + 1).append("</NroLinDet>");
             if (notBlank(line.itemCode())) {
                 sb.append("<CdgItem><TpoCodigo>INT1</TpoCodigo><VlrCodigo>")
-                        .append(escape(line.itemCode())).append("</VlrCodigo></CdgItem>");
+                        .append(escape(truncate(line.itemCode(), 35))).append("</VlrCodigo></CdgItem>");
             }
-            sb.append("<NmbItem>").append(escape(line.itemName())).append("</NmbItem>");
-            sb.append("<QtyItem>").append(line.quantity()).append("</QtyItem>");
-            sb.append("<PrcItem>").append(line.price()).append("</PrcItem>");
-            java.math.BigDecimal amount = line.amount() != null
-                    ? line.amount()
-                    : line.quantity().multiply(line.price());
-            sb.append("<MontoItem>").append(amount).append("</MontoItem>");
+            if (!docExento && data.isLineExempt(i)) {
+                sb.append("<IndExe>1</IndExe>");
+            }
+            sb.append("<NmbItem>").append(escape(truncate(line.itemName(), 80))).append("</NmbItem>");
+            sb.append("<QtyItem>").append(plain(line.quantity())).append("</QtyItem>");
+            if (notBlank(line.unit())) {
+                sb.append("<UnmdItem>").append(escape(truncate(line.unit(), 4))).append("</UnmdItem>");
+            }
+            sb.append("<PrcItem>").append(plain(line.price())).append("</PrcItem>");
+            BigDecimal amount = line.amount() != null ? line.amount() : line.quantity().multiply(line.price());
+            sb.append("<MontoItem>").append(whole(amount).toPlainString()).append("</MontoItem>");
             sb.append("</Detalle>");
         }
     }
 
-    private void appendIfPresent(StringBuilder sb, String tag, String value) {
-        if (notBlank(value)) {
-            sb.append("<").append(tag).append(">").append(escape(value)).append("</").append(tag).append(">");
+    private void appendReferencias(StringBuilder sb, List<DteReference> referencias, boolean boleta) {
+        int nro = 1;
+        for (DteReference ref : referencias) {
+            sb.append("<Referencia>");
+            sb.append("<NroLinRef>").append(nro++).append("</NroLinRef>");
+            sb.append("<TpoDocRef>").append(escape(ref.tpoDocRef().trim())).append("</TpoDocRef>");
+            sb.append("<FolioRef>").append(escape(ref.folioRef().trim())).append("</FolioRef>");
+            if (!boleta && ref.fchRef() != null) {
+                sb.append("<FchRef>").append(ref.fchRef().format(DateTimeFormatter.ISO_DATE)).append("</FchRef>");
+            }
+            appendIfPresent(sb, "CodRef", ref.codRef());
+            appendIfPresent(sb, "RazonRef", truncate(ref.razonRef(), 90));
+            sb.append("</Referencia>");
         }
+    }
+
+    private static BigDecimal whole(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value.setScale(0, RoundingMode.HALF_UP);
+    }
+
+    private static String plain(BigDecimal value) {
+        BigDecimal v = value.stripTrailingZeros();
+        return (v.scale() < 0 ? v.setScale(0) : v).toPlainString();
+    }
+
+    private void appendIfPresent(StringBuilder sb, String tag, Object value) {
+        if (value != null && notBlank(value.toString())) {
+            sb.append("<").append(tag).append(">").append(escape(value.toString())).append("</").append(tag).append(">");
+        }
+    }
+
+    private static String truncate(String value, int max) {
+        if (value == null) {
+            return null;
+        }
+        String v = value.trim();
+        return v.length() <= max ? v : v.substring(0, max);
     }
 
     private static String firstNonBlank(String preferred, String fallback) {
@@ -220,15 +271,11 @@ public class DteXmlBuilder {
         return value != null && !value.isBlank();
     }
 
-    private static String escape(String value) {
+    static String escape(String value) {
         if (value == null) {
             return "";
         }
-        return value
-                .replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\"", "&quot;")
-                .replace("'", "&apos;");
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&apos;");
     }
 }

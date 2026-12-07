@@ -1,230 +1,169 @@
 package com.casrusil.siierpai.modules.integration_sii.domain.service;
 
+import com.casrusil.siierpai.modules.integration_sii.domain.exception.DteNotImplementedException;
+import com.casrusil.siierpai.modules.integration_sii.domain.model.DteEmission;
+import com.casrusil.siierpai.modules.integration_sii.domain.model.DteExtras;
 import com.casrusil.siierpai.modules.integration_sii.domain.model.DteSendResult;
 import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiCertificate;
 import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiToken;
-import com.casrusil.siierpai.modules.integration_sii.domain.port.out.CafRepository;
 import com.casrusil.siierpai.modules.integration_sii.domain.port.out.SiiTokenRepository;
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.adapter.out.rest.SiiUploadClient;
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.Pkcs12Handler;
-import com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.TedGenerator;
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.XmlDsigSigner;
-import com.casrusil.siierpai.modules.integration_sii.infrastructure.xml.DteXmlBuilder;
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.xml.EnvioDteBuilder;
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
 import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceType;
-import com.casrusil.siierpai.modules.sso.domain.port.out.CompanyCertificateRepository;
+import com.casrusil.siierpai.modules.sso.application.service.CompanyCertificateService;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
-import java.security.PrivateKey;
-import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class DteSenderServiceTest {
 
-    @Mock
-    private XmlDsigSigner xmlDsigSigner;
+    @Mock private XmlDsigSigner xmlDsigSigner;
+    @Mock private SiiTokenRepository tokenRepository;
+    @Mock private Pkcs12Handler pkcs12Handler;
+    @Mock private EnvioDteBuilder envioDteBuilder;
+    @Mock private SiiUploadClient siiUploadClient;
+    @Mock private DteEmissionValidator validator;
+    @Mock private CompanyCertificateService certificateService;
+    @Mock private DteDocumentService documentService;
 
-    @Mock
-    private SiiTokenRepository tokenRepository;
-
-    @Mock
-    private Pkcs12Handler pkcs12Handler;
-
-    @Mock
-    private CafRepository cafRepository;
-
-    @Mock
-    private TedGenerator tedGenerator;
-
-    @Mock
-    private DteXmlBuilder dteXmlBuilder;
-
-    @Mock
-    private EnvioDteBuilder envioDteBuilder;
-
-    @Mock
-    private SiiUploadClient siiUploadClient;
-
-    @Mock
-    private CompanyCertificateRepository certificateRepository;
-
-    @Mock
-    private SiiCertificate siiCertificate;
-
-    @Mock
-    private X509Certificate x509Certificate;
-
-    @Mock
-    private PrivateKey privateKey;
-
-    private DteSenderService dteSenderService;
+    private DteSenderService service;
+    private final CompanyId companyId = CompanyId.random();
+    private final SiiCertificate certificate = new SiiCertificate(null, null, "12345678-5",
+            Instant.now().minusSeconds(60), Instant.now().plusSeconds(3600));
 
     @BeforeEach
     void setUp() {
-        dteSenderService = new DteSenderService(
-                xmlDsigSigner,
-                tokenRepository,
-                pkcs12Handler,
-                cafRepository,
-                tedGenerator,
-                dteXmlBuilder,
-                envioDteBuilder,
-                siiUploadClient,
-                certificateRepository,
-                org.mockito.Mockito.mock(DteEmissionValidator.class),
-                org.mockito.Mockito.mock(com.casrusil.siierpai.modules.sso.application.service.CompanyCertificateService.class));
-
-        // Set default certificate path for testing
-        ReflectionTestUtils.setField(dteSenderService, "defaultCertPath", "/test/cert.p12");
-        ReflectionTestUtils.setField(dteSenderService, "defaultCertPassword", "test-password");
+        service = new DteSenderService(xmlDsigSigner, tokenRepository, pkcs12Handler, envioDteBuilder,
+                siiUploadClient, validator, certificateService, documentService);
+        ReflectionTestUtils.setField(service, "resolucionFecha", "2014-08-22");
+        ReflectionTestUtils.setField(service, "resolucionNumero", "0");
+        when(certificateService.load(companyId)).thenReturn(Optional.of(certificate));
+        when(xmlDsigSigner.signXml(anyString(), anyString(), any(SiiCertificate.class))).thenReturn("<Signed/>");
+        when(envioDteBuilder.wrap(any(), any())).thenReturn("<EnvioDTE/>");
     }
 
     @Test
-    void shouldSendInvoiceSuccessfully() {
-        // Given
-        CompanyId companyId = new CompanyId(UUID.randomUUID());
-        Invoice invoice = createTestInvoice(companyId);
+    void shouldSignStoredDocumentAndUpload() {
+        Invoice invoice = invoice(InvoiceType.FACTURA_ELECTRONICA);
+        when(documentService.ensureDocument(invoice)).thenReturn(emission(invoice, "<DTE>guardado</DTE>"));
+        when(tokenRepository.findByCompanyId(companyId))
+                .thenReturn(Optional.of(new SiiToken("tok", Instant.now().plusSeconds(3600))));
+        when(siiUploadClient.uploadEnvioDte(eq("tok"), anyString(), anyString(), anyString())).thenReturn("TRACK1");
 
-        SiiToken validToken = new SiiToken("test-token", Instant.now().plusSeconds(3600));
+        DteSendResult result = service.sendInvoice(invoice, companyId);
 
-        when(tokenRepository.findByCompanyId(companyId)).thenReturn(Optional.of(validToken));
-        when(pkcs12Handler.loadCertificate(anyString(), anyString())).thenReturn(siiCertificate);
-
-        // Mocks for new dependencies
-        when(cafRepository.findActiveForFolio(any(), anyString(), anyLong()))
-                .thenReturn(Optional.of(mock(com.casrusil.siierpai.modules.integration_sii.domain.model.Caf.class)));
-        when(tedGenerator.generateTedXml(any(), any())).thenReturn("<TED>...</TED>");
-        when(dteXmlBuilder.buildDte(any(), anyString())).thenReturn("<DTE>...</DTE>");
-        when(envioDteBuilder.wrap(anyString(), any(), anyString(), anyString())).thenReturn("<EnvioDTE>...</EnvioDTE>");
-        when(siiUploadClient.uploadEnvioDte(anyString(), anyString(), anyString(), anyString()))
-                .thenReturn("TRACK_ID_123");
-
-        when(xmlDsigSigner.signXml(anyString(), anyString(), any(SiiCertificate.class)))
-                .thenReturn("<SignedXML>...</SignedXML>");
-
-        // When
-        DteSendResult result = dteSenderService.sendInvoice(invoice, companyId);
-
-        // Then
         assertTrue(result.success());
-        verify(tokenRepository).findByCompanyId(companyId);
-        verify(pkcs12Handler).loadCertificate("/test/cert.p12", "test-password");
-        verify(xmlDsigSigner, atLeastOnce()).signXml(anyString(), anyString(), eq(siiCertificate));
-        verify(siiUploadClient).uploadEnvioDte(eq("test-token"), anyString(), anyString(), anyString());
+        assertEquals("TRACK1", result.trackId());
+        // Firma el XML guardado al emitir (no uno regenerado) con el ID por tipo y folio.
+        verify(xmlDsigSigner).signXml("<DTE>guardado</DTE>", "DTE_T33F123", certificate);
+        // Sobre con el tipo real del documento y la carátula configurada; RutEnvia = RUT del certificado.
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<EnvioDteBuilder.SignedDte>> docs = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<EnvioDteBuilder.Caratula> caratula = ArgumentCaptor.forClass(EnvioDteBuilder.Caratula.class);
+        verify(envioDteBuilder).wrap(docs.capture(), caratula.capture());
+        assertEquals(33, docs.getValue().get(0).tipoDte());
+        assertEquals("12345678-5", caratula.getValue().rutEnvia());
+        assertEquals(LocalDate.of(2014, 8, 22), caratula.getValue().fchResol());
+        verify(siiUploadClient).uploadEnvioDte("tok", "<Signed/>", "12345678-5", "76123456-7");
     }
 
     @Test
     void shouldFailWhenTokenNotFound() {
-        // Given
-        CompanyId companyId = new CompanyId(UUID.randomUUID());
-        Invoice invoice = createTestInvoice(companyId);
-
+        Invoice invoice = invoice(InvoiceType.FACTURA_ELECTRONICA);
+        when(documentService.ensureDocument(invoice)).thenReturn(emission(invoice, "<DTE/>"));
         when(tokenRepository.findByCompanyId(companyId)).thenReturn(Optional.empty());
-        when(pkcs12Handler.loadCertificate(anyString(), anyString())).thenReturn(siiCertificate);
 
-        // Mocks for dependencies called before token check
-        when(cafRepository.findActiveForFolio(any(), anyString(), anyLong()))
-                .thenReturn(Optional.of(mock(com.casrusil.siierpai.modules.integration_sii.domain.model.Caf.class)));
-        when(tedGenerator.generateTedXml(any(), any())).thenReturn("<TED>...</TED>");
-        when(dteXmlBuilder.buildDte(any(), anyString())).thenReturn("<DTE>...</DTE>");
-        when(envioDteBuilder.wrap(anyString(), any(), anyString(), anyString())).thenReturn("<EnvioDTE>...</EnvioDTE>");
-        when(xmlDsigSigner.signXml(anyString(), anyString(), any(SiiCertificate.class)))
-                .thenReturn("<SignedXML>...</SignedXML>");
+        DteSendResult result = service.sendInvoice(invoice, companyId);
 
-        // When
-        DteSendResult result = dteSenderService.sendInvoice(invoice, companyId);
-
-        // Then
         assertFalse(result.success());
-        verify(tokenRepository).findByCompanyId(companyId);
+        verify(siiUploadClient, never()).uploadEnvioDte(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
     void shouldFailWhenTokenExpired() {
-        // Given
-        CompanyId companyId = new CompanyId(UUID.randomUUID());
-        Invoice invoice = createTestInvoice(companyId);
+        Invoice invoice = invoice(InvoiceType.FACTURA_ELECTRONICA);
+        when(documentService.ensureDocument(invoice)).thenReturn(emission(invoice, "<DTE/>"));
+        when(tokenRepository.findByCompanyId(companyId))
+                .thenReturn(Optional.of(new SiiToken("old", Instant.now().minusSeconds(3600))));
 
-        SiiToken expiredToken = new SiiToken("expired-token", Instant.now().minusSeconds(3600));
-
-        when(tokenRepository.findByCompanyId(companyId)).thenReturn(Optional.of(expiredToken));
-        when(pkcs12Handler.loadCertificate(anyString(), anyString())).thenReturn(siiCertificate);
-
-        // Mocks for dependencies called before token check
-        when(cafRepository.findActiveForFolio(any(), anyString(), anyLong()))
-                .thenReturn(Optional.of(mock(com.casrusil.siierpai.modules.integration_sii.domain.model.Caf.class)));
-        when(tedGenerator.generateTedXml(any(), any())).thenReturn("<TED>...</TED>");
-        when(dteXmlBuilder.buildDte(any(), anyString())).thenReturn("<DTE>...</DTE>");
-        when(envioDteBuilder.wrap(anyString(), any(), anyString(), anyString())).thenReturn("<EnvioDTE>...</EnvioDTE>");
-        when(xmlDsigSigner.signXml(anyString(), anyString(), any(SiiCertificate.class)))
-                .thenReturn("<SignedXML>...</SignedXML>");
-
-        // When
-        DteSendResult result = dteSenderService.sendInvoice(invoice, companyId);
-
-        // Then
-        assertFalse(result.success());
-        verify(tokenRepository).findByCompanyId(companyId);
+        assertFalse(service.sendInvoice(invoice, companyId).success());
+        verify(siiUploadClient, never()).uploadEnvioDte(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
-    void shouldGenerateValidDteXml() {
-        // Given
-        CompanyId companyId = new CompanyId(UUID.randomUUID());
-        Invoice invoice = createTestInvoice(companyId);
+    void shouldFailClearlyWithoutResolution() {
+        ReflectionTestUtils.setField(service, "resolucionFecha", "");
+        Invoice invoice = invoice(InvoiceType.FACTURA_ELECTRONICA);
+        when(documentService.ensureDocument(invoice)).thenReturn(emission(invoice, "<DTE/>"));
 
-        SiiToken validToken = new SiiToken("test-token", Instant.now().plusSeconds(3600));
+        DteSendResult result = service.sendInvoice(invoice, companyId);
 
-        when(tokenRepository.findByCompanyId(companyId)).thenReturn(Optional.of(validToken));
-        when(pkcs12Handler.loadCertificate(anyString(), anyString())).thenReturn(siiCertificate);
-
-        when(cafRepository.findActiveForFolio(any(), anyString(), anyLong()))
-                .thenReturn(Optional.of(mock(com.casrusil.siierpai.modules.integration_sii.domain.model.Caf.class)));
-        when(tedGenerator.generateTedXml(any(), any())).thenReturn("<TED>...</TED>");
-        when(dteXmlBuilder.buildDte(any(), anyString())).thenReturn("<DTE version=\"1.0\">...</DTE>");
-        when(envioDteBuilder.wrap(anyString(), any(), anyString(), anyString())).thenReturn("<EnvioDTE>...</EnvioDTE>");
-        when(siiUploadClient.uploadEnvioDte(anyString(), anyString(), anyString(), anyString()))
-                .thenReturn("TRACK_ID_123");
-
-        when(xmlDsigSigner.signXml(anyString(), anyString(), any(SiiCertificate.class)))
-                .thenReturn("<SignedXML>...</SignedXML>");
-
-        // When
-        DteSendResult result = dteSenderService.sendInvoice(invoice, companyId);
-
-        // Then
-        assertTrue(result.success());
-        verify(dteXmlBuilder).buildDte(eq(invoice), anyString());
+        assertFalse(result.success());
+        assertTrue(result.message().contains("sii.resolucion.fecha"), result.message());
     }
 
-    private Invoice createTestInvoice(CompanyId companyId) {
-        return Invoice.create(
-                companyId,
-                InvoiceType.FACTURA_ELECTRONICA,
-                123L,
-                "76123456-7",
-                "76987654-3",
-                LocalDate.now(),
-                new BigDecimal("1000"),
-                new BigDecimal("190"),
-                new BigDecimal("1190"),
-                Collections.emptyList());
+    @Test
+    void boletaSendIsNotImplemented() {
+        Invoice boleta = invoice(InvoiceType.BOLETA_ELECTRONICA);
+
+        assertThrows(DteNotImplementedException.class, () -> service.sendInvoice(boleta, companyId));
+        verifyNoInteractions(siiUploadClient);
+    }
+
+    @Test
+    void alreadySentDocumentIsNotUploadedTwice() {
+        Invoice invoice = invoice(InvoiceType.FACTURA_ELECTRONICA);
+        invoice.markAsSent("TRACK-OLD", LocalDateTime.now());
+
+        DteSendResult result = service.sendInvoice(invoice, companyId);
+
+        assertTrue(result.success());
+        assertEquals("TRACK-OLD", result.trackId());
+        verifyNoInteractions(siiUploadClient, documentService);
+    }
+
+    private Invoice invoice(InvoiceType type) {
+        return Invoice.create(companyId, type, 123L, "76123456-7", "76987654-3", LocalDate.now(),
+                new BigDecimal("1000"), new BigDecimal("190"), new BigDecimal("1190"), Collections.emptyList())
+                .withReceiverName("Receptor SpA");
+    }
+
+    private DteEmission emission(Invoice invoice, String xml) {
+        return new DteEmission(UUID.randomUUID(), companyId, "k", "h", invoice.getId(),
+                invoice.getType().getCode(), invoice.getFolio(), DteEmission.Status.EMITIDO, xml, "<TED/>",
+                DteExtras.empty(), Instant.now());
     }
 }

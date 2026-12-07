@@ -34,7 +34,9 @@ public class SiiUploadClient {
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .header("User-Agent", "Mozilla/4.0 (compatible; PROG 1.0; Windows NT 5.0; YComp 5.0.2.4)")
                 .header("Cookie", "TOKEN=" + token) // Autenticación vía Cookie
-                .POST(HttpRequest.BodyPublishers.ofString(body))
+                // El sobre declara encoding ISO-8859-1 y la firma se calculó sobre esos
+                // bytes: enviarlo en UTF-8 rompe la firma si hay tildes o eñes.
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)))
                 .build();
 
         try {

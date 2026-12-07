@@ -1,0 +1,67 @@
+<DTE version="1.0" xmlns="http://www.sii.cl/SiiDte">
+<Documento ID="DTE_T41F103">
+<Encabezado>
+<IdDoc>
+<TipoDTE>41</TipoDTE>
+<Folio>103</Folio>
+<FchEmis>2026-11-30</FchEmis>
+<IndServicio>3</IndServicio>
+</IdDoc>
+<Emisor>
+<RUTEmisor>76123456-0</RUTEmisor>
+<RznSocEmisor>Comercial Ñandú SpA</RznSocEmisor>
+<GiroEmisor>Venta al por menor de artículos de ferretería</GiroEmisor>
+<DirOrigen>Av. Libertador 1234</DirOrigen>
+<CmnaOrigen>Santiago</CmnaOrigen>
+</Emisor>
+<Receptor>
+<RUTRecep>66666666-6</RUTRecep>
+</Receptor>
+<Totales>
+<MntExe>8000</MntExe>
+<MntTotal>8000</MntTotal>
+</Totales>
+</Encabezado>
+<Detalle>
+<NroLinDet>1</NroLinDet>
+<NmbItem>Clase de taller</NmbItem>
+<QtyItem>1</QtyItem>
+<UnmdItem>UN</UnmdItem>
+<PrcItem>8000</PrcItem>
+<MontoItem>8000</MontoItem>
+</Detalle>
+<TED version="1.0">
+<DD>
+<RE>76123456-0</RE>
+<TD>41</TD>
+<F>103</F>
+<FE>2026-11-30</FE>
+<RR>66666666-6</RR>
+<RSR>66666666-6</RSR>
+<MNT>8000</MNT>
+<IT1>Clase de taller</IT1>
+<CAF version="1.0">
+<DA>
+<RE>76123456-0</RE>
+<RS>COMERCIAL NANDU SPA</RS>
+<TD>41</TD>
+<RNG>
+<D>1</D>
+<H>1000</H>
+</RNG>
+<FA>2026-01-15</FA>
+<RSAPK>
+<M>AL2McEcQdtH5XsnjlBVT6FQafL1ekfkgbhwphfkcq1pInkmxwgZVtOj8j9ryh4ngHNkIGOjiEP1vBLAyZXwNJbtsgFM+/1eLKIVV7IBa6kbddIxsYhEqa61KBJ4msK7UFKWie9k9P7301UoRkzQiY3Bsdr76my+ZJuVk9ekMwg3ocbB/yboj6ehkxJ7CQLT9VTw7WKUGC6BlLQ305DYgHKejdnsntdgCaTKxEK2MxnZyt/a74LEqyeKZICEjywE64tRdqNwvQwDF9HKvu2dzapVuYwiFNgJ/xVZKt0V6xiXZDRMgGPHFZLhFFQZbWeT4hRvsEkRbckus05mk6oaE3nE=</M>
+<E>AQAB</E>
+</RSAPK>
+<IDK>100</IDK>
+</DA>
+<FRMA algoritmo="SHA1withRSA">AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==</FRMA>
+</CAF>
+<TSTED>2026-11-30T10:15:00</TSTED>
+</DD>
+<FRMT algoritmo="SHA1withRSA">F87kKCk9GyS2GurrjyDV/Jhy0FLPb19JqdvftDXLTqMhrozNz0RKgM4NaQatx1QZ51A1SeoLPQgxP11+8FE6WXWhtJpfpI/iTyh0qdLM50ycoIeiHXUF1ACeXbOWpsM3A/KqL7JAg9TvJV5Cu0K4LFuOg7olNASmzIL1QVR8xY2JeriwwRo25fs+8pvxtAh/lL/IBC1/g8NdJo0w7BVl0/TwTMcIgGOd8tJIMiVp9EiA2IHZzrORb895WrjjbJ9Pua7TfGiV+uJZCVoH7hx84ELI7XnNhNJ3mDdQ9kwo3Z0eAPZSZ3YQ+b5VsHV37L0gWPwXyzGo82X8SlvtHLbwlg==</FRMT>
+</TED>
+<TmstFirma>2026-11-30T10:15:00</TmstFirma>
+</Documento>
+</DTE>

@@ -1,15 +1,11 @@
 package com.casrusil.siierpai.modules.invoicing.domain.service;
 
-import com.casrusil.siierpai.modules.integration_sii.domain.model.Caf;
-import com.casrusil.siierpai.modules.integration_sii.domain.port.out.CafRepository;
-import com.casrusil.siierpai.modules.integration_sii.infrastructure.barcode.Pdf417Generator;
-import com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.TedGenerator;
+import com.casrusil.siierpai.modules.integration_sii.domain.service.DtePdfService;
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
 import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceAuditLog;
 import com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceRepository;
 import com.casrusil.siierpai.modules.invoicing.application.service.InvoiceAuditTrailService;
 import com.casrusil.siierpai.modules.invoicing.infrastructure.mail.InvoiceEmailSender;
-import com.casrusil.siierpai.modules.invoicing.infrastructure.pdf.InvoicePdfGenerator;
 import com.casrusil.siierpai.modules.partners.domain.model.Partner;
 import com.casrusil.siierpai.modules.partners.domain.port.out.PartnerRepository;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
@@ -24,28 +20,19 @@ import java.util.UUID;
 public class InvoiceDispatchService {
 
     private final InvoiceRepository invoiceRepository;
-    private final CafRepository cafRepository;
-    private final TedGenerator tedGenerator;
-    private final Pdf417Generator pdf417Generator;
-    private final InvoicePdfGenerator invoicePdfGenerator;
+    private final DtePdfService dtePdfService;
     private final InvoiceEmailSender invoiceEmailSender;
     private final InvoiceAuditTrailService auditTrailService;
     private final PartnerRepository partnerRepository;
 
     public InvoiceDispatchService(
             InvoiceRepository invoiceRepository,
-            CafRepository cafRepository,
-            TedGenerator tedGenerator,
-            Pdf417Generator pdf417Generator,
-            InvoicePdfGenerator invoicePdfGenerator,
+            DtePdfService dtePdfService,
             InvoiceEmailSender invoiceEmailSender,
             InvoiceAuditTrailService auditTrailService,
             PartnerRepository partnerRepository) {
         this.invoiceRepository = invoiceRepository;
-        this.cafRepository = cafRepository;
-        this.tedGenerator = tedGenerator;
-        this.pdf417Generator = pdf417Generator;
-        this.invoicePdfGenerator = invoicePdfGenerator;
+        this.dtePdfService = dtePdfService;
         this.invoiceEmailSender = invoiceEmailSender;
         this.auditTrailService = auditTrailService;
         this.partnerRepository = partnerRepository;
@@ -82,25 +69,14 @@ public class InvoiceDispatchService {
             throw new IllegalArgumentException("Invalid recipient email: " + recipientEmail);
         }
 
-        // 4. Get CAF
-        String tipoDteStr = String.valueOf(invoice.getType().getCode());
-        Caf caf = cafRepository.findActiveForFolio(invoice.getCompanyId(), tipoDteStr, invoice.getFolio())
-                .orElseThrow(() -> new IllegalStateException("No active CAF found for invoice " + invoice.getFolio()));
-
-        // 5. Generate TED XML
-        String tedXml = tedGenerator.generateTedXml(invoice, caf);
-
-        // 6. Generate TED Image (PDF417)
-        byte[] tedImage = pdf417Generator.generatePdf417(tedXml);
-
-        // 7. Generate PDF
-        byte[] pdfContent = invoicePdfGenerator.generatePdf(invoice, tedImage);
+        // 4. PDF con el mismo timbre (TED) guardado al emitir: coincide con el XML enviado al SII.
+        byte[] pdfContent = dtePdfService.render(invoice);
 
         // 8. Send Email
         String subject = "Documento Tributario Electrónico N° " + invoice.getFolio();
-        String body = "Estimado cliente,\n\nAdjunto encontrará su Factura Electrónica N° " + invoice.getFolio()
+        String body = "Estimado cliente,\n\nAdjunto encontrará su " + invoice.getType().getDescription() + " N° " + invoice.getFolio()
                 + ".\n\nAtentamente,\n" + invoice.getIssuerRut();
-        String filename = "DTE_" + invoice.getFolio() + ".pdf";
+        String filename = "DTE_" + invoice.getType().getCode() + "_" + invoice.getFolio() + ".pdf";
 
         invoiceEmailSender.sendInvoiceEmail(recipient, subject, body, pdfContent, filename);
 

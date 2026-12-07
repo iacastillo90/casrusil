@@ -1,0 +1,70 @@
+<DTE version="1.0" xmlns="http://www.sii.cl/SiiDte">
+<Documento ID="DTE_T34F101">
+<Encabezado>
+<IdDoc>
+<TipoDTE>34</TipoDTE>
+<Folio>101</Folio>
+<FchEmis>2026-11-30</FchEmis>
+<FmaPago>2</FmaPago>
+</IdDoc>
+<Emisor>
+<RUTEmisor>76123456-0</RUTEmisor>
+<RznSoc>Comercial Ñandú SpA</RznSoc>
+<GiroEmis>Venta al por menor de artículos de ferretería</GiroEmis>
+<Acteco>475201</Acteco>
+<DirOrigen>Av. Libertador 1234</DirOrigen>
+<CmnaOrigen>Santiago</CmnaOrigen>
+</Emisor>
+<Receptor>
+<RUTRecep>77888999-4</RUTRecep>
+<RznSocRecep>Constructora Los Álamos Ltda.</RznSocRecep>
+<GiroRecep>Construcción</GiroRecep>
+</Receptor>
+<Totales>
+<MntExe>120000</MntExe>
+<MntTotal>120000</MntTotal>
+</Totales>
+</Encabezado>
+<Detalle>
+<NroLinDet>1</NroLinDet>
+<NmbItem>Capacitación SENCE</NmbItem>
+<QtyItem>1</QtyItem>
+<UnmdItem>UN</UnmdItem>
+<PrcItem>120000</PrcItem>
+<MontoItem>120000</MontoItem>
+</Detalle>
+<TED version="1.0">
+<DD>
+<RE>76123456-0</RE>
+<TD>34</TD>
+<F>101</F>
+<FE>2026-11-30</FE>
+<RR>77888999-4</RR>
+<RSR>Constructora Los Álamos Ltda.</RSR>
+<MNT>120000</MNT>
+<IT1>Capacitación SENCE</IT1>
+<CAF version="1.0">
+<DA>
+<RE>76123456-0</RE>
+<RS>COMERCIAL NANDU SPA</RS>
+<TD>34</TD>
+<RNG>
+<D>1</D>
+<H>1000</H>
+</RNG>
+<FA>2026-01-15</FA>
+<RSAPK>
+<M>AL2McEcQdtH5XsnjlBVT6FQafL1ekfkgbhwphfkcq1pInkmxwgZVtOj8j9ryh4ngHNkIGOjiEP1vBLAyZXwNJbtsgFM+/1eLKIVV7IBa6kbddIxsYhEqa61KBJ4msK7UFKWie9k9P7301UoRkzQiY3Bsdr76my+ZJuVk9ekMwg3ocbB/yboj6ehkxJ7CQLT9VTw7WKUGC6BlLQ305DYgHKejdnsntdgCaTKxEK2MxnZyt/a74LEqyeKZICEjywE64tRdqNwvQwDF9HKvu2dzapVuYwiFNgJ/xVZKt0V6xiXZDRMgGPHFZLhFFQZbWeT4hRvsEkRbckus05mk6oaE3nE=</M>
+<E>AQAB</E>
+</RSAPK>
+<IDK>100</IDK>
+</DA>
+<FRMA algoritmo="SHA1withRSA">AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==</FRMA>
+</CAF>
+<TSTED>2026-11-30T10:15:00</TSTED>
+</DD>
+<FRMT algoritmo="SHA1withRSA">CBrpmx2jIPcMUaVSMW/NSq1fEj33X2bL3L4HOLh/4ShFEjss3G8FYX+ezyA5u+iSC5lhoTZuFV0Z/4E7rL4yi9wk/PijgTpjuRzXWmjZa0QhHl77wuHyFmV9ph4vr5UnrzUfriLm0SJRyvQr9fCfDqJLPPaxBAE/sB2CY6VIssyGS69yp0YIO+6cib1Fq8d2VyCyq535DBqkqhif+2wZI12XQ3OHiWrNJ6o4F7JWrpIKi/pK+rOTG2F5VA6dOeNAiHhQE7q/KA9W7+FC9XhTtmdhvym3XoSU0Ea8BqYc1JSkMy7KZ0SClJzTdso/UHkCRpiLmShMDuPMVa/7bdw9mQ==</FRMT>
+</TED>
+<TmstFirma>2026-11-30T10:15:00</TmstFirma>
+</Documento>
+</DTE>
