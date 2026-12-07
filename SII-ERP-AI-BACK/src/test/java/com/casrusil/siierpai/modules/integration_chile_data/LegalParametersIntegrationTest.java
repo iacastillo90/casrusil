@@ -90,6 +90,24 @@ class LegalParametersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void idpcAndFeeRatesFromV14() {
+        // V14: Pro Pyme 10% en 2020-2023 y retención 2024/2025 (años que el código fijo ya cubría).
+        assertEquals(0, new BigDecimal("0.10").compareTo(
+                legalParameters.require(LegalParameterCode.IDPC_RATE_PROPYME, LocalDate.of(2023, 1, 1))));
+        assertEquals(0, new BigDecimal("0.15").compareTo(
+                legalParameters.require(LegalParameterCode.IDPC_RATE_PROPYME, LocalDate.of(2028, 1, 1))));
+        assertEquals(0, new BigDecimal("0.1375").compareTo(
+                legalParameters.require(LegalParameterCode.FEES_RETENTION_RATE, LocalDate.of(2024, 6, 1))));
+        assertEquals(0, new BigDecimal("0.145").compareTo(
+                legalParameters.require(LegalParameterCode.FEES_RETENTION_RATE, LocalDate.of(2025, 6, 1))));
+        // valid_to: la tasa Pro Pyme de 2028 no se extiende a 2029 sin fuente.
+        assertTrue(legalParameters.find(LegalParameterCode.IDPC_RATE_PROPYME, LocalDate.of(2029, 1, 1)).isEmpty());
+        // Antes de la primera tasa cargada: sin valor (422).
+        assertTrue(legalParameters.find(LegalParameterCode.IDPC_RATE_GENERAL, LocalDate.of(2019, 1, 1)).isEmpty());
+        assertTrue(legalParameters.find(LegalParameterCode.FEES_RETENTION_RATE, LocalDate.of(2023, 12, 31)).isEmpty());
+    }
+
+    @Test
     void periodBeforeTheFirstLoadedValueIsA422() {
         assertTrue(legalParameters.find(LegalParameterCode.SIS_EMPLOYER_RATE, LocalDate.of(2025, 12, 31)).isEmpty());
         assertThrows(LegalParameterMissingException.class,

@@ -19,3 +19,14 @@ INSERT INTO public.legal_parameters (code, valid_from, value, unit, source) VALU
  ('FEES_RETENTION_RATE', '2024-01-01', 0.1375, 'RATE', 'ChileCompra ene-2024: retención boletas de honorarios 13,75% desde 01-01-2024'),
  ('FEES_RETENTION_RATE', '2025-01-01', 0.145,  'RATE', 'SII noticia 26-12-2025: retención boletas de honorarios 14,5% en 2025')
 ON CONFLICT (code, valid_from) DO NOTHING;
+
+-- Fin de vigencia (valid_to). La tabla del SII citada arriba solo trae Pro Pyme
+-- 14 D N°3 hasta el año comercial 2028; para 2029 en adelante no publica tasa.
+-- Sin fin de vigencia, la fila de 2028 (15%) se aplicaría a 2029+ sin fuente.
+-- Con valid_to, desde el 2029-01-01 no hay valor y el F22 responde 422 (igual
+-- que la tabla fija que había en IDPCCalculatorService).
+ALTER TABLE public.legal_parameters ADD COLUMN IF NOT EXISTS valid_to date;
+
+UPDATE public.legal_parameters
+   SET valid_to = '2028-12-31'
+ WHERE code = 'IDPC_RATE_PROPYME' AND valid_from = '2028-01-01';

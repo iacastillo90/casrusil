@@ -18,10 +18,19 @@ import java.util.TreeMap;
  */
 public class DatedLegalParameters implements LegalParameterProvider {
 
-    private final Map<String, TreeMap<LocalDate, BigDecimal>> values = new HashMap<>();
+    private record Row(BigDecimal value, LocalDate validTo) {
+    }
+
+    private final Map<String, TreeMap<LocalDate, Row>> values = new HashMap<>();
 
     public DatedLegalParameters put(String code, String validFrom, String value) {
-        values.computeIfAbsent(code, c -> new TreeMap<>()).put(LocalDate.parse(validFrom), new BigDecimal(value));
+        return put(code, validFrom, value, null);
+    }
+
+    /** Con fin de vigencia ({@code valid_to}, V14); {@code null} = sin fin. */
+    public DatedLegalParameters put(String code, String validFrom, String value, String validTo) {
+        values.computeIfAbsent(code, c -> new TreeMap<>()).put(LocalDate.parse(validFrom),
+                new Row(new BigDecimal(value), validTo == null ? null : LocalDate.parse(validTo)));
         return this;
     }
 
@@ -31,7 +40,7 @@ public class DatedLegalParameters implements LegalParameterProvider {
                 .put("IDPC_RATE_GENERAL", "2020-01-01", "0.27")
                 .put("IDPC_RATE_PROPYME", "2020-01-01", "0.10")
                 .put("IDPC_RATE_PROPYME", "2024-01-01", "0.125")
-                .put("IDPC_RATE_PROPYME", "2028-01-01", "0.15")
+                .put("IDPC_RATE_PROPYME", "2028-01-01", "0.15", "2028-12-31")
                 .put("FEES_RETENTION_RATE", "2024-01-01", "0.1375")
                 .put("FEES_RETENTION_RATE", "2025-01-01", "0.145")
                 .put("FEES_RETENTION_RATE", "2026-01-01", "0.1525")
@@ -41,11 +50,14 @@ public class DatedLegalParameters implements LegalParameterProvider {
 
     @Override
     public Optional<BigDecimal> find(String code, LocalDate date) {
-        TreeMap<LocalDate, BigDecimal> byDate = values.get(code);
+        TreeMap<LocalDate, Row> byDate = values.get(code);
         if (byDate == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(byDate.floorEntry(date)).map(Map.Entry::getValue);
+        return Optional.ofNullable(byDate.floorEntry(date))
+                .map(Map.Entry::getValue)
+                .filter(row -> row.validTo() == null || !date.isAfter(row.validTo()))
+                .map(Row::value);
     }
 
     @Override

@@ -70,6 +70,9 @@ class IDPCCalculatorServiceTest {
         assertThatThrownBy(() -> service.rateFor(TaxRegime.REGIME_14D3_PROPYME_GENERAL, 2019))
                 .isInstanceOf(LegalParameterMissingException.class)
                 .hasMessageContaining("IDPC_RATE_PROPYME");
+        // La tabla del SII llega hasta 2028 (valid_to = 2028-12-31): 2029 no hereda el 15%.
+        assertThatThrownBy(() -> service.rateFor(TaxRegime.REGIME_14D3_PROPYME_GENERAL, 2029))
+                .isInstanceOf(LegalParameterMissingException.class);
         // Sin filas en la tabla (p. ej. base sin V9): 422, no una tasa por defecto.
         IDPCCalculatorService sinTabla = new IDPCCalculatorService(new DatedLegalParameters());
         assertThatThrownBy(() -> sinTabla.rateFor(TaxRegime.REGIME_14A_SEMI_INTEGRADO, 2026))
