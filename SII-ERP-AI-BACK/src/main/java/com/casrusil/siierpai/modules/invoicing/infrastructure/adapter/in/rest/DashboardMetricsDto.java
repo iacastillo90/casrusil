@@ -69,8 +69,9 @@ public record DashboardMetricsDto(
                         .doubleValue()
                 : null;
 
-        // Pending invoices (PENDING or OVERDUE status)
-        List<Invoice> pending = invoices.stream()
+        // Facturas pendientes de cobro: solo ventas (B8). Antes sumaba también las
+        // compras, que son cuentas por pagar y no "facturas pendientes" del panel.
+        List<Invoice> pending = sales.stream()
                 .filter(i -> i.getStatus() == PaymentStatus.PENDING || i.getStatus() == PaymentStatus.OVERDUE)
                 .collect(Collectors.toList());
 
