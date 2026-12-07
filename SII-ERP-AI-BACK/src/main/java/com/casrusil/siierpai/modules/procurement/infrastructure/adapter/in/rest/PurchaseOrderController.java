@@ -101,10 +101,8 @@ public class PurchaseOrderController {
         }
         String company = companyId.value().toString();
         if (ref.matches("\\d{1,18}")) {
-            Long id = Long.valueOf(ref);
-            if (productRepository.findByIdAndCompanyId(id, company).isPresent()) {
-                return id;
-            }
+            // El servicio valida que exista, dentro de su transacción.
+            return Long.valueOf(ref);
         }
         return productRepository.findBySkuAndCompanyId(ref, company)
                 .map(Product::getId)

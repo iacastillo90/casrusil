@@ -45,12 +45,11 @@ public final class BankStatementCsvParser {
 
     public static final int MAX_ROWS = 5000;
 
-    private static final List<DateTimeFormatter> DATE_FORMATS = List.of(
-            DateTimeFormatter.ofPattern("dd-MM-yyyy"),
-            DateTimeFormatter.ofPattern("dd/MM/yyyy"),
-            DateTimeFormatter.ofPattern("yyyy-MM-dd"),
-            DateTimeFormatter.ofPattern("d-M-yyyy"),
-            DateTimeFormatter.ofPattern("d/M/yyyy"));
+    /** Estrictos: 31-02 es un error, no el 28 de febrero. */
+    private static final List<DateTimeFormatter> DATE_FORMATS = java.util.stream.Stream.of(
+            "dd-MM-uuuu", "dd/MM/uuuu", "uuuu-MM-dd", "d-M-uuuu", "d/M/uuuu")
+            .map(p -> DateTimeFormatter.ofPattern(p).withResolverStyle(java.time.format.ResolverStyle.STRICT))
+            .toList();
 
     private BankStatementCsvParser() {
     }

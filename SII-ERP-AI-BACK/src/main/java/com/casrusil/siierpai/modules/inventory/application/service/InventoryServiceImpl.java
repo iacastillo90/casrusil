@@ -71,7 +71,13 @@ public class InventoryServiceImpl implements InventoryUseCase {
         productRepository.deleteByIdAndCompanyId(id, companyId);
     }
 
+    /**
+     * Transaccional: la búsqueda por id bloquea la fila (PESSIMISTIC_WRITE) y sin
+     * transacción Hibernate la rechaza ("Query requires transaction"), lo que
+     * hacía responder 500 a GET /inventory/products/{id}.
+     */
     @Override
+    @Transactional
     public ProductResponse getProduct(Long id, String companyId) {
         return productRepository.findByIdAndCompanyId(id, companyId)
                 .map(this::mapToResponse)
