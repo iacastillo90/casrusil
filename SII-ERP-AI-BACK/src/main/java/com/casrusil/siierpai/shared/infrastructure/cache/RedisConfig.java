@@ -1,15 +1,14 @@
 package com.casrusil.siierpai.shared.infrastructure.cache;
 
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
-import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
-import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
@@ -22,49 +21,35 @@ import java.util.Map;
 /**
  * Configuración de Redis para caché distribuida del SII-ERP.
  *
- * <p>Usos implementados:
- * <ul>
- *   <li><b>indicadores</b>: Respuestas de Mindicador.cl (UTM, UF, Dólar) — TTL: 1 hora</li>
- *   <li><b>invoices</b>: Listado de facturas por empresa — TTL: 5 minutos</li>
- *   <li><b>default</b>: Caché genérica — TTL: 30 minutos</li>
- * </ul>
+ * <p><b>Conexión (B25).</b> La conexión la arma Spring Boot desde las propiedades
+ * estándar {@code spring.data.redis.*} (host, port, password, url, ssl, timeout…).
+ * Esta clase ya no define su propio {@code RedisConnectionFactory}: antes leía
+ * {@code spring.redis.*} (nombre de Spring Boot 2) y, si faltaba, apuntaba a
+ * {@code sii-redis:6379}, de modo que {@code spring.data.redis.*} no tenía efecto.
+ * Los valores por defecto y las variables {@code REDIS_HOST}/{@code REDIS_PORT}/
+ * {@code REDIS_PASSWORD} se resuelven en {@code application.properties}.</p>
  *
- * <p>Usos planificados:
+ * <p><b>Sin Redis (B21).</b> La caché es una optimización: si Redis no responde,
+ * {@link TolerantCacheErrorHandler} registra el problema y el método cacheado se
+ * ejecuta igual, en vez de propagar un 500. Las funciones de seguridad que dependen
+ * de Redis (blacklist de tokens y rate limit de login) no pasan por aquí: siguen su
+ * propia política {@code security.redis.fail-closed}.</p>
+ *
+ * <p>Cachés con TTL propio:
  * <ul>
- *   <li>Rate limiting de endpoints de IA (via RedisTemplate directo)</li>
- *   <li>Blacklist de tokens JWT revocados</li>
+ *   <li><b>invoices</b>: listado de facturas por empresa — 5 minutos</li>
+ *   <li><b>products</b>: productos del inventario — 10 minutos</li>
+ *   <li><b>ai-responses</b>: respuestas de IA — 24 horas</li>
+ *   <li><b>default</b>: 30 minutos</li>
  * </ul>
+ * Los indicadores económicos ya no usan esta caché: se guardan en la base con su
+ * fecha (B24, tabla {@code economic_indicator_values}).</p>
  *
  * @since 1.0
  */
 @Configuration
 @EnableCaching
-public class RedisConfig {
-
-    @Value("${spring.redis.host:sii-redis}")
-    private String redisHost;
-
-    @Value("${spring.redis.port:6379}")
-    private int redisPort;
-
-    @Value("${spring.redis.password:}")
-    private String redisPassword;
-
-    @Bean
-    public LettuceConnectionFactory redisConnectionFactory() {
-        RedisStandaloneConfiguration serverConfig = new RedisStandaloneConfiguration(redisHost, redisPort);
-
-        if (redisPassword != null && !redisPassword.isBlank()) {
-            serverConfig.setPassword(redisPassword);
-        }
-
-        LettuceClientConfiguration clientConfig = LettuceClientConfiguration.builder()
-                .commandTimeout(Duration.ofSeconds(5))
-                .shutdownTimeout(Duration.ZERO)
-                .build();
-
-        return new LettuceConnectionFactory(serverConfig, clientConfig);
-    }
+public class RedisConfig implements CachingConfigurer {
 
     @Bean
     public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory connectionFactory) {
@@ -79,7 +64,7 @@ public class RedisConfig {
     }
 
     @Bean
-    public RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory) {
+    public CacheManager cacheManager(RedisConnectionFactory connectionFactory) {
         // Configuración base: JSON serialization + TTL de 30 min por defecto
         RedisCacheConfiguration defaultConfig = RedisCacheConfiguration.defaultCacheConfig()
                 .entryTtl(Duration.ofMinutes(30))
@@ -87,19 +72,9 @@ public class RedisConfig {
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(new GenericJackson2JsonRedisSerializer()))
                 .disableCachingNullValues();
 
-        // TTL específico por caché
         Map<String, RedisCacheConfiguration> cacheConfigs = new HashMap<>();
-
-        // Indicadores económicos: cambio cada hora (UTM, UF, dólar, euro)
-        cacheConfigs.put("indicadores", defaultConfig.entryTtl(Duration.ofHours(1)));
-
-        // Facturas por empresa: actualización frecuente, TTL corto
         cacheConfigs.put("invoices", defaultConfig.entryTtl(Duration.ofMinutes(5)));
-
-        // Productos del inventario por empresa
         cacheConfigs.put("products", defaultConfig.entryTtl(Duration.ofMinutes(10)));
-
-        // Respuestas de IA (para evitar llamadas duplicadas)
         cacheConfigs.put("ai-responses", defaultConfig.entryTtl(Duration.ofHours(24)));
 
         return RedisCacheManager.builder(connectionFactory)
@@ -107,5 +82,11 @@ public class RedisConfig {
                 .withInitialCacheConfigurations(cacheConfigs)
                 .transactionAware()
                 .build();
+    }
+
+    /** Un fallo de Redis en una operación de caché no tumba la petición (B21). */
+    @Override
+    public CacheErrorHandler errorHandler() {
+        return new TolerantCacheErrorHandler();
     }
 }
