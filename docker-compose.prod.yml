@@ -88,8 +88,8 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: prod
       SERVER_PORT: "8080"
-      # El jar se compila con --enable-preview; el ENTRYPOINT del Dockerfile no lo pasa.
-      JAVA_TOOL_OPTIONS: "--enable-preview -XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+      # --enable-preview lo pasa el ENTRYPOINT del Dockerfile.
+      JAVA_TOOL_OPTIONS: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
       TZ: America/Santiago
 
       # --- Base de datos ---
@@ -152,11 +152,9 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       XAI_API_KEY: ${XAI_API_KEY:-}
       PGVECTOR_DIMENSION: ${PGVECTOR_DIMENSION:-384}
-      # RAG apagado por defecto: application-prod.properties lo enciende, pero el modelo
-      # de embeddings (ONNX) necesita libstdc++ y la imagen del backend es Alpine
-      # (eclipse-temurin:21-jre-alpine), así que el arranque falla. Para encenderlo hay
-      # que cambiar la imagen base a una con glibc (ver docs/DESPLIEGUE.md).
-      LANGCHAIN4J_RAG_ENABLED: ${LANGCHAIN4J_RAG_ENABLED:-false}
+      # RAG (pgvector + modelo ONNX): encendido como en application-prod.properties.
+      # Requiere la imagen del backend con glibc (Dockerfile) y Postgres con pgvector.
+      LANGCHAIN4J_RAG_ENABLED: ${LANGCHAIN4J_RAG_ENABLED:-true}
 
       # --- Observabilidad ---
       TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.0}

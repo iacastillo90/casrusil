@@ -204,7 +204,7 @@ Verificado el 2026-12-07 en un servidor de prueba: los cinco servicios quedan
 login con contraseña, `/integration/indicators/today` responde 200 sin salida a
 mindicador.cl (`NO_DISPONIBLE`, y `ULTIMO_CONOCIDO` con un valor guardado) y el alta
 de empleados responde 201. Para esa prueba las imágenes del backend y del front se
-armaron desde los artefactos compilados (no desde los Dockerfile del repo, ver 7.3).
+armaron desde los artefactos compilados con la misma etapa final de los Dockerfile (ver 7.3).
 
 ### 7.1 Checklist
 
@@ -224,7 +224,7 @@ armaron desde los artefactos compilados (no desde los Dockerfile del repo, ver 7
 6. [ ] Copiar el certificado `.p12` al servidor (`SII_CERTIFICATE_FILE`, permisos 600).
 7. [ ] `SII_AMBIENTE=certificacion` para la primera puesta en marcha; pasar a
        `produccion` (y URLs de palena/www4) solo después de validar la emisión.
-8. [ ] Resolver los dos bloqueos de imagen de 7.3 (o aceptar sus consecuencias).
+8. [ ] Si el backend no se llama `backend` en la red, compilar el front con `--build-arg BACKEND_INTERNAL_URL=...` (7.3).
 
 **Arranque**
 
@@ -270,14 +270,21 @@ El compose espera una imagen cuyo `ENTRYPOINT` sea el binario `minio` y que trai
 `mc` (para el healthcheck); otra imagen puede requerir ajustar `command`, el volumen
 y el healthcheck.
 
-### 7.3 Bloqueos conocidos de las imágenes (fuera de los archivos de B4)
+### 7.3 Imágenes del backend y del front
 
-| Problema | Efecto | Arreglo propuesto |
-|---|---|---|
-| `SII-ERP-AI-FRONT/Dockerfile` no declara `ARG BACKEND_INTERNAL_URL` | Next.js fija las rewrites de `/api/v1` **al compilar**: la imagen queda apuntando a `http://localhost:8092` y el front no llega al backend aunque el compose pase la variable en tiempo de ejecución | En la etapa `builder`, antes de `npm run build`: `ARG BACKEND_INTERNAL_URL=http://backend:8080` y `ENV BACKEND_INTERNAL_URL=$BACKEND_INTERNAL_URL` |
-| `SII-ERP-AI-FRONT/Dockerfile` usa `node:18` | Node 18 está fuera de soporte; `npm ci` dentro de la imagen falló ("Exit handler never called") y varias dependencias piden Node ≥ 20 | Usar `node:22-alpine` en las tres etapas |
-| `SII-ERP-AI-BACK/Dockerfile` usa `eclipse-temurin:21-jre-alpine` | El modelo de embeddings (ONNX) necesita `libstdc++`: con RAG encendido el backend no arranca. El compose lo apaga (`LANGCHAIN4J_RAG_ENABLED=false`) | Imagen base con glibc (`eclipse-temurin:21-jre`) si se quiere RAG en prod |
-| El backend exige `GEMINI_API_KEY` al arrancar | Sin clave no arranca (`GeminiConfig`) | Que arranque sin clave y el asistente responda "no disponible" (B5) |
+- **Front**: el `Dockerfile` declara `ARG BACKEND_INTERNAL_URL=http://backend:8080` antes
+  de `npm run build`, porque Next.js fija las rewrites de `/api/v1` **al compilar**
+  (`routes-manifest.json`); pasar la variable solo en tiempo de ejecución no sirve. Si
+  el backend tiene otro nombre en la red, se compila con
+  `--build-arg BACKEND_INTERNAL_URL=...`. Usa `node:22-alpine` (Node 18 está fuera de soporte).
+- **Backend**: la imagen final usa `eclipse-temurin:21-jre` (con glibc). El modelo de
+  embeddings ONNX del RAG necesita `libstdc++`, que la versión Alpine no trae: con ella el
+  backend no arrancaba con RAG encendido. El `ENTRYPOINT` pasa `--enable-preview`.
+- **IA**: hoy el backend exige `GEMINI_API_KEY` al arrancar (`GeminiConfig`); queda
+  pedido a B5 que arranque sin clave y el asistente responda "no disponible".
 
-El `ENTRYPOINT` del backend no pasa `--enable-preview`; el compose lo agrega con
-`JAVA_TOOL_OPTIONS`.
+Verificado (2026-12-07): con la imagen de ejecución nueva y RAG encendido, el modelo
+ONNX carga (384 dimensiones) y los cinco servicios quedan `healthy`. El almacén pgvector
+se crea perezosamente (crea la extensión `vector` en el primer uso del RAG). La construcción completa de las imágenes (`docker compose build`) no se
+pudo correr en el entorno de prueba porque `npm ci` y Gradle no tienen salida a internet
+dentro de `docker build` allí; hay que correrla una vez en el servidor (paso 10).
