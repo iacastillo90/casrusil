@@ -11,8 +11,12 @@ public class PurchaseOrderLineEntity {
     @Id
     private UUID id;
 
+    /** Legado: nunca pudo enlazarse (inv_products.id es bigint). Queda siempre vacío. */
     @Column(name = "product_id")
-    private UUID productId;
+    private UUID legacyProductId;
+
+    @Column(name = "inventory_product_id")
+    private Long productId;
 
     @Column(name = "description", nullable = false)
     private String description;
@@ -28,7 +32,7 @@ public class PurchaseOrderLineEntity {
 
     protected PurchaseOrderLineEntity() {}
 
-    public PurchaseOrderLineEntity(UUID id, UUID productId, String description, BigDecimal quantity,
+    public PurchaseOrderLineEntity(UUID id, Long productId, String description, BigDecimal quantity,
                                    BigDecimal unitPrice, BigDecimal totalAmount) {
         this.id = id;
         this.productId = productId;
@@ -41,8 +45,8 @@ public class PurchaseOrderLineEntity {
     // Getters and Setters
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-    public UUID getProductId() { return productId; }
-    public void setProductId(UUID productId) { this.productId = productId; }
+    public Long getProductId() { return productId; }
+    public void setProductId(Long productId) { this.productId = productId; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
     public BigDecimal getQuantity() { return quantity; }

@@ -50,7 +50,7 @@ public class PurchaseOrderRepositoryAdapter implements PurchaseOrderRepository {
                         l.getQuantity(), l.getUnitPrice(), l.getTotalAmount()
                 )).collect(Collectors.toList());
 
-        return new PurchaseOrderEntity(
+        PurchaseOrderEntity entity = new PurchaseOrderEntity(
                 domain.getId(),
                 domain.getCompanyId().value(),
                 domain.getSupplierRut(),
@@ -61,6 +61,9 @@ public class PurchaseOrderRepositoryAdapter implements PurchaseOrderRepository {
                 domain.getTotalAmount(),
                 lineEntities
         );
+        entity.setReceivedAt(domain.getReceivedAt());
+        entity.setAccountingEntryId(domain.getAccountingEntryId());
+        return entity;
     }
 
     private PurchaseOrder toDomain(PurchaseOrderEntity entity) {
@@ -78,7 +81,9 @@ public class PurchaseOrderRepositoryAdapter implements PurchaseOrderRepository {
                 entity.getOrderDate(),
                 entity.getExpectedDeliveryDate(),
                 PurchaseOrderStatus.valueOf(entity.getStatus()),
-                lines
+                lines,
+                entity.getReceivedAt(),
+                entity.getAccountingEntryId()
         );
     }
 }
