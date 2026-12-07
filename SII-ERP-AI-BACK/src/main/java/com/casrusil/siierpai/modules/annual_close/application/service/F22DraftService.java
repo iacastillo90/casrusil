@@ -94,8 +94,8 @@ public class F22DraftService implements AnnualCloseUseCase {
 
     /**
      * Calcula el total anual de Pagos Provisionales Mensuales (PPM) sumando, para cada
-     * uno de los 12 meses del ejercicio, la tasa de PPM del contribuyente aplicada a las
-     * ventas netas afectas declaradas en su F29.
+     * uno de los 12 meses del ejercicio, el PPM (código 062) que declara su F29: tasa
+     * del perfil tributario por los ingresos brutos del mes (ventas netas afectas y exentas).
      *
      * <p>El monto resultante es el que se pone a disposición en la Operación Renta y se
      * cruza en el F22 (p. ej. código 36 para el propietario, o 1645 en régimen de
@@ -111,10 +111,19 @@ public class F22DraftService implements AnnualCloseUseCase {
         BigDecimal total = BigDecimal.ZERO;
         for (int month = 1; month <= 12; month++) {
             F29Report f29 = f29CalculatorService.calculateF29(cid, YearMonth.of(fiscalYear, month));
-            BigDecimal monthlyTaxableSales = (f29 != null && f29.totalSalesTaxable() != null)
-                    ? f29.totalSalesTaxable()
-                    : BigDecimal.ZERO;
-            total = total.add(monthlyTaxableSales.multiply(ppmRate));
+            if (f29 == null) {
+                continue;
+            }
+            // Mismo PPM que declara cada F29 (código 062): base = ingresos brutos del
+            // mes, redondeado al peso en cada mes, como se paga.
+            if (f29.ppmAmount() != null && f29.ppmAmount().signum() > 0) {
+                total = total.add(f29.ppmAmount());
+            } else if (f29.totalSalesTaxable() != null) {
+                // F29 calculado sin perfil (no debería ocurrir: el F22 exige perfil).
+                total = total.add(f29.totalSalesTaxable().add(f29.totalSalesExempt() == null
+                        ? BigDecimal.ZERO : f29.totalSalesExempt())
+                        .multiply(ppmRate).setScale(0, java.math.RoundingMode.HALF_UP));
+            }
         }
         return total.setScale(0, java.math.RoundingMode.HALF_UP);
     }
