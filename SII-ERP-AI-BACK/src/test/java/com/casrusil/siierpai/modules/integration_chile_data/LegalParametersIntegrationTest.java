@@ -96,15 +96,29 @@ class LegalParametersIntegrationTest extends BaseIntegrationTest {
                 legalParameters.require(LegalParameterCode.IDPC_RATE_PROPYME, LocalDate.of(2023, 1, 1))));
         assertEquals(0, new BigDecimal("0.15").compareTo(
                 legalParameters.require(LegalParameterCode.IDPC_RATE_PROPYME, LocalDate.of(2028, 1, 1))));
-        assertEquals(0, new BigDecimal("0.1375").compareTo(
-                legalParameters.require(LegalParameterCode.FEES_RETENTION_RATE, LocalDate.of(2024, 6, 1))));
-        assertEquals(0, new BigDecimal("0.145").compareTo(
-                legalParameters.require(LegalParameterCode.FEES_RETENTION_RATE, LocalDate.of(2025, 6, 1))));
         // valid_to: la tasa Pro Pyme de 2028 no se extiende a 2029 sin fuente.
         assertTrue(legalParameters.find(LegalParameterCode.IDPC_RATE_PROPYME, LocalDate.of(2029, 1, 1)).isEmpty());
         // Antes de la primera tasa cargada: sin valor (422).
         assertTrue(legalParameters.find(LegalParameterCode.IDPC_RATE_GENERAL, LocalDate.of(2019, 1, 1)).isEmpty());
-        assertTrue(legalParameters.find(LegalParameterCode.FEES_RETENTION_RATE, LocalDate.of(2023, 12, 31)).isEmpty());
+    }
+
+    /** Retención de honorarios: un caso por año cargado (V9/V14, fuentes sii.cl en V14). */
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}: {1}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "2020, 0.1075", "2021, 0.115", "2022, 0.1225", "2023, 0.13", "2024, 0.1375",
+            "2025, 0.145", "2026, 0.1525", "2027, 0.16", "2028, 0.17" })
+    void feeRetentionRatePerLoadedYear(int year, BigDecimal expected) {
+        assertEquals(0, expected.compareTo(
+                legalParameters.require(LegalParameterCode.FEES_RETENTION_RATE, LocalDate.of(year, 1, 1))));
+        assertEquals(0, expected.compareTo(
+                legalParameters.require(LegalParameterCode.FEES_RETENTION_RATE, LocalDate.of(year, 12, 31))));
+    }
+
+    @Test
+    void feeRetentionRateOutOfRangeIs422() {
+        // 2019 no se cargó (sin fuente oficial con la tasa de ese año).
+        assertThrows(LegalParameterMissingException.class,
+                () -> legalParameters.require(LegalParameterCode.FEES_RETENTION_RATE, LocalDate.of(2019, 12, 31)));
     }
 
     @Test

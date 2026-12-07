@@ -142,8 +142,8 @@ class F29CalculatorServiceTest {
     @Test
     void calculateF29_sinTasaDeRetencionCargada_422() {
         CompanyId companyId = CompanyId.random();
-        YearMonth period = YearMonth.of(2023, 6);
-        FeeReceipt fee = FeeReceipt.create(companyId, 3L, "11111111-1", "22222222-2", "Prestador 2023",
+        YearMonth period = YearMonth.of(2019, 6);
+        FeeReceipt fee = FeeReceipt.create(companyId, 3L, "11111111-1", "22222222-2", "Prestador 2019",
                 period.atDay(10), new BigDecimal("10000"), new BigDecimal("1300"), new BigDecimal("8700"));
         when(accountingEntryRepository.findByCompanyIdAndEntryDateBetween(
                 org.mockito.ArgumentMatchers.eq(companyId),

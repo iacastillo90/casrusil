@@ -8,6 +8,8 @@ import com.casrusil.siierpai.modules.integration_chile_data.domain.exception.Leg
 import com.casrusil.siierpai.modules.integration_chile_data.support.DatedLegalParameters;
 import com.casrusil.siierpai.modules.sso.domain.model.Company;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.ByteArrayInputStream;
 import java.time.Instant;
@@ -38,18 +40,20 @@ class FeeReceiptServiceTest {
             companyRepository,
             DatedLegalParameters.taxRatesAsSeeded());
 
-    @Test
-    void retentionRate_seLeeDeLegalParametersSegunFechaDeEmision() {
-        assertEquals(0, new BigDecimal("0.1375").compareTo(service.retentionRate(LocalDate.of(2024, 7, 1))));
-        assertEquals(0, new BigDecimal("0.145").compareTo(service.retentionRate(LocalDate.of(2025, 12, 31))));
-        assertEquals(0, new BigDecimal("0.1525").compareTo(service.retentionRate(LocalDate.of(2026, 1, 1))));
-        assertEquals(0, new BigDecimal("0.16").compareTo(service.retentionRate(LocalDate.of(2027, 3, 3))));
-        assertEquals(0, new BigDecimal("0.17").compareTo(service.retentionRate(LocalDate.of(2028, 3, 3))));
+    /** Un caso por año cargado en V9/V14 (SII, destacado aumento_gradual y PF 001_140_7297). */
+    @ParameterizedTest(name = "{0}: {1}")
+    @CsvSource({
+            "2020-01-01, 0.1075", "2021-06-30, 0.115", "2022-12-31, 0.1225", "2023-05-15, 0.13",
+            "2024-07-01, 0.1375", "2025-12-31, 0.145", "2026-01-01, 0.1525", "2027-03-03, 0.16",
+            "2028-03-03, 0.17" })
+    void retentionRate_seLeeDeLegalParametersSegunFechaDeEmision(LocalDate issueDate, BigDecimal expected) {
+        assertEquals(0, expected.compareTo(service.retentionRate(issueDate)));
     }
 
     @Test
-    void retentionRate_anoSinTasaCargada_422() {
-        assertThrows(LegalParameterMissingException.class, () -> service.retentionRate(LocalDate.of(2023, 12, 31)));
+    void retentionRate_anoFueraDeRango_422() {
+        // 2019 no se cargó (sin fuente oficial con la tasa de ese año): 422.
+        assertThrows(LegalParameterMissingException.class, () -> service.retentionRate(LocalDate.of(2019, 12, 31)));
     }
 
     @Test
@@ -57,7 +61,7 @@ class FeeReceiptServiceTest {
         CompanyId companyId = new CompanyId(UUID.randomUUID());
         when(companyRepository.findById(companyId)).thenReturn(Optional.of(new Company(companyId, "76123456-7",
                 "Empresa SpA", "a@b.cl", true, Instant.now(), null, null, null, null, true, null, null, null)));
-        when(parser.parse(any(), eq(companyId))).thenReturn(List.of(receipt(companyId, 9L, LocalDate.of(2023, 5, 1))));
+        when(parser.parse(any(), eq(companyId))).thenReturn(List.of(receipt(companyId, 9L, LocalDate.of(2019, 5, 1))));
 
         assertThrows(LegalParameterMissingException.class,
                 () -> service.importFromCsv(new ByteArrayInputStream(new byte[0]), companyId));
