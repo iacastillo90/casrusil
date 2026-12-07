@@ -156,7 +156,7 @@ public class XaiManualTest {
         ObjectMapper mapper = new ObjectMapper();
         mapper.registerModule(new JavaTimeModule());
 
-        CalculateF29Tool tool = new CalculateF29Tool(service, mapper);
+        CalculateF29Tool tool = new CalculateF29Tool(service);
 
         try {
             F29Report report = service.calculateF29(new CompanyId(UUID.randomUUID()), YearMonth.now());
@@ -185,7 +185,7 @@ public class XaiManualTest {
         };
 
         ObjectMapper mapper = new ObjectMapper();
-        SearchInvoicesTool tool = new SearchInvoicesTool(useCase, mapper);
+        SearchInvoicesTool tool = new SearchInvoicesTool(useCase);
 
         try {
             log.info("SearchInvoicesTool logic verified by code review.");

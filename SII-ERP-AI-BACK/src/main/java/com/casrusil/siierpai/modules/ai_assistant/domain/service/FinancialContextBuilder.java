@@ -63,12 +63,18 @@ public class FinancialContextBuilder {
                 List<Invoice> allInvoices = searchInvoicesUseCase.getInvoicesByCompany(companyId);
 
                 List<Invoice> currentMonthInvoices = allInvoices.stream()
+                                .filter(inv -> inv.getTransactionType() == com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType.SALE)
                                 .filter(inv -> YearMonth.from(inv.getDate()).equals(currentMonth))
                                 .toList();
 
-                // Facturas potencialmente vencidas (>30 días)
+                // Facturas de VENTA impagas y vencidas (vencimiento real o, si no hay, 30 días).
+                // Antes sumaba también compras y facturas pagadas como "riesgo de no pago".
                 List<Invoice> overdueInvoices = allInvoices.stream()
-                                .filter(inv -> inv.getDate().isBefore(today.minusDays(30)))
+                                .filter(inv -> inv.getTransactionType() == com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType.SALE)
+                                .filter(inv -> inv.getStatus() != com.casrusil.siierpai.modules.invoicing.domain.model.PaymentStatus.PAID
+                                                && inv.getStatus() != com.casrusil.siierpai.modules.invoicing.domain.model.PaymentStatus.CANCELLED)
+                                .filter(inv -> (inv.getDueDate() != null ? inv.getDueDate() : inv.getDate().plusDays(30))
+                                                .isBefore(today))
                                 .toList();
 
                 BigDecimal totalOverdue = overdueInvoices.stream()

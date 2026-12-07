@@ -78,8 +78,12 @@ public class KnowledgeBaseController {
                     "segmentsIndexed", segments,
                     "message", "Documento almacenado e indexado en la base de conocimiento"));
         } catch (Exception e) {
+            // Sin el mensaje crudo (puede traer detalles del proveedor de embeddings o del storage).
+            String ref = com.casrusil.siierpai.shared.infrastructure.web.CorrelationIds.newId();
+            org.slf4j.LoggerFactory.getLogger(KnowledgeBaseController.class)
+                    .error("No se pudo indexar el documento [correlationId={}]", ref, e);
             return ResponseEntity.internalServerError()
-                    .body(Map.of("error", "No se pudo procesar el documento: " + e.getMessage()));
+                    .body(Map.of("error", "No se pudo procesar el documento. Referencia: " + ref));
         }
     }
 

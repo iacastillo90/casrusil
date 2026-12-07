@@ -1,112 +1,60 @@
 package com.casrusil.siierpai.modules.ai_assistant.application.tools;
 
-import com.casrusil.siierpai.modules.accounting.domain.model.DraftF29;
 import com.casrusil.siierpai.modules.accounting.domain.model.F29Report;
 import com.casrusil.siierpai.modules.accounting.domain.service.F29CalculatorService;
+import com.casrusil.siierpai.modules.ai_assistant.domain.model.ToolArgumentException;
+import com.casrusil.siierpai.modules.ai_assistant.domain.model.ToolArguments;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.MockedStatic;
-import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.YearMonth;
-import java.util.UUID;
+import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mockStatic;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-@ExtendWith(MockitoExtension.class)
 class CalculateF29ToolTest {
 
-    @Mock
-    private F29CalculatorService f29CalculatorService;
+    @Test
+    void devuelveElF29DeLaAuditoriaV4() throws Exception {
+        CompanyId a = CompanyId.random();
+        F29CalculatorService service = mock(F29CalculatorService.class);
+        YearMonth dic = YearMonth.of(2026, 12);
+        F29Report report = new F29Report(dic, bd(8_830_000), bd(0), bd(3_800_000), bd(0), bd(1_677_700),
+                bd(722_000), null, null, bd(22_875), null,
+                List.of(new F29Report.F29Line("538", "IVA débito", bd(1_677_700)),
+                        new F29Report.F29Line("089", "IVA a pagar", bd(955_700))),
+                List.of());
+        when(service.calculateF29(a, dic)).thenReturn(report);
+        CalculateF29Tool tool = new CalculateF29Tool(service);
 
-    private CalculateF29Tool calculateF29Tool;
-    private MockedStatic<CompanyContext> companyContextMock;
+        ToolArguments args = ToolArguments.parse("{\"period\":\"2026-12\"}", tool.parameters());
+        JsonNode out = new ObjectMapper()
+                .readTree(ScopedValue.where(CompanyContext.COMPANY_ID, a).call(() -> tool.execute(args)));
 
-    @BeforeEach
-    void setUp() {
-        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        objectMapper.registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
-        calculateF29Tool = new CalculateF29Tool(f29CalculatorService, objectMapper);
-        companyContextMock = mockStatic(CompanyContext.class);
-    }
-
-    @AfterEach
-    void tearDown() {
-        companyContextMock.close();
+        assertEquals(1_677_700, out.get("vatDebit").asLong());
+        assertEquals(722_000, out.get("vatCredit").asLong());
+        assertEquals(955_700, out.get("vatPayable").asLong());
+        assertEquals(22_875, out.get("feeWithholding").asLong());
+        assertEquals(978_575, out.get("totalPayable").asLong());
+        assertEquals("089", out.get("lines").get(1).get("code").asText());
     }
 
     @Test
-    void shouldCalculateF29Successfully() {
-        // Given
-        String periodArg = "2025-12";
-        CompanyId companyId = new CompanyId(UUID.randomUUID());
-        YearMonth period = YearMonth.parse(periodArg);
-
-        F29Report report = new F29Report(
-                period,
-                new BigDecimal("10000"), // Sales Taxable
-                new BigDecimal("0"), // Sales Exempt
-                new BigDecimal("5000"), // Purchases Taxable
-                new BigDecimal("0"), // Purchases Exempt
-                new BigDecimal("1900"), // VAT Debit
-                new BigDecimal("950"), // VAT Credit
-                new BigDecimal("950"), // VAT Payable
-                BigDecimal.ZERO, // VAT Recoverable
-                BigDecimal.ZERO, // Fee Withholding
-                new BigDecimal("950"), // Total Payable
-                java.util.Collections.emptyList(), // Details
-                java.util.Collections.emptyList() // Evidence IDs
-        );
-
-        companyContextMock.when(CompanyContext::requireCompanyId).thenReturn(companyId);
-        when(f29CalculatorService.calculateDraftF29(eq(companyId), eq(period)))
-                .thenReturn(new DraftF29(report, java.util.List.of(), true));
-
-        // When
-        String result = calculateF29Tool.execute(periodArg);
-
-        // Then
-        assertTrue(result.contains("\"period\":[2025,12]"), result);
-        assertTrue(result.contains("\"totalSalesTaxable\":10000"), result);
-        assertTrue(result.contains("\"vatPayable\":950"), result);
+    void rechazaPeriodoMalFormado() {
+        CalculateF29Tool tool = new CalculateF29Tool(mock(F29CalculatorService.class));
+        assertThrows(ToolArgumentException.class,
+                () -> ToolArguments.parse("{\"period\":\"diciembre\"}", tool.parameters()));
+        assertThrows(ToolArgumentException.class, () -> ToolArguments.parse("{}", tool.parameters()));
     }
 
-    @Test
-    void shouldHandleInvalidDateFormat() {
-        // Given
-        String invalidArg = "2025/12";
-
-        // When
-        String result = calculateF29Tool.execute(invalidArg);
-
-        // Then
-        assertTrue(result.contains("Invalid period format"));
-    }
-
-    @Test
-    void shouldHandleCalculationError() {
-        // Given
-        String periodArg = "2025-12";
-        CompanyId companyId = new CompanyId(UUID.randomUUID());
-
-        companyContextMock.when(CompanyContext::requireCompanyId).thenReturn(companyId);
-        when(f29CalculatorService.calculateDraftF29(any(), any()))
-                .thenThrow(new RuntimeException("Calculation failed"));
-
-        // When
-        String result = calculateF29Tool.execute(periodArg);
-
-        // Then
-        assertTrue(result.contains("Error calculating F29"));
+    private static BigDecimal bd(long v) {
+        return BigDecimal.valueOf(v);
     }
 }
