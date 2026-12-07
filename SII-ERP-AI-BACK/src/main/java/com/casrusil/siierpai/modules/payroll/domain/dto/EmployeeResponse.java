@@ -13,6 +13,7 @@ import java.math.BigDecimal;
  * @param base   sueldo base
  * @param afp    AFP
  * @param isapre sistema de salud (Fonasa/Isapre)
+ * @param userId usuario del sistema vinculado (B15), o {@code null}
  */
 public record EmployeeResponse(
         Long id,
@@ -20,7 +21,13 @@ public record EmployeeResponse(
         String rut,
         BigDecimal base,
         String afp,
-        String isapre) {
+        String isapre,
+        java.util.UUID userId) {
+
+    /** Constructor previo a B15 (sin usuario vinculado). */
+    public EmployeeResponse(Long id, String name, String rut, BigDecimal base, String afp, String isapre) {
+        this(id, name, rut, base, afp, isapre, null);
+    }
 
     public static EmployeeResponse from(Employee employee) {
         return new EmployeeResponse(
@@ -29,6 +36,7 @@ public record EmployeeResponse(
                 employee.getRut(),
                 employee.getBaseSalary(),
                 employee.getAfp(),
-                employee.getHealthSystem());
+                employee.getHealthSystem(),
+                employee.getUserId());
     }
 }
