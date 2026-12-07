@@ -25,7 +25,22 @@ Convención de esta tabla:
 | `POSTGRES_DB` | Sí | Nombre de la base | `sii_erp` | Default `sii_erp_ai` en prod |
 | `POSTGRES_USER` | **Sí** | Usuario | `sii_app` | **No arranca** (prod sin default) |
 | `POSTGRES_PASSWORD` | **Sí** | Contraseña | `__CAMBIAR__` | **No arranca** (prod sin default) |
-| `REDIS_PASSWORD` | Según infraestructura | Contraseña de Redis (compose/staging) | `__CAMBIAR__` | Redis sin auth o conexión rechazada |
+| `REDIS_HOST` | Sí (prod) | Host de Redis → `spring.data.redis.host` | `redis` | Default `localhost` (antes `sii-redis`, B25) |
+| `REDIS_PORT` | No | Puerto de Redis → `spring.data.redis.port` | `6379` | Default `6379` |
+| `REDIS_PASSWORD` | Según infraestructura | Contraseña de Redis → `spring.data.redis.password` | `__CAMBIAR__` | Redis sin auth o conexión rechazada |
+| `REDIS_TIMEOUT` / `REDIS_CONNECT_TIMEOUT` | No | Timeouts de Redis | `2s` | Default `2s` |
+| `INDICATORS_REFRESH_MINUTES` | No | Minutos que se reutiliza el último valor de UF/USD/UTM antes de volver a consultar mindicador.cl | `60` | Default 60 |
+
+> **Redis (B25).** La conexión usa las propiedades estándar de Spring Boot 3
+> `spring.data.redis.*`; cualquier `SPRING_DATA_REDIS_*` del entorno también vale. Las
+> antiguas `spring.redis.*` se aceptan solo por compatibilidad. Si Redis cae, la caché
+> se salta sin errores (B21); login y logout siguen `SECURITY_REDIS_FAIL_CLOSED`.
+>
+> **Indicadores (B24).** UF, dólar y UTM se guardan en `economic_indicator_values` con
+> la fecha que informa mindicador.cl. Si la fuente no responde, el endpoint entrega el
+> último valor guardado con su fecha (`status: ULTIMO_CONOCIDO`) o `null`
+> (`status: NO_DISPONIBLE`). Nunca valores fijos. El backend necesita salida HTTPS a
+> `mindicador.cl`.
 
 ## 2. Backend — seguridad y sesión
 
@@ -92,12 +107,12 @@ openssl rand -base64 32
 | `MAIL_PORT` | No | Puerto SMTP | `587` | Default `587` |
 | `MAIL_USERNAME` | **Sí** para enviar correo | Usuario SMTP | `notificaciones@empresa.cl` | Arranca, pero el despacho por email falla |
 | `MAIL_PASSWORD` | **Sí** para enviar correo | Contraseña SMTP | `__CAMBIAR__` | Ídem |
-| `OTLP_TRACING_ENDPOINT` | **Sí** | Endpoint OTLP de trazas | `https://otlp.internal/v1/traces` | **No arranca** |
-| `TRACING_SAMPLING_PROBABILITY` | **Sí** | Muestreo de trazas (0–1) | `0.1` | **No arranca** |
-| `OPENAI_API_KEY` | **Sí** | Asistente IA | `sk-...` | **No arranca** |
+| `OTLP_TRACING_ENDPOINT` | Sí (el compose pone uno local; sin colector las trazas se descartan) | Endpoint OTLP de trazas | `https://otlp.internal/v1/traces` | **No arranca** |
+| `TRACING_SAMPLING_PROBABILITY` | Sí (el compose usa `0.0`) | Muestreo de trazas (0–1) | `0.1` | **No arranca** |
+| `OPENAI_API_KEY` | No | Asistente IA | `sk-...` | Arranca vacía (verificado con el compose de la sección 7) |
 | `GEMINI_API_KEY` | **Sí** | Modelo Gemini | `__CAMBIAR__` | **No arranca** |
 | `GEMINI_MODEL_NAME` | **Sí** | Nombre del modelo | `models/gemini-2.5-flash` | **No arranca** |
-| `XAI_API_KEY` | **Sí** | Integración xAI | `__CAMBIAR__` | **No arranca** |
+| `XAI_API_KEY` | No | Integración xAI | `__CAMBIAR__` | Arranca vacía (verificado con el compose de la sección 7) |
 | `PGVECTOR_DIMENSION` | **Sí** | Dimensión de embeddings | `1536` | **No arranca** |
 | `CHAOS_MONKEY_ENABLED` | **Sí** | Flag de caos | `false` | **No arranca** |
 | `RESILIENCE4J_*` | No | Umbrales de circuit breaker | ver properties | Defaults del código |
@@ -111,6 +126,9 @@ El backend ejecuta Flyway al arrancar (`spring.flyway.enabled=true`). Las migrac
 - `V2__datos_maestros.sql`: plan de cuentas detallado, parámetros tributarios y datos maestros.
 - `V3__unificar_plan_cuentas.sql`: reasigna movimientos de cuentas canónicas al plan detallado.
 - `V4__pay_periods_varchar.sql`: convierte `pay_periods.period` de `bytea` a `varchar(7)`.
+- `V5` a `V14`: ver los comentarios de cada archivo.
+- `V15__indicadores_economicos_guardados.sql`: tabla `economic_indicator_values` (B24).
+- `V16__empleado_vinculo_usuario.sql`: un usuario se vincula a lo más a un empleado por empresa (B15). Falla si una base ya tiene dos fichas con el mismo `user_id` en la misma empresa: deja una antes de reintentar.
 
 El único plan de cuentas válido es el **detallado de 6 dígitos** (por ejemplo
 `110101` Caja, `4201` Otros Ingresos, `5204` Servicios Básicos). V3 reasigna los
@@ -125,7 +143,7 @@ se conserva temporalmente para bases que aún no hayan migrado.
 
 1. Crear una base PostgreSQL 15 vacía.
 2. Configurar `POSTGRES_*` y arrancar el backend.
-3. Flyway aplica V1, V1.1, V2, V3 y V4; verificar:
+3. Flyway aplica todas las migraciones (V1 a la última); verificar:
 
 ```sql
 select version, description, success from public.flyway_schema_history order by installed_rank;
@@ -135,7 +153,7 @@ select version, description, success from public.flyway_schema_history order by 
 
 1. Hacer backup (`pg_dump`) y clonar la base.
 2. Arrancar el backend con `spring.flyway.baseline-on-migrate=true` y `baseline-version=1` (ya son los defaults).
-3. Flyway crea `flyway_schema_history` con baseline 1 y aplica V1.1–V4; no recrea tablas existentes.
+3. Flyway crea `flyway_schema_history` con baseline 1 y aplica desde V1.1 en adelante; no recrea tablas existentes.
 4. Verificar que la historia tenga baseline + migraciones y que `pay_periods.period` sea `varchar(7)`.
 
 Si una base existente ya tenía datos maestros, V2 es idempotente (`ON CONFLICT DO NOTHING/UPDATE`). No ejecutar `flyway clean` en producción.
@@ -169,4 +187,97 @@ Si una base existente ya tenía datos maestros, V2 es idempotente (`ON CONFLICT 
    `access_token` (HttpOnly). Clientes de API que necesiten Bearer deben leerlo del
    `Set-Cookie`.
 10. Redis es obligatorio en producción: si cae, login, registro y logout responden 503
-    hasta que vuelva (fail-closed).
+    hasta que vuelva (fail-closed). El resto de la aplicación sigue funcionando sin caché (B21).
+11. Para levantar la pila completa con Docker, ver la sección 7.
+
+---
+
+## 7. Primer despliegue con `docker-compose.prod.yml` (B4)
+
+Pila: **Postgres 16 con pgvector, Redis 7, MinIO, backend y front**. Solo el front
+publica un puerto (en `127.0.0.1` por defecto); el navegador llega al backend por el
+proxy same-origin del front. Delante va un terminador TLS que publica el 443.
+
+Verificado el 2026-12-07 en un servidor de prueba: los cinco servicios quedan
+`healthy`, el front sirve `/login` en el puerto 3133, registro y login funcionan por
+`/api/v1`, Flyway aplica V1 a V16 sobre una base vacía, Redis recibe los contadores de
+login con contraseña, `/integration/indicators/today` responde 200 sin salida a
+mindicador.cl (`NO_DISPONIBLE`, y `ULTIMO_CONOCIDO` con un valor guardado) y el alta
+de empleados responde 201. Para esa prueba las imágenes del backend y del front se
+armaron desde los artefactos compilados (no desde los Dockerfile del repo, ver 7.3).
+
+### 7.1 Checklist
+
+**Antes (una vez)**
+
+1. [ ] Servidor con Docker Engine y el plugin `docker compose` v2, 4 GB de RAM como mínimo.
+2. [ ] DNS del dominio apuntando al servidor y certificado TLS (Let's Encrypt u otro).
+3. [ ] Terminador TLS (nginx, Caddy o balanceador) hacia `127.0.0.1:${FRONTEND_PORT}`. Debe
+       **reemplazar** `X-Forwarded-For` con la IP real del cliente (nginx:
+       `proxy_set_header X-Forwarded-For $remote_addr;`). El rate limit de login usa la
+       primera IP de ese header: sin él, todos los usuarios comparten el contador del
+       contenedor del front y 5 intentos fallidos de cualquiera bloquean a todos; si el
+       proxy solo agrega, un atacante puede falsear su IP.
+4. [ ] Elegir la imagen de MinIO (7.2) y ponerla en `MINIO_IMAGE`.
+5. [ ] `cp docs/despliegue/env.prod.example .env.prod`, `chmod 600 .env.prod` y
+       reemplazar cada `__CAMBIAR__`. Secretos generados en el servidor, nunca en el repo.
+6. [ ] Copiar el certificado `.p12` al servidor (`SII_CERTIFICATE_FILE`, permisos 600).
+7. [ ] `SII_AMBIENTE=certificacion` para la primera puesta en marcha; pasar a
+       `produccion` (y URLs de palena/www4) solo después de validar la emisión.
+8. [ ] Resolver los dos bloqueos de imagen de 7.3 (o aceptar sus consecuencias).
+
+**Arranque**
+
+9. [ ] `docker compose -f docker-compose.prod.yml --env-file .env.prod config -q`
+       (si falta una variable obligatoria lo dice aquí).
+10. [ ] `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build`
+11. [ ] `docker compose -f docker-compose.prod.yml ps`: los cinco servicios `healthy`
+        (el backend tarda hasta ~90 s la primera vez por Flyway).
+12. [ ] Flyway: `docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select version, success from flyway_schema_history order by installed_rank"`: todas con `success = t`.
+
+**Verificación**
+
+13. [ ] `https://<dominio>/login` carga y el banner muestra el ambiente correcto.
+14. [ ] Registrar la empresa y el ADMIN por el formulario; iniciar sesión; la cookie
+        `access_token` llega con `Secure` y `HttpOnly`.
+15. [ ] Encabezado: UF/USD/UTM con valores del día. Si dice "no disponible", revisar la
+        salida HTTPS del backend a `mindicador.cl`.
+16. [ ] Subir un documento (prueba MinIO): el bucket `MINIO_BUCKET` se crea solo.
+17. [ ] `GET /actuator/health` responde `UP`; `GET /actuator/metrics` solo a ADMIN.
+18. [ ] Cerrar sesión y volver a entrar (prueba Redis: blacklist del token).
+
+**Después**
+
+19. [ ] Respaldo diario de Postgres (`pg_dump`) y del volumen de MinIO, fuera del servidor;
+        probar una restauración.
+20. [ ] Rotación: `JWT_SECRET` cierra todas las sesiones; `APP_CRYPTO_KEY` obliga a recargar
+        los certificados (sección 2).
+21. [ ] Actualizar: `git pull`, `up -d --build`; Flyway migra al arrancar. Nunca `flyway clean`.
+
+### 7.2 Imagen de MinIO
+
+MinIO dejó de publicar imágenes y binarios de la edición comunitaria en octubre de
+2025; `minio/minio` ya no se puede descargar de Docker Hub. Por eso el compose no fija
+una imagen y exige `MINIO_IMAGE`. Opciones (decisión del dueño):
+
+- Una imagen mantenida de MinIO (por ejemplo la de Chainguard o una suscripción con
+  soporte), o una propia compilada desde el código fuente.
+- Otro almacenamiento compatible con S3 (SeaweedFS, Garage, RustFS) o un S3 gestionado:
+  el backend solo usa la API S3 (`MINIO_URL`, credenciales y bucket). Con un servicio
+  gestionado se quita el servicio `minio` del compose y se apunta `MINIO_URL` afuera.
+
+El compose espera una imagen cuyo `ENTRYPOINT` sea el binario `minio` y que traiga
+`mc` (para el healthcheck); otra imagen puede requerir ajustar `command`, el volumen
+y el healthcheck.
+
+### 7.3 Bloqueos conocidos de las imágenes (fuera de los archivos de B4)
+
+| Problema | Efecto | Arreglo propuesto |
+|---|---|---|
+| `SII-ERP-AI-FRONT/Dockerfile` no declara `ARG BACKEND_INTERNAL_URL` | Next.js fija las rewrites de `/api/v1` **al compilar**: la imagen queda apuntando a `http://localhost:8092` y el front no llega al backend aunque el compose pase la variable en tiempo de ejecución | En la etapa `builder`, antes de `npm run build`: `ARG BACKEND_INTERNAL_URL=http://backend:8080` y `ENV BACKEND_INTERNAL_URL=$BACKEND_INTERNAL_URL` |
+| `SII-ERP-AI-FRONT/Dockerfile` usa `node:18` | Node 18 está fuera de soporte; `npm ci` dentro de la imagen falló ("Exit handler never called") y varias dependencias piden Node ≥ 20 | Usar `node:22-alpine` en las tres etapas |
+| `SII-ERP-AI-BACK/Dockerfile` usa `eclipse-temurin:21-jre-alpine` | El modelo de embeddings (ONNX) necesita `libstdc++`: con RAG encendido el backend no arranca. El compose lo apaga (`LANGCHAIN4J_RAG_ENABLED=false`) | Imagen base con glibc (`eclipse-temurin:21-jre`) si se quiere RAG en prod |
+| El backend exige `GEMINI_API_KEY` al arrancar | Sin clave no arranca (`GeminiConfig`) | Que arranque sin clave y el asistente responda "no disponible" (B5) |
+
+El `ENTRYPOINT` del backend no pasa `--enable-preview`; el compose lo agrega con
+`JAVA_TOOL_OPTIONS`.
