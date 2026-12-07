@@ -73,6 +73,21 @@ const statusConfig = {
         variant: 'secondary' as const,
         color: '#6B7280',
     },
+    // F18: documentos importados. No se envían desde aquí.
+    IMPORTED_SII: {
+        label: 'Registrado en el SII',
+        description: 'Documento importado del Registro de Compras y Ventas: ya está en el SII y no se envía desde aquí',
+        icon: CheckCircle,
+        variant: 'default' as const,
+        color: '#0EA5E9',
+    },
+    IMPORTED: {
+        label: 'Importado',
+        description: 'Documento cargado desde un archivo. No lo emitió este sistema, así que no se envía al SII desde aquí',
+        icon: FileText,
+        variant: 'secondary' as const,
+        color: '#6B7280',
+    },
 };
 
 // Timeline item component

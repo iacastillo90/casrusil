@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import dynamic from 'next/dynamic';
 import { FileDown, FileSpreadsheet } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -13,10 +12,7 @@ import { EmptyState, ErrorState, TableSkeleton } from '@/features/accounting/com
 import { formatCLP } from '@/lib/formatters';
 import { useReports, type ReportType } from '@/features/reports/hooks/useReports';
 
-const PDFDownloadButton = dynamic(
-    () => import('@/components/ui/pdf-download-button'),
-    { ssr: false, loading: () => <Button disabled className="w-full">Generando PDF…</Button> },
-);
+import PDFDownloadButton from '@/components/ui/pdf-download-button';
 import { GenericReportPDF } from '@/features/reports/components/ReportTemplates';
 
 const TITLES: Record<ReportType, string> = {
@@ -74,19 +70,15 @@ export default function ReportsPage() {
 
                         <div className="flex flex-col gap-2 pt-2">
                             <PDFDownloadButton
-                                document={<GenericReportPDF title={TITLES[reportType]} data={data} />}
+                                getDocument={() => (
+                                    <GenericReportPDF title={TITLES[reportType]} data={data} />
+                                )}
                                 fileName={`${reportType}_report.pdf`}
                                 className="w-full"
+                                disabled={isLoading || data.length === 0}
+                                icon={<FileDown aria-hidden="true" className="mr-2 h-4 w-4" />}
                             >
-                                {({ loading }: { loading: boolean }) => (
-                                    <Button
-                                        className="w-full"
-                                        disabled={loading || isLoading || data.length === 0}
-                                    >
-                                        <FileDown aria-hidden="true" className="mr-2 h-4 w-4" />
-                                        {loading ? 'Generando…' : 'Descargar PDF'}
-                                    </Button>
-                                )}
+                                Descargar PDF
                             </PDFDownloadButton>
 
                             <Button

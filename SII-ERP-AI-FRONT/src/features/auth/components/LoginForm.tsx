@@ -42,6 +42,13 @@ export function LoginForm() {
         clearSessionExpired();
     }, [sessionExpired, clearSessionExpired]);
 
+    // Respaldo de F22: si el registro no dejó la sesión iniciada, se avisa aquí.
+    useEffect(() => {
+        if (new URLSearchParams(window.location.search).get("registered") === "1") {
+            toast.success("Cuenta creada. Inicia sesión para continuar.");
+        }
+    }, []);
+
     const router = useRouter();
     const [isLoading, setIsLoading] = useState(false);
     // Sin JS el navegador enviaría el formulario de forma nativa. El botón no

@@ -55,6 +55,8 @@ import { settingsService } from "@/features/settings/services/settings.service";
 import { siiService } from "@/features/sii/services/sii.service";
 import { formatCLP } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
+import { ACTION_ROLES, hasRole } from "@/config/routes";
+import { useAuthStore } from "@/features/auth/stores/auth.store";
 
 const lineSchema = z.object({
     description: z.string().trim().min(1, "La descripción es obligatoria"),
@@ -129,10 +131,15 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
         staleTime: 5 * 60_000,
     });
 
+    // GET /sii/caf es solo ADMIN y ACCOUNTANT. Para ventas no se consulta (el
+    // 403 escondía el aviso de folios, F20): se le explica quién los carga.
+    const role = useAuthStore((state) => state.user?.role);
+    const canManageCaf = hasRole(role, ACTION_ROLES.SII);
     const cafsQuery = useQuery({
         queryKey: ["sii-cafs"],
         queryFn: () => siiService.getCafs(),
         retry: false,
+        enabled: canManageCaf,
     });
 
     const {
@@ -252,9 +259,13 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
                     description: (
                         <div className="flex flex-col gap-1">
                             <p>No hay folios disponibles en el CAF para este tipo de documento.</p>
-                            <Link href="/sii/caf" className="text-primary underline hover:no-underline">
-                                Ir a cargar CAF
-                            </Link>
+                            {canManageCaf ? (
+                                <Link href="/sii/caf" className="text-primary underline hover:no-underline">
+                                    Ir a cargar CAF
+                                </Link>
+                            ) : (
+                                <p>Pídele al contador o al administrador que cargue un CAF nuevo.</p>
+                            )}
                         </div>
                     ),
                 });
@@ -368,7 +379,27 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
                         </div>
 
                         {/* Folios disponibles */}
-                        {cafsQuery.isLoading && <Skeleton className="h-9 w-full" />}
+                        {!canManageCaf && (
+                            <Alert data-testid="caf-info-sales">
+                                <AlertCircle className="h-4 w-4" />
+                                <AlertTitle>Los folios los administra el contador</AlertTitle>
+                                <AlertDescription>
+                                    Tu rol no puede ver los folios (CAF) disponibles. Si no quedan folios para
+                                    este tipo de documento, te avisaremos al emitir y tendrás que pedirle al
+                                    contador o al administrador que cargue un CAF nuevo.
+                                </AlertDescription>
+                            </Alert>
+                        )}
+                        {canManageCaf && cafsQuery.isError && (
+                            <Alert>
+                                <AlertCircle className="h-4 w-4" />
+                                <AlertTitle>No se pudieron consultar los folios</AlertTitle>
+                                <AlertDescription>
+                                    Puedes intentar emitir igual: si no hay folios, el sistema te lo dirá.
+                                </AlertDescription>
+                            </Alert>
+                        )}
+                        {cafsQuery.isLoading && canManageCaf && <Skeleton className="h-9 w-full" />}
                         {cafsQuery.isSuccess && !cafForTipo && (
                             <Alert variant="destructive">
                                 <AlertCircle className="h-4 w-4" />

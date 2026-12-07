@@ -34,22 +34,24 @@ interface MeResponse {
  * </p>
  */
 export function SessionGuard() {
-    const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
     const validated = useRef(false);
 
     useEffect(() => {
-        // El store se rehidrata después del primer render: se espera a que
-        // isAuthenticated sea true y se valida una sola vez por montaje.
-        if (!isAuthenticated || validated.current) {
+        // Se valida SIEMPRE una vez por montaje, aunque el store diga que no
+        // hay sesión: la cookie httpOnly puede seguir viva con el localStorage
+        // borrado, y sin esta llamada el menú quedaba en "Inicia sesión para
+        // ver tu menú" (F21). Si la cookie no sirve, el 401 lo resuelve el
+        // interceptor de lib/axios.ts.
+        if (validated.current) {
             return;
         }
         validated.current = true;
 
-        let cancelled = false;
-
+        // Sin "cancelled": el resultado va al store global y debe aplicarse
+        // aunque React (StrictMode en dev) desmonte y vuelva a montar.
         api.get<MeResponse>('/auth/me')
             .then(({ data }) => {
-                if (cancelled || !data?.id) return;
+                if (!data?.id) return;
                 const current = useAuthStore.getState();
                 const companies: Company[] = (data.companies ?? []).map((company) => ({
                     id: company.id,
@@ -69,13 +71,10 @@ export function SessionGuard() {
                 );
             })
             // 401 → lo resuelve el interceptor. Cualquier otro error no es
-            // prueba de sesión vencida y se ignora.
-            .catch(() => undefined);
-
-        return () => {
-            cancelled = true;
-        };
-    }, [isAuthenticated]);
+            // prueba de sesión vencida y se ignora (se conserva el store).
+            .catch(() => undefined)
+            .finally(() => useAuthStore.getState().setIdentityChecked(true));
+    }, []);
 
     return null;
 }

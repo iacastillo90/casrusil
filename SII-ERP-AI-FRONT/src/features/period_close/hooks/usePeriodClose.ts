@@ -8,7 +8,10 @@ export interface PeriodCloseRequest {
 
 export interface PeriodAuditResponse {
     period: string;
+    /** Observaciones que impiden cerrar. */
     issuesFound: string[];
+    /** Advertencias que no bloquean el cierre pero el contador debe revisar. */
+    warnings?: string[];
     readyToClose: boolean;
     aiRecommendation: string;
 }

@@ -12,6 +12,13 @@ export interface Invoice {
     id: string;
     folio: number;
     status: string;
+    /** Estado para mostrar (ver `displayStatusOf`): IMPORTED_SII, IMPORTED, SENT, PENDING… */
+    displayStatus?: string;
+    /** SII_SYNC, MANUAL_IMPORT o DTE_EMISSION. */
+    origin?: string;
+    /** true si lo emitió este sistema con folio de un CAF propio. */
+    ownEmission?: boolean;
+    dteStatus?: string;
     issuerRut: string;
     /** Razón social del emisor (`businessName` en el backend). */
     issuerName?: string;

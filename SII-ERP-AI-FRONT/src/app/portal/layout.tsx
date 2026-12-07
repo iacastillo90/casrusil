@@ -4,6 +4,8 @@ import React from 'react';
 import { LogOut } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/stores/auth.store';
 import { Button } from '@/components/ui/button';
+import { SessionGuard } from '@/components/layout/SessionGuard';
+import { RoleGuard } from '@/components/layout/RoleGuard';
 
 /**
  * Layout del portal B2B: identifica a la empresa y al usuario autenticado
@@ -19,6 +21,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
     return (
         <div className="flex min-h-screen flex-col bg-background">
+            <SessionGuard />
             <header className="flex h-16 items-center justify-between border-b bg-card px-6">
                 <div className="flex items-baseline gap-3">
                     <span className="text-lg font-semibold text-primary">
@@ -36,7 +39,9 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                     </Button>
                 </div>
             </header>
-            <main className="mx-auto w-full max-w-7xl flex-1 p-6">{children}</main>
+            <main className="mx-auto w-full max-w-7xl flex-1 p-6">
+                <RoleGuard>{children}</RoleGuard>
+            </main>
         </div>
     );
 }

@@ -24,6 +24,7 @@ export const APP_ROUTES = {
             F29: '/accounting/f29',
             CAF: '/sii/caf',
             SYNC: '/sii',
+            PROFILE: '/accounting/tax-profile',
         },
         ACCOUNTING: {
             LEDGER: '/accounting/ledger',
@@ -186,6 +187,7 @@ export const NAV_GROUPS: NavGroup[] = [
             { label: 'Formulario 29', href: APP_ROUTES.PROTECTED.TAX.F29, roles: ADMIN_ACCOUNTANT },
             { label: 'Folios CAF', href: APP_ROUTES.PROTECTED.TAX.CAF, roles: ADMIN_ACCOUNTANT },
             { label: 'Sincronización SII', href: APP_ROUTES.PROTECTED.TAX.SYNC, roles: ADMIN_ACCOUNTANT },
+            { label: 'Perfil tributario', href: APP_ROUTES.PROTECTED.TAX.PROFILE, roles: ADMIN_ACCOUNTANT },
         ],
     },
     {
@@ -260,3 +262,68 @@ export const NAV_GROUPS: NavGroup[] = [
         ],
     },
 ];
+
+const ADMIN_HR_USER: NavRole[] = ['ADMIN', 'HR', 'USER'];
+
+/**
+ * Páginas que no están en el menú pero tienen restricción de rol propia
+ * (`@PreAuthorize` del backend). Una entrada más específica gana a la del
+ * menú: `/sii/audit` (ADMIN, ACCOUNTANT, AUDITOR) frente a `/sii`.
+ */
+const EXTRA_ROUTE_ROLES: NavItem[] = [
+    { label: 'Auditoría SII', href: '/sii/audit', roles: ADMIN_ACCOUNTANT_AUDITOR },
+    // PayrollController#/employee/payslips: ADMIN, HR, USER.
+    { label: 'Mi ficha de empleado', href: '/employee', roles: ADMIN_HR_USER },
+    // CustomerOrderController: ADMIN y B2B_CLIENT (este último no existe en UserRole).
+    { label: 'Portal B2B', href: APP_ROUTES.PROTECTED.PORTAL, roles: ADMIN },
+];
+
+const ROUTE_RULES: NavItem[] = [
+    ...NAV_GROUPS.flatMap((group) => group.items),
+    ...EXTRA_ROUTE_ROLES,
+].sort((a, b) => b.href.length - a.href.length);
+
+/**
+ * Roles que pueden abrir una ruta protegida, por coincidencia exacta o por
+ * prefijo (la regla más específica gana). `null` = la ruta no tiene
+ * restricción de rol (cualquier usuario autenticado).
+ */
+export function rolesForPath(pathname: string): NavRole[] | null {
+    const path = pathname.split('?')[0].replace(/\/+$/, '') || '/';
+    const rule = ROUTE_RULES.find(
+        (item) => path === item.href || path.startsWith(`${item.href}/`),
+    );
+    return rule ? rule.roles : null;
+}
+
+/** ¿El rol puede abrir la ruta? Sin rol conocido, no. */
+export function canAccessPath(pathname: string, role: NavRole | null | undefined): boolean {
+    const roles = rolesForPath(pathname);
+    if (roles === null) return true;
+    return role ? roles.includes(role) : false;
+}
+
+/**
+ * Permisos de acciones concretas, copiados de los `@PreAuthorize` del
+ * backend. Sirven para no mostrar botones que el rol no puede usar (F19).
+ */
+export const ACTION_ROLES = {
+    /** POST /sii/sync, GET /sii/status, GET/POST /sii/caf, POST /sii/dte/{id}/send. */
+    SII: ADMIN_ACCOUNTANT,
+    /** GET/PUT /annual-close/tax-profile. */
+    TAX_PROFILE: ADMIN_ACCOUNTANT,
+    /** GET /company/profile y /company/users. */
+    COMPANY_SETTINGS: ADMIN,
+    /** GET /dashboard/finance/metrics (KPIs y gráfico de ventas del panel). */
+    FINANCE_DASHBOARD: ADMIN_ACCOUNTANT_SALES,
+    /** GET /invoices (facturas recientes del panel). */
+    INVOICES: ADMIN_ACCOUNTANT_SALES,
+    /** GET /financial-shield/health (Escudo financiero). */
+    FINANCIAL_SHIELD: ADMIN_ACCOUNTANT_TREASURER,
+    /** /sustainability/** (Eco Score). */
+    SUSTAINABILITY: ADMIN_OPERATIONS_AUDITOR,
+} as const satisfies Record<string, NavRole[]>;
+
+export function hasRole(role: NavRole | null | undefined, roles: readonly NavRole[]): boolean {
+    return role ? roles.includes(role) : false;
+}

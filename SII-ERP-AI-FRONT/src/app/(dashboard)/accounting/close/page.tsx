@@ -25,6 +25,9 @@ const periodLabel = (period: string) => {
     );
 };
 
+const countLabel = (count: number, singular: string, plural: string) =>
+    `${count} ${count === 1 ? singular : plural}`;
+
 export default function PeriodClosePage() {
     const [period, setPeriod] = useState(currentPeriod);
     const [year, month] = period.split('-').map(Number);
@@ -35,6 +38,7 @@ export default function PeriodClosePage() {
 
     const isClosed = status.data?.isClosed || justClosed;
     const audit = auditPeriod.data;
+    const warnings = audit?.warnings ?? [];
 
     const runAudit = () => {
         auditPeriod.mutate(
@@ -181,27 +185,51 @@ export default function PeriodClosePage() {
                                     </Badge>
                                 )}
                                 <span className="text-sm text-muted-foreground">
-                                    {audit.issuesFound.length} observación
-                                    {audit.issuesFound.length === 1 ? '' : 'es'}
+                                    {countLabel(audit.issuesFound.length, 'bloqueo', 'bloqueos')}
+                                    {' · '}
+                                    {countLabel(warnings.length, 'advertencia', 'advertencias')}
                                 </span>
                             </div>
 
                             {audit.issuesFound.length > 0 ? (
-                                <ul className="space-y-2">
-                                    {audit.issuesFound.map((issue, index) => (
-                                        <li
-                                            key={`${index}-${issue.slice(0, 24)}`}
-                                            className="rounded-lg border border-warning-subtle-foreground/30 bg-warning-subtle px-4 py-2 text-sm text-warning-subtle-foreground"
-                                        >
-                                            {issue}
-                                        </li>
-                                    ))}
-                                </ul>
-                            ) : (
+                                <div className="space-y-2">
+                                    <p className="text-sm font-medium">Impiden el cierre</p>
+                                    <ul className="space-y-2">
+                                        {audit.issuesFound.map((issue, index) => (
+                                            <li
+                                                key={`b-${index}-${issue.slice(0, 24)}`}
+                                                className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2 text-sm text-destructive"
+                                            >
+                                                {issue}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            ) : null}
+
+                            {warnings.length > 0 ? (
+                                <div className="space-y-2" data-testid="close-warnings">
+                                    <p className="text-sm font-medium">
+                                        Advertencias (no bloquean el cierre, pero revísalas antes de confirmar)
+                                    </p>
+                                    <ul className="space-y-2">
+                                        {warnings.map((warning, index) => (
+                                            <li
+                                                key={`w-${index}-${warning.slice(0, 24)}`}
+                                                className="rounded-lg border border-warning-subtle-foreground/30 bg-warning-subtle px-4 py-2 text-sm text-warning-subtle-foreground"
+                                            >
+                                                {warning}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            ) : null}
+
+                            {audit.issuesFound.length === 0 && warnings.length === 0 ? (
                                 <p className="text-sm text-muted-foreground">
-                                    No se encontraron observaciones en el período.
+                                    El backend no informó bloqueos ni advertencias para el período.
                                 </p>
-                            )}
+                            ) : null}
 
                             {audit.aiRecommendation ? (
                                 <div className="rounded-lg border bg-muted/40 p-4 text-sm">

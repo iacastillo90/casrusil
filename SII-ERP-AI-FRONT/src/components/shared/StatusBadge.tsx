@@ -24,7 +24,9 @@ type DteStatus =
     | 'ACCEPTED'
     | 'ACCEPTED_WITH_OBJECTIONS'
     | 'REJECTED'
-    | 'CANCELLED';
+    | 'CANCELLED'
+    | 'IMPORTED_SII'
+    | 'IMPORTED';
 
 interface StatusConfig {
     label: string;
@@ -73,6 +75,17 @@ const STATUS_CONFIG: Record<DteStatus, StatusConfig> = {
     CANCELLED: {
         label: 'Anulado',
         icon: Ban,
+        className: 'border-neutral-subtle-foreground/20 bg-neutral-subtle text-neutral-subtle-foreground',
+    },
+    // F18: documentos importados (RCV o archivo). Ya existen en el SII: no se envían.
+    IMPORTED_SII: {
+        label: 'Registrado en el SII',
+        icon: CheckCircle2,
+        className: 'border-info-subtle-foreground/25 bg-info-subtle text-info-subtle-foreground',
+    },
+    IMPORTED: {
+        label: 'Importado',
+        icon: FileText,
         className: 'border-neutral-subtle-foreground/20 bg-neutral-subtle text-neutral-subtle-foreground',
     },
 };

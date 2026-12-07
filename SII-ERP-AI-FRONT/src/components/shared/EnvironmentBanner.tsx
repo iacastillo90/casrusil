@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { FlaskConical } from "lucide-react";
 
 import { api } from "@/lib/api";
+import { ACTION_ROLES, hasRole } from "@/config/routes";
+import { useAuthStore } from "@/features/auth/stores/auth.store";
 
 function normalize(value: string | undefined): "certificacion" | "produccion" {
     const normalized = (value ?? "").trim().toLowerCase();
@@ -24,7 +26,13 @@ export function EnvironmentBanner() {
     const configured = normalize(process.env.NEXT_PUBLIC_SII_ENV);
     const [ambiente, setAmbiente] = useState<"certificacion" | "produccion">(configured);
 
+    const role = useAuthStore((state) => state.user?.role);
+    const canReadSiiStatus = hasRole(role, ACTION_ROLES.SII);
+
     useEffect(() => {
+        // /sii/status es solo ADMIN y ACCOUNTANT: para el resto se usa el valor
+        // configurado y no se dispara un 403 en cada página (F27).
+        if (!canReadSiiStatus) return;
         api.get<{ environment?: string; ambiente?: string }>("/sii/status")
             .then(({ data }) => {
                 const backendValue = data?.environment ?? data?.ambiente;
@@ -35,7 +43,7 @@ export function EnvironmentBanner() {
             .catch(() => {
                 // Sin permisos o backend caído: se mantiene el valor configurado.
             });
-    }, []);
+    }, [canReadSiiStatus]);
 
     if (ambiente === "produccion") {
         return null;

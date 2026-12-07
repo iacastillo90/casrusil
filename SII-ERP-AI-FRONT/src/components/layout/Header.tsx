@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { useUiStore } from "@/stores/ui.store";
 import { cn } from "@/lib/utils";
 import { EconomicIndicatorsWidget } from "./EconomicIndicatorsWidget";
+import { ACTION_ROLES, hasRole } from "@/config/routes";
 
 import { NotificationsMenu } from "./NotificationsMenu";
 
@@ -22,7 +23,7 @@ export function Header() {
     const queryClient = useQueryClient();
     const [mounted, setMounted] = useState(false);
 
-    const canSyncSii = user?.role === "ADMIN" || user?.role === "ACCOUNTANT";
+    const canSyncSii = hasRole(user?.role, ACTION_ROLES.SII);
 
     const syncSii = useMutation({
         mutationFn: siiService.syncSii,
@@ -67,18 +68,19 @@ export function Header() {
             <div className="w-full flex-1 flex items-center gap-4">
                 {/* Search or Title could go here */}
                 <h1 className="font-semibold text-lg">Dashboard</h1>
-                <Button
-                    variant="outline"
-                    size="sm"
-                    className="hidden md:flex gap-2"
-                    onClick={() => syncSii.mutate()}
-                    loading={syncSii.isPending}
-                    disabled={!canSyncSii}
-                    title={canSyncSii ? undefined : "Requiere rol ADMIN o ACCOUNTANT"}
-                >
-                    {!syncSii.isPending && <RefreshCw className="h-4 w-4" />}
-                    Sincronizar
-                </Button>
+                {/* F19: el rol que no puede sincronizar no ve el botón. */}
+                {mounted && canSyncSii ? (
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="hidden md:flex gap-2"
+                        onClick={() => syncSii.mutate()}
+                        loading={syncSii.isPending}
+                    >
+                        {!syncSii.isPending && <RefreshCw className="h-4 w-4" />}
+                        Sincronizar
+                    </Button>
+                ) : null}
             </div>
 
             <div className="flex items-center gap-4">

@@ -3,13 +3,14 @@ import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import { formatCLP, formatDate, formatRut } from '@/lib/formatters';
 import { Invoice } from '@/features/invoicing/types/invoice.types';
 import { DTE_STATUS } from '@/lib/constants';
+import { PDF_FONT_FAMILY } from '@/lib/pdf-fonts';
 
 // Styles for the PDF
 const styles = StyleSheet.create({
     page: {
         flexDirection: 'column',
         padding: 30,
-        fontFamily: 'Helvetica, sans-serif',
+        fontFamily: PDF_FONT_FAMILY,
         backgroundColor: '#ffffff',
     },
     header: {
