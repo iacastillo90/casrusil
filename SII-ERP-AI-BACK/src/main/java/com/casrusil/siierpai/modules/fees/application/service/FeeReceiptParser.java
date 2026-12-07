@@ -30,6 +30,19 @@ public class FeeReceiptParser {
      * Soporta diferentes formatos de encabezado típicos del SII.
      */
     public List<FeeReceipt> parse(InputStream inputStream, CompanyId companyId) throws Exception {
+        return parseWithErrors(inputStream, companyId).receipts();
+    }
+
+    /** Boletas leídas y filas rechazadas (con su motivo, en español). */
+    public record ParseResult(List<FeeReceipt> receipts, List<String> errors) {
+    }
+
+    /**
+     * Igual que {@link #parse}, pero devuelve también las filas rechazadas. Una fila
+     * sin folio reconocible o sin fecha no se guarda (antes quedaba con folio 0 y
+     * fecha de hoy: B9).
+     */
+    public ParseResult parseWithErrors(InputStream inputStream, CompanyId companyId) throws Exception {
         // Configuramos formato flexible
         CSVFormat format = CSVFormat.Builder.create()
                 .setDelimiter(';')
@@ -41,6 +54,7 @@ public class FeeReceiptParser {
                 .build();
 
         List<FeeReceipt> feeReceipts = new ArrayList<>();
+        List<String> errors = new ArrayList<>();
 
         // SII suele usar ISO-8859-1
         try (BufferedReader reader = new BufferedReader(
@@ -56,7 +70,16 @@ public class FeeReceiptParser {
 
                     // Intentamos mapear columnas por nombres comunes
                     // Folio
-                    Long folio = parseLong(getWithFallback(record, "N° Boleta", "Folio", "N°"));
+                    String folioRaw = getWithFallback(record, FOLIO_HEADERS);
+                    Long folio = parseFolio(folioRaw);
+                    if (folio == null) {
+                        errors.add("Fila " + (record.getRecordNumber() + 1) + ": "
+                                + (folioRaw == null
+                                        ? "no se encontró la columna del número de boleta (folio)"
+                                        : "número de boleta no válido: \"" + folioRaw + "\"")
+                                + ". La fila no se importó.");
+                        continue;
+                    }
 
                     // Estado (solo procesamos Vigentes)
                     String estado = getWithFallback(record, "Estado", "Est.");
@@ -70,8 +93,13 @@ public class FeeReceiptParser {
                     String issuerName = getWithFallback(record, "Razon Social", "Nombre Prestador", "Nombre");
 
                     // Fecha
-                    String dateStr = getWithFallback(record, "Fecha Boleta", "Fecha Docto", "Fecha");
+                    String dateStr = getWithFallback(record, "Fecha Boleta", "Fecha Docto", "Fecha Emision", "Fecha");
                     LocalDate date = parseDate(dateStr);
+                    if (date == null) {
+                        errors.add("Fila " + (record.getRecordNumber() + 1) + " (boleta " + folio
+                                + "): falta la fecha de emisión. La fila no se importó.");
+                        continue;
+                    }
 
                     // Montos
                     BigDecimal grossAmount = parseAmount(
@@ -115,11 +143,18 @@ public class FeeReceiptParser {
 
                 } catch (Exception e) {
                     logger.warn("Skipping row {}: {}", record.getRecordNumber(), e.getMessage());
+                    errors.add("Fila " + (record.getRecordNumber() + 1) + ": no se pudo leer ("
+                            + e.getMessage() + "). La fila no se importó.");
                 }
             }
         }
-        return feeReceipts;
+        return new ParseResult(feeReceipts, errors);
     }
+
+    /** Encabezados conocidos del número de boleta (se comparan normalizados). */
+    private static final String[] FOLIO_HEADERS = {
+            "N° Boleta", "Nº Boleta", "No Boleta", "Nro Boleta", "Nro. Boleta", "Numero Boleta",
+            "Número Boleta", "N° BHE", "Folio", "N°", "Nº", "Nro", "Numero", "Número" };
 
     private String getWithFallback(CSVRecord record, String... headers) {
         for (String header : headers) {
@@ -130,15 +165,47 @@ public class FeeReceiptParser {
             } catch (IllegalArgumentException ignored) {
             }
         }
+        // Segundo intento: comparar encabezados normalizados (sin tildes, signos
+        // ni espacios), para "Nro. Boleta", "NÂ° Boleta" (UTF-8 leído como Latin-1), etc.
+        java.util.Map<String, Integer> headerMap = record.getParser().getHeaderMap();
+        if (headerMap != null) {
+            for (String header : headers) {
+                String wanted = normalizeHeader(header);
+                for (java.util.Map.Entry<String, Integer> e : headerMap.entrySet()) {
+                    if (normalizeHeader(e.getKey()).equals(wanted) && e.getValue() < record.size()) {
+                        return record.get(e.getValue());
+                    }
+                }
+            }
+        }
         // Fallback: try default headers if map fails or scan headers
         // Just return null if not found
         return null;
     }
 
-    private Long parseLong(String value) {
-        if (value == null)
-            return 0L;
-        return Long.parseLong(value.trim());
+    static String normalizeHeader(String header) {
+        if (header == null) {
+            return "";
+        }
+        String n = java.text.Normalizer.normalize(header.replace("Â", ""), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^a-z0-9]", "");
+        // "n°", "nº", "no", "nro", "numero" son todos "número"
+        return n.replaceFirst("^(numero|nro|no|n)(?=boleta|bhe|$)", "num");
+    }
+
+    /** Folio positivo, o null si falta o no es un número (nunca 0). */
+    static Long parseFolio(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String digits = value.trim().replace(".", "");
+        if (!digits.matches("\\d+")) {
+            return null;
+        }
+        long folio = Long.parseLong(digits);
+        return folio > 0 ? folio : null;
     }
 
     private BigDecimal parseAmount(String value) {
@@ -148,8 +215,8 @@ public class FeeReceiptParser {
     }
 
     private LocalDate parseDate(String value) {
-        if (value == null)
-            return LocalDate.now();
+        if (value == null || value.isBlank())
+            return null;
         // A veces viene "dd/MM/yyyy HH:mm:ss"
         String cleanValue = value.split(" ")[0];
         return LocalDate.parse(cleanValue, DATE_FORMATTER);

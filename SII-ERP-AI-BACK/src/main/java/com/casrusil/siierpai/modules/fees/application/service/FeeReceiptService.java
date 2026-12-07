@@ -79,7 +79,8 @@ public class FeeReceiptService {
             Company company = companyRepository.findById(companyId)
                     .orElseThrow(() -> new IllegalArgumentException("Company not found"));
 
-            List<FeeReceipt> parsedReceipts = feeReceiptParser.parse(inputStream, companyId);
+            FeeReceiptParser.ParseResult parsed = feeReceiptParser.parseWithErrors(inputStream, companyId);
+            List<FeeReceipt> parsedReceipts = parsed.receipts();
 
             // Enrich with Receiver Rut (My Company)
             List<FeeReceipt> finalReceipts = parsedReceipts.stream()
@@ -113,7 +114,12 @@ public class FeeReceiptService {
 
             feeReceiptRepository.saveAll(finalReceipts);
 
-            return new ImportResult(finalReceipts.size(), 0, "Import successful");
+            List<String> errors = parsed.errors();
+            String message = errors.isEmpty()
+                    ? "Se importaron " + finalReceipts.size() + " boletas."
+                    : "Se importaron " + finalReceipts.size() + " boletas; " + errors.size()
+                            + " filas no se importaron.";
+            return new ImportResult(finalReceipts.size(), errors.size(), message, errors);
         } catch (LegalParameterMissingException e) {
             // Sin tasa vigente no se valida con una supuesta: 422 al cliente.
             throw e;
@@ -123,6 +129,9 @@ public class FeeReceiptService {
         }
     }
 
-    public record ImportResult(int successCount, int errorCount, String message) {
+    public record ImportResult(int successCount, int errorCount, String message, List<String> errors) {
+        public ImportResult(int successCount, int errorCount, String message) {
+            this(successCount, errorCount, message, List.of());
+        }
     }
 }

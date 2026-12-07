@@ -61,7 +61,8 @@ class FeeReceiptServiceTest {
         CompanyId companyId = new CompanyId(UUID.randomUUID());
         when(companyRepository.findById(companyId)).thenReturn(Optional.of(new Company(companyId, "76123456-7",
                 "Empresa SpA", "a@b.cl", true, Instant.now(), null, null, null, null, true, null, null, null)));
-        when(parser.parse(any(), eq(companyId))).thenReturn(List.of(receipt(companyId, 9L, LocalDate.of(2019, 5, 1))));
+        when(parser.parseWithErrors(any(), eq(companyId))).thenReturn(new FeeReceiptParser.ParseResult(
+                List.of(receipt(companyId, 9L, LocalDate.of(2019, 5, 1))), List.of()));
 
         assertThrows(LegalParameterMissingException.class,
                 () -> service.importFromCsv(new ByteArrayInputStream(new byte[0]), companyId));
