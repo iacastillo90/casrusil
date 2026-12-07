@@ -23,5 +23,7 @@ public record ComplianceDashboardDTO(
         ReconciliationStatsDTO reconciliationStats,
         int globalHealthScore,
         List<AnomalyWarning> acuseReciboAlerts,
-        TaxParameterEntity taxParameters) {
+        TaxParameterEntity taxParameters,
+        /** Secciones que no se pudieron calcular, en español (null en la sección correspondiente). */
+        List<String> warnings) {
 }
