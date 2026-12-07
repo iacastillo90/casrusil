@@ -128,7 +128,10 @@ public class InventoryServiceImpl implements InventoryUseCase {
         } else if (request.getType() == MovementType.OUT) {
             BigDecimal currentStock = product.getCurrentStock() != null ? product.getCurrentStock() : BigDecimal.ZERO;
             if (currentStock.compareTo(request.getQuantity()) < 0) {
-                throw new RuntimeException("Insufficient stock");
+                throw new com.casrusil.siierpai.shared.domain.exception.BusinessValidationException(
+                        "Stock insuficiente de " + product.getName() + " (" + product.getSku() + "): disponible "
+                                + currentStock.stripTrailingZeros().toPlainString() + ", solicitado "
+                                + request.getQuantity().stripTrailingZeros().toPlainString());
             }
             product.setCurrentStock(currentStock.subtract(request.getQuantity()));
             // Average cost remains the same on OUT movements for PMP

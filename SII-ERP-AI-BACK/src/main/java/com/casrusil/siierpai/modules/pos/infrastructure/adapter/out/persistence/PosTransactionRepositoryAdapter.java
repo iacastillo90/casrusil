@@ -55,7 +55,7 @@ public class PosTransactionRepositoryAdapter implements PosTransactionRepository
                         i.getQuantity(), i.getUnitPrice(), i.getSubtotal()
                 )).collect(Collectors.toList());
 
-        return new PosTransactionEntity(
+        PosTransactionEntity entity = new PosTransactionEntity(
                 domain.getId(),
                 domain.getCompanyId().value(),
                 domain.getPosTerminalId(),
@@ -66,6 +66,10 @@ public class PosTransactionRepositoryAdapter implements PosTransactionRepository
                 domain.getStatus(),
                 items
         );
+        entity.setBoletaInvoiceId(domain.getBoletaInvoiceId());
+        entity.setBoletaFolio(domain.getBoletaFolio());
+        entity.setAccountingEntryId(domain.getAccountingEntryId());
+        return entity;
     }
 
     private PosTransaction toDomain(PosTransactionEntity entity) {
@@ -83,7 +87,10 @@ public class PosTransactionRepositoryAdapter implements PosTransactionRepository
                 entity.getTransactionDate(),
                 entity.getPaymentMethod(),
                 entity.getStatus(),
-                items
+                items,
+                entity.getBoletaInvoiceId(),
+                entity.getBoletaFolio(),
+                entity.getAccountingEntryId()
         );
     }
 }

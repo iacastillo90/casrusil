@@ -17,7 +17,9 @@ public class PosTransactionItem {
         this.productName = productName;
         this.quantity = quantity;
         this.unitPrice = unitPrice;
-        this.subtotal = quantity.multiply(unitPrice);
+        // Sin precio (el servicio usa el precio de venta del producto) o sin
+        // cantidad (el servicio la rechaza) el subtotal queda en 0.
+        this.subtotal = quantity != null && unitPrice != null ? quantity.multiply(unitPrice) : BigDecimal.ZERO;
     }
 
     public UUID getId() { return id; }
