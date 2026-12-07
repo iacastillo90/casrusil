@@ -100,7 +100,7 @@ export default function PayrollPage() {
             const result = await calculatePayroll.mutateAsync({ year, month });
             setPayslips(result);
             toast.success(`Nómina de ${periodLabel(period)} calculada`, {
-                description: `${result.length} liquidación${result.length === 1 ? '' : 'es'} generada${result.length === 1 ? '' : 's'}.`,
+                description: result.length === 1 ? '1 liquidación generada.' : `${result.length} liquidaciones generadas.`,
             });
         } catch (mutationError) {
             toast.error('No se pudo calcular la nómina', {

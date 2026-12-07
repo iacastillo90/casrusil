@@ -15,6 +15,9 @@ test('login real por UI llega al dashboard', async ({ page }) => {
   const { admin } = users();
 
   await page.goto('/login', { waitUntil: 'domcontentloaded' });
+  // El botón queda deshabilitado hasta que React hidrata; si se escribe antes,
+  // la hidratación limpia los campos (mismo criterio que helpers.login).
+  await expect(page.getByRole('button', { name: /Iniciar Sesión/i })).toBeEnabled({ timeout: 60_000 });
   await page.getByLabel('Correo Electrónico').fill(admin.email);
   await page.getByLabel('Contraseña').fill(admin.password);
   await page.getByRole('button', { name: /Iniciar Sesión/i }).click();
