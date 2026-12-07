@@ -10,8 +10,10 @@ import java.time.LocalDate;
 public record PartnerSummaryDTO(
         String rut,
         String name,
-        BigDecimal totalDebt, // Deuda Total
-        BigDecimal overdueDebt, // Deuda Vencida (>30 días)
-        int pendingInvoices, // Cantidad de documentos
-        LocalDate lastMovement) {
+        BigDecimal totalDebt, // Saldo según asientos (cliente: nos debe; proveedor: le debemos)
+        BigDecimal overdueDebt, // Parte del saldo con vencimiento anterior a hoy
+        int pendingInvoices, // Documentos con saldo pendiente
+        LocalDate lastMovement,
+        String partnerType, // CUSTOMER | SUPPLIER
+        LocalDate nextDueDate) { // Próximo vencimiento no vencido (null si no hay)
 }

@@ -12,7 +12,10 @@ public record PartnerMovementDTO(
         String description, // "Factura #123" o "Pago Abono"
         BigDecimal amount, // Positivo=Cargo, Negativo=Abono
         BigDecimal balanceAfter, // Saldo acumulado línea a línea
-        String status, // "VENCIDO", "AL DIA", "PAGADO"
-        String documentUrl // Link al PDF si existe
+        String status, // "VENCIDO", "AL DIA" (documentos) o "ABONO"
+        String documentUrl, // Link al PDF si existe
+        String partnerType, // CUSTOMER | SUPPLIER
+        LocalDate dueDate, // Vencimiento del documento (null en abonos)
+        String dueDateSource // DOCUMENTO | PLAZO_LEGAL_30_DIAS
 ) {
 }
