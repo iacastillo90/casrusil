@@ -26,6 +26,8 @@ public final class AccountConstants {
     // ========== PASIVOS ==========
     public static final String PROVEEDORES_NACIONALES = "210101";
     public static final String PROVEEDORES_ENERGIA = "210105";
+    /** Facturas por recibir: mercadería recibida (OC) cuya factura del proveedor aún no llega. */
+    public static final String FACTURAS_POR_RECIBIR = "210110";
     public static final String IVA_DEBITO = "210401";
 
     // ========== PATRIMONIO ==========
