@@ -8,10 +8,46 @@ import { PageHeader } from '@/features/accounting/components/PageHeader';
 import { ErrorState, TableSkeleton } from '@/features/accounting/components/DataStates';
 import { SmartPeriodSelector, PeriodRange } from '@/components/shared/SmartPeriodSelector';
 import { Card, CardContent } from '@/components/ui/card';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { formatCLP } from '@/lib/formatters';
+import { AlertTriangle } from 'lucide-react';
 
 const margin = (value: number) =>
-    `${new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 }).format(value)}%`;
+    `${new Intl.NumberFormat('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value)}%`;
+
+function MarginCard({ label, value, formula }: { label: string; value: number; formula: string }) {
+    return (
+        <Card>
+            <CardContent className="p-6">
+                <p className="text-sm font-medium text-muted-foreground">{label}</p>
+                <p className="mt-1 text-3xl font-bold font-mono tabular-nums">{margin(value)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{formula}</p>
+            </CardContent>
+        </Card>
+    );
+}
+
+function SubtotalRow({ label, value }: { label: string; value: number }) {
+    return (
+        <tr className="border-t bg-muted/50 font-medium first:border-t-0">
+            <td className="p-4">{label}</td>
+            <td className="p-4 text-right font-mono tabular-nums">{formatCLP(value)}</td>
+        </tr>
+    );
+}
+
+function DetailRow({ label, value, negative = false }: { label: string; value: number; negative?: boolean }) {
+    return (
+        <tr className="border-t">
+            <td className="p-4 pl-8 text-muted-foreground">{label}</td>
+            <td
+                className={`p-4 text-right font-mono tabular-nums ${negative && value !== 0 ? 'text-destructive' : ''}`}
+            >
+                {formatCLP(value)}
+            </td>
+        </tr>
+    );
+}
 
 export default function IncomeStatementPage() {
     const [period, setPeriod] = useState<PeriodRange>({
@@ -47,11 +83,25 @@ export default function IncomeStatementPage() {
                 <TableSkeleton rows={6} cols={3} />
             ) : data ? (
                 <div className="space-y-6">
-                    <div className="grid gap-4 md:grid-cols-2">
+                    {data.warnings.length > 0 && (
+                        <Alert className="border-warning-subtle-foreground/30 bg-warning-subtle text-warning-subtle-foreground">
+                            <AlertTriangle aria-hidden="true" className="h-4 w-4" />
+                            <AlertTitle>Revisa antes de usar estas cifras</AlertTitle>
+                            <AlertDescription>
+                                <ul className="mt-1 list-disc space-y-1 pl-4">
+                                    {data.warnings.map((warning) => (
+                                        <li key={warning}>{warning}</li>
+                                    ))}
+                                </ul>
+                            </AlertDescription>
+                        </Alert>
+                    )}
+
+                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                         <Card className="border-l-4 border-l-primary">
                             <CardContent className="p-6">
                                 <p className="text-sm font-medium text-muted-foreground">
-                                    Resultado del ejercicio
+                                    Utilidad neta
                                 </p>
                                 <p
                                     className={`mt-1 text-3xl font-bold font-mono tabular-nums ${
@@ -60,18 +110,24 @@ export default function IncomeStatementPage() {
                                 >
                                     {formatCLP(data.netIncome)}
                                 </p>
+                                <p className="mt-1 text-xs text-muted-foreground">Antes de impuesto</p>
                             </CardContent>
                         </Card>
-                        <Card>
-                            <CardContent className="p-6">
-                                <p className="text-sm font-medium text-muted-foreground">
-                                    Margen neto
-                                </p>
-                                <p className="mt-1 text-3xl font-bold font-mono tabular-nums">
-                                    {margin(data.netMargin)}
-                                </p>
-                            </CardContent>
-                        </Card>
+                        <MarginCard
+                            label="Margen bruto"
+                            value={data.grossMargin}
+                            formula="Utilidad bruta / ingresos operacionales"
+                        />
+                        <MarginCard
+                            label="Margen operacional"
+                            value={data.operatingMargin}
+                            formula="Resultado operacional / ingresos operacionales"
+                        />
+                        <MarginCard
+                            label="Margen neto"
+                            value={data.netMargin}
+                            formula="Utilidad neta / ingresos totales (operacionales + no operacionales)"
+                        />
                     </div>
 
                     <Card>
@@ -81,36 +137,21 @@ export default function IncomeStatementPage() {
                                     Estado de resultados del período
                                 </caption>
                                 <tbody>
-                                    <tr className="bg-muted/50">
-                                        <td className="p-4 font-semibold">Ingresos operacionales</td>
-                                        <td className="p-4 text-right font-mono font-semibold tabular-nums">
-                                            {formatCLP(data.totalRevenue)}
-                                        </td>
-                                    </tr>
-                                    <tr className="border-t">
-                                        <td className="p-4 pl-8 text-muted-foreground">
-                                            (−) Costo de ventas
-                                        </td>
-                                        <td className="p-4 text-right font-mono tabular-nums text-destructive">
-                                            {formatCLP(data.cogs)}
-                                        </td>
-                                    </tr>
-                                    <tr className="border-t bg-muted/50 font-medium">
-                                        <td className="p-4">Utilidad bruta</td>
-                                        <td className="p-4 text-right font-mono tabular-nums">
-                                            {formatCLP(data.grossProfit)}
-                                        </td>
-                                    </tr>
-                                    <tr className="border-t">
-                                        <td className="p-4 pl-8 text-muted-foreground">
-                                            (−) Gastos de administración
-                                        </td>
-                                        <td className="p-4 text-right font-mono tabular-nums text-destructive">
-                                            {formatCLP(data.adminExpenses)}
-                                        </td>
-                                    </tr>
+                                    <SubtotalRow label="Ingresos operacionales" value={data.totalRevenue} />
+                                    <DetailRow label="(−) Costo de ventas" value={data.cogs} negative />
+                                    <SubtotalRow label="Utilidad bruta" value={data.grossProfit} />
+                                    <DetailRow
+                                        label="(−) Gastos de operación"
+                                        value={data.adminExpenses}
+                                        negative
+                                    />
+                                    <SubtotalRow label="Resultado operacional" value={data.operatingIncome} />
+                                    <DetailRow
+                                        label="(+) Ingresos no operacionales"
+                                        value={data.nonOperatingIncome}
+                                    />
                                     <tr className="border-t-2 bg-muted font-semibold">
-                                        <td className="p-4 text-base">Utilidad neta</td>
+                                        <td className="p-4 text-base">Utilidad neta (antes de impuesto)</td>
                                         <td
                                             className={`p-4 text-right font-mono text-base tabular-nums ${
                                                 data.netIncome >= 0

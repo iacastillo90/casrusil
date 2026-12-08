@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -99,7 +100,7 @@ public class ReportingService {
             warnings.add("No hay costo de ventas registrado en el período, pero entraron "
                     + formatMoney(inventoryDebits) + " a existencias (compras). Mientras no se registre la salida "
                     + "de mercaderías (asiento de costo de ventas) o se reclasifiquen las existencias por "
-                    + "clasificar, la utilidad bruta y el margen quedan sobrestimados.");
+                    + "clasificar, la utilidad bruta y los márgenes quedan sobrestimados.");
         }
         if (nonOperatingIncome.signum() != 0) {
             warnings.add("Se informan " + formatMoney(nonOperatingIncome) + " de ingresos no operacionales "
@@ -122,14 +123,17 @@ public class ReportingService {
         return new IncomeStatementReportDTO(
                 new IncomeStatementReportDTO.PeriodDTO(from, to),
                 revenue, costs, grossProfit, expenses, netIncome,
-                calculateMargin(netIncome, revenue),
-                buildBreakdown(resultEntries, accountMap, AccountType.REVENUE),
-                buildBreakdown(resultEntries, accountMap, AccountType.EXPENSE),
+                calculateMargin(netIncome, revenue.add(nonOperatingIncome)),
+                buildBreakdown(resultEntries, accountMap, Set.of(Category.OPERATING_REVENUE)),
+                buildBreakdown(resultEntries, accountMap,
+                        Set.of(Category.COST_OF_SALES, Category.OPERATING_EXPENSE)),
                 analysis,
                 operatingIncome,
                 nonOperatingIncome,
                 calculateMargin(grossProfit, revenue),
-                warnings);
+                warnings,
+                calculateMargin(operatingIncome, revenue),
+                buildBreakdown(resultEntries, accountMap, Set.of(Category.NON_OPERATING_INCOME)));
     }
 
     /** Rubro del estado de resultados de una línea. */
@@ -169,16 +173,18 @@ public class ReportingService {
         return v == null ? BigDecimal.ZERO : v;
     }
 
-    private BigDecimal calculateMargin(BigDecimal netIncome, BigDecimal revenue) {
-        if (revenue.compareTo(BigDecimal.ZERO) == 0)
+    /** Porcentaje con dos decimales (p. ej. 99.35); 0 si el denominador no es positivo. */
+    static BigDecimal calculateMargin(BigDecimal numerator, BigDecimal denominator) {
+        if (denominator.signum() <= 0)
             return BigDecimal.ZERO;
-        return netIncome.divide(revenue, 4, RoundingMode.HALF_UP).multiply(BigDecimal.valueOf(100));
+        return numerator.multiply(BigDecimal.valueOf(100)).divide(denominator, 2, RoundingMode.HALF_UP);
     }
 
+    /** Detalle por cuenta de los rubros pedidos, con la misma clasificación que los totales. */
     private List<IncomeStatementReportDTO.CategoryBreakdown> buildBreakdown(
             List<AccountingEntry> entries,
             Map<String, Account> accountMap,
-            AccountType targetType) {
+            Set<Category> categories) {
 
         Map<String, BigDecimal> amountsByAccount = new HashMap<>();
         Map<String, String> namesByAccount = new HashMap<>();
@@ -186,25 +192,15 @@ public class ReportingService {
         for (AccountingEntry entry : entries) {
             for (AccountingEntryLine line : entry.getLines()) {
                 Account account = accountMap.get(line.accountCode());
-                if (account == null)
+                Category category = classify(line.accountCode(), account);
+                if (!categories.contains(category))
                     continue;
 
-                boolean matches = false;
-                if (targetType == AccountType.REVENUE) {
-                    matches = isRevenue(account);
-                } else if (targetType == AccountType.EXPENSE) {
-                    matches = isExpense(account);
-                }
-
-                if (!matches)
-                    continue;
-
-                BigDecimal amount;
-                if (targetType == AccountType.REVENUE) {
-                    amount = line.credit().subtract(line.debit());
-                } else {
-                    amount = line.debit().subtract(line.credit());
-                }
+                BigDecimal debit = nz(line.debit());
+                BigDecimal credit = nz(line.credit());
+                boolean income = category == Category.OPERATING_REVENUE
+                        || category == Category.NON_OPERATING_INCOME;
+                BigDecimal amount = income ? credit.subtract(debit) : debit.subtract(credit);
 
                 amountsByAccount.merge(line.accountCode(), amount, BigDecimal::add);
                 namesByAccount.putIfAbsent(line.accountCode(), line.accountName());
@@ -229,23 +225,10 @@ public class ReportingService {
                 .collect(Collectors.toList());
     }
 
-    private String formatMoney(BigDecimal amount) {
-        return "$" + amount.setScale(0, RoundingMode.HALF_UP).toString();
-    }
-
-    /**
-     * Determines if an account is considered Revenue.
-     * Uses dynamic AccountType or fallback legacy codes (Class 3 Sales).
-     */
-    private boolean isRevenue(Account account) {
-        return account.getType() == AccountType.REVENUE
-                || account.getCode().startsWith("3.1.01") // Legacy: Sales in Equity Class
-                || account.getCode().startsWith("4"); // Legacy: Standard Revenue Class
-    }
-
-    private boolean isExpense(Account account) {
-        return account.getType() == AccountType.EXPENSE
-                || account.getCode().startsWith("5")
-                || account.getCode().startsWith("6");
+    /** Pesos chilenos con separador de miles ("$3.800.000"). */
+    static String formatMoney(BigDecimal amount) {
+        java.text.NumberFormat format = java.text.NumberFormat.getIntegerInstance(
+                java.util.Locale.forLanguageTag("es-CL"));
+        return "$" + format.format(amount.setScale(0, RoundingMode.HALF_UP));
     }
 }
