@@ -19,6 +19,10 @@ export interface PosTransaction {
     paymentMethod: 'CASH' | 'CARD' | 'TRANSFER';
     status: 'COMPLETED' | 'VOIDED' | 'PENDING_SYNC';
     items: PosTransactionItem[];
+    /** Boleta electrónica emitida por la venta (#56, B16). */
+    boletaInvoiceId?: string | null;
+    boletaFolio?: number | null;
+    accountingEntryId?: string | null;
 }
 
 export interface RegisterSaleRequest {

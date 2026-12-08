@@ -27,6 +27,8 @@ import {
     usePurchaseOrders,
 } from '@/features/procurement/hooks/useProcurement';
 import type { PurchaseOrder } from '@/features/procurement/services/procurement.service';
+import { useInventory } from '@/features/inventory/hooks/useInventory';
+import { httpStatusOf } from '@/lib/api';
 
 const STATUS_LABEL: Record<PurchaseOrder['status'], string> = {
     DRAFT: 'Borrador',
@@ -60,8 +62,10 @@ export default function ProcurementPage() {
         description: '',
         quantity: '1',
         unitPrice: '',
+        productId: '',
     });
 
+    const products = useInventory();
     const orders = usePurchaseOrders();
     const createOrder = useCreatePurchaseOrder();
     const markAsSent = useMarkAsSent();
@@ -75,7 +79,32 @@ export default function ProcurementPage() {
             description: '',
             quantity: '1',
             unitPrice: '',
+            productId: '',
         });
+
+    const selectProduct = (productId: string) => {
+        const product = products.data?.find((item) => item.id === productId);
+        setForm((current) => ({
+            ...current,
+            productId,
+            description: product && !current.description ? product.name : current.description,
+            unitPrice: product && !current.unitPrice && product.cost ? String(Math.round(product.cost)) : current.unitPrice,
+        }));
+    };
+
+    const handleReceive = (order: PurchaseOrder) => {
+        markAsReceived.mutate(order.id, {
+            onSuccess: () =>
+                toast.success('Orden recibida', {
+                    description: 'El stock de los productos y la cuenta por pagar quedaron registrados.',
+                }),
+            onError: (error) =>
+                toast.error(
+                    httpStatusOf(error) === 409 ? 'La orden no se puede recibir' : 'No se pudo recibir la orden',
+                    { description: error instanceof Error ? error.message : undefined },
+                ),
+        });
+    };
 
     const handleCreate = async (event: React.FormEvent) => {
         event.preventDefault();
@@ -91,7 +120,9 @@ export default function ProcurementPage() {
                     form.expectedDeliveryDate || new Date().toISOString().slice(0, 10),
                 lines: [
                     {
-                        productId: null,
+                        // #56: el id del producto del inventario; sin él la línea no mueve stock.
+                        productId: form.productId ? Number(form.productId) : null,
+                        sku: products.data?.find((item) => item.id === form.productId)?.sku,
                         description: form.description,
                         quantity: Number(form.quantity) || 1,
                         unitPrice: Number(form.unitPrice) || 0,
@@ -205,7 +236,7 @@ export default function ProcurementPage() {
                                                 ) : order.status === 'SENT' ? (
                                                     <Button
                                                         size="sm"
-                                                        onClick={() => markAsReceived.mutate(order.id)}
+                                                        onClick={() => handleReceive(order)}
                                                         loading={
                                                             markAsReceived.isPending &&
                                                             markAsReceived.variables === order.id
@@ -276,6 +307,27 @@ export default function ProcurementPage() {
                                         })
                                     }
                                 />
+                            </div>
+                            <div className="space-y-1.5 sm:col-span-2">
+                                <Label htmlFor="line-product">Producto del inventario</Label>
+                                <select
+                                    id="line-product"
+                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                                    value={form.productId}
+                                    onChange={(event) => selectProduct(event.target.value)}
+                                >
+                                    <option value="">Sin producto (línea libre, no mueve stock)</option>
+                                    {(products.data ?? []).map((product) => (
+                                        <option key={product.id} value={product.id}>
+                                            {product.sku} · {product.name}
+                                        </option>
+                                    ))}
+                                </select>
+                                {products.isError ? (
+                                    <p className="text-xs text-muted-foreground">
+                                        No se pudo cargar el inventario: la línea quedará sin producto.
+                                    </p>
+                                ) : null}
                             </div>
                             <div className="space-y-1.5 sm:col-span-2">
                                 <Label htmlFor="line-description">Descripción de la línea</Label>

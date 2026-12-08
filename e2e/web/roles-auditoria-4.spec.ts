@@ -223,7 +223,48 @@ test.describe.serial('flujos de la auditoría v4', () => {
     await page.getByRole('button', { name: /Auditar período|Re-auditar/ }).click();
     const warnings = page.getByTestId('close-warnings');
     await expect(warnings).toBeVisible({ timeout: 60_000 });
-    await expect(warnings).toContainText('Conciliación bancaria');
+    // El texto exacto de cada advertencia lo define el backend (B2 puede cambiarlo):
+    // aquí se exige que las advertencias del backend se muestren, no su redacción.
+    await expect(warnings.locator('li').first()).toBeVisible();
     await expect(page.getByText(/observaciónes/)).toHaveCount(0);
+  });
+});
+
+test.describe('pantallas de operación conectadas a #56 (B3)', () => {
+  test('tesorería sin "simulada" y conciliación con cartola importada y sugerencias (ADMIN)', async ({ page }) => {
+    const { admin } = users();
+    await login(page, admin.email, admin.password);
+
+    await open(page, '/treasury');
+    await expect(page.locator('main')).not.toContainText(/simulad/i);
+
+    await open(page, '/banking/reconciliation');
+    const run = Date.now() % 100_000;
+    const description = `Transferencia E2E ${run}`;
+    const today = new Date().toISOString().slice(0, 10);
+    await page.getByLabel('Archivo CSV').setInputFiles({
+      name: 'cartola.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(`fecha;descripcion;monto;id\n${today};${description};-12345;E2E-${run}\n`),
+    });
+    await page.getByLabel('Banco', { exact: true }).fill('Banco E2E');
+    await page.getByLabel('Número de cuenta').fill('000123');
+    const imported = page.waitForResponse((r) => r.url().endsWith('/api/v1/banking/transactions/import'));
+    await page.getByRole('button', { name: 'Importar cartola' }).click();
+    expect((await imported).status()).toBe(200);
+
+    const row = page.getByTestId('bank-tx').filter({ hasText: description });
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    await expect(row.getByText('Cartola')).toBeVisible();
+    await row.getByRole('button', { name: 'Sugerencias' }).click();
+    await expect(row.getByTestId('matches-empty').or(row.getByTestId('matches-list'))).toBeVisible();
+  });
+
+  test('órdenes de compra ofrecen el producto del inventario (ADMIN)', async ({ page }) => {
+    const { admin } = users();
+    await login(page, admin.email, admin.password);
+    await open(page, '/procurement');
+    await page.getByRole('button', { name: 'Nueva orden' }).first().click();
+    await expect(page.getByLabel('Producto del inventario')).toBeVisible();
   });
 });

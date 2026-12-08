@@ -35,10 +35,32 @@ export const useSyncBankTransactions = () => {
     });
 };
 
+export const useImportStatement = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (input: { file: File; bankName: string; accountNumber: string }) =>
+            bankingService.importStatement(input.file, input.bankName, input.accountNumber),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['bank-transactions'] });
+        }
+    });
+};
+
+export const useBankMatches = (id: string | null) => {
+    return useQuery({
+        queryKey: ['bank-matches', id],
+        queryFn: () => bankingService.getMatches(id as string),
+        enabled: !!id,
+    });
+};
+
 export const useReconcileTransaction = () => {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (id: string) => bankingService.reconcileTransaction(id),
+        mutationFn: (input: string | { id: string; accountingEntryId?: string }) =>
+            typeof input === 'string'
+                ? bankingService.reconcileTransaction(input)
+                : bankingService.reconcileTransaction(input.id, input.accountingEntryId),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['bank-transactions'] });
         }

@@ -13,6 +13,7 @@ import { useAuthStore } from "@/features/auth/stores/auth.store";
 import { usePosTransactions, useRegisterSale } from "@/features/pos/hooks/usePos";
 import { posService, type PosTransactionItem } from "@/features/pos/services/pos.service";
 import { formatCLP } from "@/lib/formatters";
+import { httpStatusOf } from "@/lib/api";
 
 const TERMINAL_ID = process.env.NEXT_PUBLIC_POS_TERMINAL_ID ?? "CAJA-01";
 
@@ -72,11 +73,37 @@ export default function PosPage() {
                 items: cart,
             },
             {
-                onSuccess: () => {
-                    toast.success(`Venta registrada en ${TERMINAL_ID}`);
+                onSuccess: (sale) => {
+                    // #56 (B16): la venta descuenta stock, emite la boleta y genera el asiento.
+                    toast.success(
+                        sale?.boletaFolio != null
+                            ? `Venta registrada · Boleta N° ${sale.boletaFolio}`
+                            : `Venta registrada en ${TERMINAL_ID}`,
+                        {
+                            description:
+                                sale?.boletaFolio != null
+                                    ? `Total ${formatCLP(sale.totalAmount)}. El stock y el asiento quedaron registrados.`
+                                    : undefined,
+                        },
+                    );
                     setCart([]);
                 },
-                onError: () => toast.error("No se pudo registrar la venta"),
+                onError: (error) => {
+                    // 400 datos inválidos, 409 sin stock o sin folios, 422 la boleta
+                    // no se pudo emitir: se muestra el motivo del backend.
+                    const status = httpStatusOf(error);
+                    const title =
+                        status === 409
+                            ? "No se pudo completar la venta"
+                            : status === 422
+                              ? "No se pudo emitir la boleta"
+                              : status === 400
+                                ? "Revisa los datos de la venta"
+                                : "No se pudo registrar la venta";
+                    toast.error(title, {
+                        description: error instanceof Error ? error.message : undefined,
+                    });
+                },
             },
         );
     };
