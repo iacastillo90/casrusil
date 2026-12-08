@@ -10,8 +10,15 @@ interface AuthState {
     companies: Company[];
     /** true cuando el backend rechazó la sesión; lo consume el login. */
     sessionExpired: boolean;
+    /**
+     * true cuando SessionGuard ya consultó `/auth/me` en esta carga de página
+     * (con o sin éxito). No se persiste: lo usa RoleGuard para no quedarse
+     * esperando un rol que nunca va a llegar.
+     */
+    identityChecked: boolean;
 
     // Actions
+    setIdentityChecked: (checked: boolean) => void;
     setAuth: (user: User, token: string, companyId?: string, companies?: Company[]) => void;
     setCompanies: (companies: Company[]) => void;
     switchCompany: (companyId: string) => void;
@@ -30,6 +37,9 @@ export const useAuthStore = create<AuthState>()(
             companyId: null,
             companies: [],
             sessionExpired: false,
+            identityChecked: false,
+
+            setIdentityChecked: (checked) => set({ identityChecked: checked }),
 
             setAuth: (user, token, companyId, companies) => set({
                 user,

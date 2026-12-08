@@ -76,7 +76,7 @@ export function InvoiceTable({ invoices, isLoading = false, onView, onSend }: In
                             <TableCell>{formatDate(invoice.issueDate)}</TableCell>
                             <TableCell className="text-right font-semibold">{formatCLP(invoice.totalAmount)}</TableCell>
                             <TableCell className="text-center">
-                                <StatusBadge status={invoice.status as 'DRAFT' | 'SIGNED' | 'SENT' | 'ACCEPTED' | 'REJECTED'} />
+                                <StatusBadge status={invoice.displayStatus ?? invoice.status} />
                             </TableCell>
                             <TableCell className="text-right">
                                 <div className="flex justify-end gap-1">

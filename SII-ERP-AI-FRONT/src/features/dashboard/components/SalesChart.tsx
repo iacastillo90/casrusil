@@ -40,7 +40,11 @@ export function SalesChart() {
                         <p className="text-sm">Todavía no hay ventas registradas en los últimos 12 meses.</p>
                     </div>
                 ) : (
-                    <ResponsiveContainer width="100%" height={350}>
+                    // F17: con la animación de recharts, si el ancho cambia mientras
+                    // anima (el layout del panel se acomoda al cargar), la barra
+                    // queda con la geometría vieja: diciembre se dibujaba sobre
+                    // "Sep". Sin animación la barra se recalcula con cada ancho.
+                    <ResponsiveContainer width="100%" height={350} debounce={50}>
                         <BarChart data={metrics.monthlySales}>
                             <XAxis
                                 dataKey="name"
@@ -48,6 +52,7 @@ export function SalesChart() {
                                 fontSize={12}
                                 tickLine={false}
                                 axisLine={false}
+                                interval={0}
                             />
                             <YAxis
                                 stroke="hsl(var(--muted-foreground))"
@@ -61,7 +66,13 @@ export function SalesChart() {
                                 formatter={(value: number) => formatCLP(value)}
                                 cursor={{ fill: 'transparent' }}
                             />
-                            <Bar dataKey="total" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                            <Bar
+                                dataKey="total"
+                                name="Ventas"
+                                fill="hsl(var(--primary))"
+                                radius={[4, 4, 0, 0]}
+                                isAnimationActive={false}
+                            />
                         </BarChart>
                     </ResponsiveContainer>
                 )}

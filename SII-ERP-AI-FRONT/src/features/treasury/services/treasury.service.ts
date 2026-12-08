@@ -1,11 +1,33 @@
 import { api } from '@/lib/api';
 
+/** Punto diario de la proyección (B17 de #56): saldo, cobros y pagos que vencen ese día. */
+export interface ForecastPoint {
+    date: string;
+    estimatedAmount: number;
+    inflows: number;
+    outflows: number;
+}
+
+/**
+ * `GET /treasury/ai-forecast` (#56, B17): sale del saldo real de Caja y Banco y
+ * de los documentos abiertos con vencimiento. `dataAvailable=false` = no hay
+ * datos para proyectar (se muestra `message`).
+ */
 export interface AiForecastReport {
     currentLiquidity: number;
     predictedLiquidity: number;
     trend: 'POSITIVE' | 'NEGATIVE';
     riskAlerts: string[];
-    dailyForecast: { date: string, estimatedAmount: number }[];
+    dailyForecast: ForecastPoint[];
+    dataAvailable?: boolean;
+    simulated?: boolean;
+    message?: string | null;
+    source?: string | null;
+    expectedInflows?: number;
+    expectedOutflows?: number;
+    overdueReceivables?: number;
+    overduePayables?: number;
+    documentsBeyondHorizon?: number;
 }
 
 export interface CashEntry {

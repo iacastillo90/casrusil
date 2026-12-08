@@ -30,7 +30,28 @@ interface InvoiceApiDto {
     totalAmount: number;
     transactionType?: 'SALE' | 'PURCHASE';
     items?: InvoiceLineApiDto[];
+    /** SII_SYNC (RCV), MANUAL_IMPORT (CSV/XML) o DTE_EMISSION (emitido aquí). */
+    origin?: string | null;
+    /** `Invoice.isOwnEmission()` del backend. */
+    ownEmission?: boolean;
+    /** PENDIENTE / ENVIADO / … (ciclo del DTE propio). */
+    dteStatus?: string | null;
 }
+
+/**
+ * Estado que se muestra del documento (F18): un documento importado del RCV
+ * ya está en el SII y no está "pendiente de envío".
+ */
+const displayStatusOf = (dto: InvoiceApiDto, ownEmission: boolean): string => {
+    if (!ownEmission) {
+        return dto.origin === 'MANUAL_IMPORT' ? 'IMPORTED' : 'IMPORTED_SII';
+    }
+    const dte = (dto.dteStatus ?? '').toUpperCase();
+    if (dte === 'ENVIADO' || dte === 'SENT') return 'SENT';
+    if (dte === 'ACEPTADO' || dte === 'ACCEPTED') return 'ACCEPTED';
+    if (dte === 'RECHAZADO' || dte === 'REJECTED') return 'REJECTED';
+    return dto.status;
+};
 
 interface InvoiceLineApiDto {
     lineNumber?: number;
@@ -246,10 +267,16 @@ const resolveParties = (dto: InvoiceApiDto, own: OwnCompany) => {
     };
 };
 
-const mapInvoice = (dto: InvoiceApiDto, own: OwnCompany = getOwnCompany()): Invoice => ({
+const mapInvoice = (dto: InvoiceApiDto, own: OwnCompany = getOwnCompany()): Invoice => {
+    const ownEmission = dto.ownEmission ?? dto.origin === 'DTE_EMISSION';
+    return {
     id: dto.id,
     folio: dto.folio,
     status: dto.status,
+    displayStatus: displayStatusOf(dto, ownEmission),
+    origin: dto.origin ?? undefined,
+    ownEmission,
+    dteStatus: dto.dteStatus ?? undefined,
     ...resolveParties(dto, own),
     lines: (dto.items ?? []).map((item) => ({
         id: item.lineNumber != null ? String(item.lineNumber) : '',
@@ -264,7 +291,8 @@ const mapInvoice = (dto: InvoiceApiDto, own: OwnCompany = getOwnCompany()): Invo
     issueDate: dto.date,
     dueDate: dto.dueDate,
     transactionType: dto.transactionType,
-});
+    };
+};
 
 export const invoiceService = {
     /**

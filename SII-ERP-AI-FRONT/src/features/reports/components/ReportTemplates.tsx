@@ -1,9 +1,10 @@
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import { formatCLP, formatDate } from '@/lib/formatters';
 import { ReportItem } from '@/features/invoicing/types/invoice.types';
+import { PDF_FONT_FAMILY } from '@/lib/pdf-fonts';
 
 const styles = StyleSheet.create({
-    page: { flexDirection: 'column', padding: 30 },
+    page: { flexDirection: 'column', padding: 30, fontFamily: PDF_FONT_FAMILY },
     header: { marginBottom: 20, borderBottomWidth: 1, borderBottomColor: '#000', paddingBottom: 10 },
     title: { fontSize: 24, marginBottom: 10 },
     subtitle: { fontSize: 12, color: '#666' },

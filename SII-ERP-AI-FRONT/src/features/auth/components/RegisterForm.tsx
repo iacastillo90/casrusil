@@ -44,22 +44,25 @@ export function RegisterForm() {
     const onSubmit = async (data: RegisterFormData) => {
         setIsLoading(true);
         try {
-            // Register creates the company and user, and might return token/login right away
-            // Or just success. Assuming it returns AuthResponse similar to login or we redirect to login.
-            // The prompt/plan implied redirect to login, but if register returns token we could auto-login.
-            // Let's stick to plan: redirect to login.
-            // Wait, if it auto-logs in, that's better UX.
-            // The service returns AuthResponse in my implementation plan.
-
-            await authService.register({
+            // El backend deja la sesión iniciada (cookie httpOnly) y devuelve
+            // la identidad: se sigue directo al onboarding de la empresa en vez
+            // de volver al login sin aviso (F22).
+            const result = await authService.register({
                 rut: data.rut,
                 razonSocial: data.razonSocial,
                 adminEmail: data.email,
                 adminPassword: data.password
             });
 
-            toast.success("Cuenta creada exitosamente. Por favor inicia sesión.");
-            router.push("/login");
+            if (result?.userId) {
+                toast.success("Cuenta creada", {
+                    description: "Completa los datos de tu empresa para empezar a emitir.",
+                });
+                router.push("/onboarding");
+            } else {
+                toast.success("Cuenta creada. Inicia sesión para continuar.");
+                router.push("/login?registered=1");
+            }
         } catch (error: unknown) {
             const errorMessage = error instanceof Error
                 ? error.message

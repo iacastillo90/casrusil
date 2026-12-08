@@ -169,6 +169,15 @@ export const SyncStatusDashboard = () => {
 
                 {!error && syncStatus && (
                     <div className="space-y-4">
+                        {syncStatus.lastError && syncStatus.modules.sii !== 'SYNCED' ? (
+                            <div
+                                className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800"
+                                data-testid="sii-last-error"
+                            >
+                                <p className="font-medium">El último intento de sincronización falló</p>
+                                <p className="mt-1">{syncStatus.lastError}</p>
+                            </div>
+                        ) : null}
                         {/* Resumen general */}
                         <div className="grid grid-cols-3 gap-4 text-center">
                             <div>
@@ -211,10 +220,17 @@ export const SyncStatusDashboard = () => {
                                                 <p className="text-sm text-muted-foreground">
                                                     {module.description}
                                                 </p>
-                                                {syncStatus.lastSync && (
+                                                {/* F25: el backend informa lastSync aunque la
+                                                    sincronización nunca haya resultado. Solo se
+                                                    muestra si el módulo quedó SYNCED. */}
+                                                {moduleStatus === 'SYNCED' && syncStatus.lastSync ? (
                                                     <p className="text-xs text-muted-foreground">
-                                                    Última sincronización: {formatRelative(syncStatus.lastSync)}
-                                                </p>
+                                                        Última sincronización: {formatRelative(syncStatus.lastSync)}
+                                                    </p>
+                                                ) : (
+                                                    <p className="text-xs text-muted-foreground" data-testid="sii-no-sync">
+                                                        Sin sincronización exitosa registrada
+                                                    </p>
                                                 )}
                                             </div>
                                         </div>

@@ -2,7 +2,8 @@ import { api } from '@/lib/api';
 
 export interface PurchaseOrderLine {
     id?: string;
-    productId: string;
+    /** Id del producto del inventario (numérico desde #56). */
+    productId: string | number | null;
     description: string;
     quantity: number;
     unitPrice: number;
@@ -19,6 +20,9 @@ export interface PurchaseOrder {
     status: 'DRAFT' | 'SENT' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'INVOICED' | 'CANCELLED';
     totalAmount: number;
     lines: PurchaseOrderLine[];
+    /** Recepción (#56): fecha y asiento de la cuenta por pagar. */
+    receivedAt?: string | null;
+    accountingEntryId?: string | null;
 }
 
 export interface CreatePurchaseOrderRequest {
@@ -26,8 +30,12 @@ export interface CreatePurchaseOrderRequest {
     supplierName: string;
     expectedDeliveryDate: string;
     lines: {
-        /** null = línea libre sin producto de inventario (el backend lo acepta). */
-        productId: string | null;
+        /**
+         * Id del producto del inventario (#56): al recibir la orden suma stock.
+         * null = línea libre sin producto (no mueve stock).
+         */
+        productId: string | number | null;
+        sku?: string;
         description: string;
         quantity: number;
         unitPrice: number;

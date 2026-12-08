@@ -7,11 +7,9 @@ import { useParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCLP, formatRut } from "@/lib/formatters";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import dynamic from "next/dynamic";
-const PDFDownloadButton = dynamic(
-    () => import("@/components/ui/pdf-download-button"),
-    { ssr: false, loading: () => <Button variant="outline" disabled>Generando PDF...</Button> }
-);
+import PDFDownloadButton from "@/components/ui/pdf-download-button";
+import { ACTION_ROLES, hasRole } from "@/config/routes";
+import { useAuthStore } from "@/features/auth/stores/auth.store";
 import { InvoicePDF } from "@/features/invoicing/components/InvoicePDF";
 import { DTEStatusTracker } from "@/features/invoicing/components/DTEStatusTracker";
 import type { InvoiceLine } from "@/features/invoicing/types/invoice.types";
@@ -33,6 +31,7 @@ export default function InvoiceDetailPage() {
     const { data: invoice, isLoading, isError, error } = useInvoice(id);
     const queryClient = useQueryClient();
     const [isSendingToSii, setIsSendingToSii] = useState(false);
+    const role = useAuthStore((state) => state.user?.role);
 
     // Fetch accounting entry for this invoice
     const { data: accountingEntry, isLoading: isLoadingEntry } = useQuery({
@@ -88,9 +87,14 @@ export default function InvoiceDetailPage() {
         );
     }
 
-    const canSendToSii = !["SENT", "ACCEPTED", "ACCEPTED_WITH_OBJECTIONS", "REJECTED", "CANCELLED"].includes(
-        invoice.status,
+    // Solo se envía al SII lo que emitió este sistema (F18: un documento
+    // importado del RCV ya está en el SII), que no se haya enviado, y solo si
+    // el rol puede firmar y enviar DTE (POST /sii/dte/{id}/send: ADMIN y
+    // ACCOUNTANT, F19).
+    const alreadySent = ["SENT", "ACCEPTED", "ACCEPTED_WITH_OBJECTIONS", "REJECTED", "CANCELLED"].includes(
+        (invoice.displayStatus ?? invoice.status).toUpperCase(),
     );
+    const canSendToSii = Boolean(invoice.ownEmission) && !alreadySent && hasRole(role, ACTION_ROLES.SII);
 
     const handleSendToSii = async () => {
         setIsSendingToSii(true);
@@ -126,21 +130,18 @@ export default function InvoiceDetailPage() {
                 <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-3">
                         <h1 className="text-3xl font-bold tracking-tight">Factura #{invoice.folio}</h1>
-                        <StatusBadge status={invoice.status} />
+                        <StatusBadge status={invoice.displayStatus ?? invoice.status} />
                     </div>
                     <p className="text-muted-foreground">Vista 360° con trazabilidad completa</p>
                 </div>
                 <div className="flex gap-2">
                     <PDFDownloadButton
-                        document={<InvoicePDF invoice={invoice} />}
+                        getDocument={() => <InvoicePDF invoice={invoice} />}
                         fileName={`factura-${invoice.folio}.pdf`}
+                        variant="outline"
+                        icon={<Download className="mr-2 h-4 w-4" />}
                     >
-                        {({ loading }: { loading: boolean }) => (
-                            <Button variant="outline" disabled={loading}>
-                                <Download className="mr-2 h-4 w-4" />
-                                {loading ? 'Generando PDF...' : 'Descargar PDF'}
-                            </Button>
-                        )}
+                        Descargar PDF
                     </PDFDownloadButton>
                     {canSendToSii && (
                         <Button onClick={handleSendToSii} loading={isSendingToSii}>
@@ -162,7 +163,7 @@ export default function InvoiceDetailPage() {
                 </Alert>
             )}
 
-            <DTEStatusTracker invoiceId={id} status={invoice.status} />
+            <DTEStatusTracker invoiceId={id} status={invoice.displayStatus ?? invoice.status} />
 
             {/* Tabbed Interface */}
             <Tabs defaultValue="general" className="w-full">

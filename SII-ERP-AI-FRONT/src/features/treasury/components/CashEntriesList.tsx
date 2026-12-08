@@ -7,6 +7,24 @@ import { RefreshCw, Wallet } from "lucide-react";
 import { formatCLP, formatDate } from "@/lib/formatters";
 import { useCashEntries } from "../hooks/useTreasury";
 
+/** Código de categoría del backend → texto para el usuario (F26). */
+const CATEGORY_LABELS: Record<string, string> = {
+    OTHER: "Otros",
+    SALES: "Ventas",
+    PURCHASES: "Compras",
+    PAYROLL: "Remuneraciones",
+    TAXES: "Impuestos",
+    SERVICES: "Servicios",
+    TRANSPORT: "Movilización",
+    SUPPLIES: "Insumos",
+    CAPITAL: "Aporte de capital",
+};
+
+function categoryLabel(category?: string | null): string {
+    if (!category) return "—";
+    return CATEGORY_LABELS[category.toUpperCase()] ?? category;
+}
+
 export function CashEntriesList() {
     const { data: entries = [], isLoading, isError, error, refetch, isFetching } = useCashEntries();
 
@@ -59,7 +77,7 @@ export function CashEntriesList() {
                                     <tr key={entry.id} className="border-b last:border-0">
                                         <td className="px-3 py-2 text-muted-foreground">{formatDate(entry.date)}</td>
                                         <td className="px-3 py-2 font-medium">{entry.description}</td>
-                                        <td className="px-3 py-2 text-muted-foreground">{entry.category || "—"}</td>
+                                        <td className="px-3 py-2 text-muted-foreground">{categoryLabel(entry.category)}</td>
                                         <td
                                             className={`px-3 py-2 text-right font-semibold ${
                                                 entry.amount >= 0 ? "text-green-600" : "text-red-600"

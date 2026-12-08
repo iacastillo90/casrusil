@@ -37,7 +37,7 @@ export const FinancialShieldWidget = () => {
                 </CardHeader>
                 <CardContent>
                     <p className="text-sm text-muted-foreground">
-                        No se pudo calcular la salud financiera. Verificá el acceso al módulo (ADMIN, ACCOUNTANT o TREASURER).
+                        No se pudo calcular la salud financiera en este momento. Inténtalo de nuevo en unos minutos.
                     </p>
                 </CardContent>
             </Card>

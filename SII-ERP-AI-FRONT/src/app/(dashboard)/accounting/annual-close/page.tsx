@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Calculator, FileBadge, Info } from 'lucide-react';
+import Link from 'next/link';
+import { AlertTriangle, Calculator, FileBadge, Info } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import api from '@/lib/axios';
 import { Button } from '@/components/ui/button';
@@ -11,6 +12,13 @@ import { PageHeader } from '@/features/accounting/components/PageHeader';
 import { ErrorState } from '@/features/accounting/components/DataStates';
 import { formatCLP } from '@/lib/formatters';
 import { httpStatusOf } from '@/lib/api';
+import { APP_ROUTES } from '@/config/routes';
+import {
+    TAX_REGIME_LABELS,
+    formatPpmPercent,
+    useTaxProfile,
+    type TaxRegime,
+} from '@/features/accounting/hooks/useTaxProfile';
 
 interface AnnualCloseResponse {
     companyId: string;
@@ -22,6 +30,12 @@ interface AnnualCloseResponse {
     calculatedTax: number;
     totalPPM: number;
     taxToPayOrReturn: number;
+    regime?: string;
+    idpcRate?: number;
+    baseCriterion?: string;
+    monetaryCorrectionApplies?: boolean;
+    /** Limitaciones del borrador que el contador debe revisar (F23). */
+    warnings?: string[];
 }
 
 /**
@@ -42,6 +56,8 @@ export default function AnnualClosePage() {
     });
 
     const result = calculate.data;
+    const profile = useTaxProfile();
+    const warnings = result?.warnings ?? [];
 
     return (
         <div className="space-y-6">
@@ -83,15 +99,37 @@ export default function AnnualClosePage() {
                 </p>
             </div>
 
+            <Card data-testid="annual-close-profile">
+                <CardContent className="flex flex-col gap-2 p-4 text-sm md:flex-row md:items-center md:justify-between">
+                    {profile.isLoading ? (
+                        <span className="text-muted-foreground">Consultando el perfil tributario…</span>
+                    ) : profile.data ? (
+                        <span>
+                            Perfil tributario:{' '}
+                            <strong>{TAX_REGIME_LABELS[profile.data.regime as TaxRegime] ?? profile.data.regime}</strong>
+                            {' · '}PPM {formatPpmPercent(profile.data.ppmRate)}%
+                        </span>
+                    ) : profile.error ? (
+                        <span className="text-muted-foreground">No se pudo consultar el perfil tributario.</span>
+                    ) : (
+                        <span className="text-warning-subtle-foreground">
+                            La empresa todavía no tiene perfil tributario: el F22 no se puede calcular sin él.
+                        </span>
+                    )}
+                    <Button asChild variant="outline" size="sm">
+                        <Link href={APP_ROUTES.PROTECTED.TAX.PROFILE}>
+                            {profile.data ? 'Editar perfil tributario' : 'Crear perfil tributario'}
+                        </Link>
+                    </Button>
+                </CardContent>
+            </Card>
+
             {calculate.error ? (
                 httpStatusOf(calculate.error) === 422 ? (
                     // 422 = falta el perfil tributario (régimen) de la empresa.
-                    // El mensaje del backend remite a "Configuración > Empresa >
-                    // Perfil tributario", pantalla que todavía no existe (F10):
-                    // se explica aquí sin mandar al usuario a un lugar inexistente.
                     <ErrorState
                         title="Falta el perfil tributario de la empresa"
-                        message="El F22 se calcula según el régimen tributario de la empresa, y todavía no está configurado. Esa configuración aún no está disponible en la aplicación: pídele al administrador que la cargue."
+                        message="El F22 se calcula según el régimen tributario de la empresa. Créalo en Perfil tributario y vuelve a calcular."
                     />
                 ) : (
                     <ErrorState
@@ -104,6 +142,24 @@ export default function AnnualClosePage() {
 
             {result ? (
                 <div className="space-y-6">
+                    {warnings.length > 0 ? (
+                        <div className="space-y-2" data-testid="f22-warnings">
+                            <p className="flex items-center gap-2 text-sm font-medium">
+                                <AlertTriangle aria-hidden="true" className="h-4 w-4 text-warning-subtle-foreground" />
+                                Advertencias del borrador
+                            </p>
+                            <ul className="space-y-2">
+                                {warnings.map((warning, index) => (
+                                    <li
+                                        key={`${index}-${warning.slice(0, 24)}`}
+                                        className="rounded-lg border border-warning-subtle-foreground/30 bg-warning-subtle px-4 py-2 text-sm text-warning-subtle-foreground"
+                                    >
+                                        {warning}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : null}
                     <div className="grid gap-4 md:grid-cols-3">
                         <Card>
                             <CardContent className="p-6">

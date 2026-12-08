@@ -67,7 +67,7 @@ export function RecentInvoices() {
                                         amount={invoice.totalAmount}
                                         className="whitespace-nowrap font-semibold"
                                     />
-                                    <StatusBadge status={invoice.status as 'DRAFT' | 'SIGNED' | 'SENT' | 'ACCEPTED' | 'REJECTED'} />
+                                    <StatusBadge status={invoice.displayStatus ?? invoice.status} />
                                 </div>
                             </div>
                         ))}
