@@ -50,6 +50,24 @@ public interface AccountingEntryJpaRepository extends JpaRepository<AccountingEn
             @Param("startDate") Instant startDate,
             @Param("endDate") Instant endDate);
 
+    /**
+     * Saldo acreedor (haber − debe) de una cuenta con una contraparte: suma las líneas
+     * de esa cuenta en los asientos de la empresa cuyo RUT de contraparte coincide
+     * (sin puntos, en mayúsculas).
+     */
+    @Query("""
+                SELECT COALESCE(SUM(l.credit - l.debit), 0)
+                FROM AccountingEntryEntity e
+                JOIN e.lines l
+                WHERE e.companyId = :companyId
+                AND l.accountCode = :accountCode
+                AND UPPER(REPLACE(REPLACE(e.taxPayerId, '.', ''), ' ', '')) = :taxPayerId
+            """)
+    BigDecimal sumCreditBalanceByAccountAndTaxPayer(
+            @Param("companyId") UUID companyId,
+            @Param("accountCode") String accountCode,
+            @Param("taxPayerId") String taxPayerId);
+
     void deleteByCompanyIdAndReferenceTypeAndOccurredOnBetween(UUID companyId, String referenceType, Instant startDate,
             Instant endDate);
 

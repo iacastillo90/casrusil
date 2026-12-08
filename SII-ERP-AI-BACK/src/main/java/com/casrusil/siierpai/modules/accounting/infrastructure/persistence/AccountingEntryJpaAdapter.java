@@ -203,6 +203,14 @@ public class AccountingEntryJpaAdapter implements AccountingEntryRepository {
         }
 
         @Override
+        public java.math.BigDecimal creditBalanceWithTaxPayer(CompanyId companyId, String accountCode,
+                        String normalizedTaxPayerId) {
+                java.math.BigDecimal sum = jpaRepository.sumCreditBalanceByAccountAndTaxPayer(companyId.value(),
+                                accountCode, normalizedTaxPayerId);
+                return sum == null ? java.math.BigDecimal.ZERO : sum;
+        }
+
+        @Override
         public boolean existsBySourceDocument(CompanyId companyId, java.util.UUID sourceDocumentId) {
                 return jpaRepository.existsByCompanyIdAndSourceDocumentId(companyId.value(), sourceDocumentId);
         }

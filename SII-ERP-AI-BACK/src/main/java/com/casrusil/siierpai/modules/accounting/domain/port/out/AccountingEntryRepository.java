@@ -123,6 +123,29 @@ public interface AccountingEntryRepository {
                                 .toList();
         }
 
+        /**
+         * Saldo acreedor (haber − debe) de una cuenta con una contraparte, por RUT
+         * (sin puntos, en mayúsculas). El adaptador JPA lo resuelve con una consulta;
+         * esta versión por defecto recorre los asientos.
+         */
+        default java.math.BigDecimal creditBalanceWithTaxPayer(CompanyId companyId, String accountCode,
+                        String normalizedTaxPayerId) {
+                java.math.BigDecimal balance = java.math.BigDecimal.ZERO;
+                for (AccountingEntry e : findByCompanyId(companyId)) {
+                        String rut = e.getTaxPayerId() == null ? ""
+                                        : e.getTaxPayerId().replace(".", "").replace(" ", "").toUpperCase();
+                        if (!rut.equals(normalizedTaxPayerId)) {
+                                continue;
+                        }
+                        for (var line : e.getLines()) {
+                                if (accountCode.equals(line.accountCode())) {
+                                        balance = balance.add(line.credit()).subtract(line.debit());
+                                }
+                        }
+                }
+                return balance;
+        }
+
         default boolean existsBySourceDocument(CompanyId companyId, java.util.UUID sourceDocumentId) {
                 return !findBySourceDocument(companyId, sourceDocumentId).isEmpty();
         }

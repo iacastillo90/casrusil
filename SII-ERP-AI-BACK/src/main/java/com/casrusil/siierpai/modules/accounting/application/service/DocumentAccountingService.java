@@ -139,7 +139,7 @@ public class DocumentAccountingService {
             return Outcome.ALREADY_ACCOUNTED;
         }
 
-        Optional<AccountingEntry> entry = buildEntry(invoice);
+        Optional<AccountingEntry> entry = buildEntry(invoice, pendingGoodsReceived(invoice));
         if (entry.isEmpty()) {
             return Outcome.INVALID_AMOUNTS;
         }
@@ -153,6 +153,38 @@ public class DocumentAccountingService {
 
     /** Construye el asiento (sin persistir). Vacío si los montos no cuadran. */
     public Optional<AccountingEntry> buildEntry(Invoice invoice) {
+        return buildEntry(invoice, BigDecimal.ZERO);
+    }
+
+    /**
+     * Saldo de "Facturas por recibir" (210110) con el proveedor de una compra: lo
+     * recibido por órdenes de compra cuya factura todavía no se contabiliza. Cero
+     * para ventas y notas de crédito.
+     */
+    BigDecimal pendingGoodsReceived(Invoice invoice) {
+        if (invoice.getTransactionType() != TransactionType.PURCHASE || CREDIT_NOTES.contains(typeCode(invoice))) {
+            return BigDecimal.ZERO;
+        }
+        String supplier = normalizeRut(invoice.getIssuerRut());
+        if (supplier.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        // Una consulta que suma el saldo de 210110 por empresa y RUT (no recorre los asientos).
+        BigDecimal balance = accountingEntryRepository.creditBalanceWithTaxPayer(invoice.getCompanyId(),
+                AccountConstants.FACTURAS_POR_RECIBIR, supplier);
+        return nz(balance).max(BigDecimal.ZERO);
+    }
+
+    private static String normalizeRut(String rut) {
+        return rut == null ? "" : rut.replace(".", "").replace(" ", "").trim().toUpperCase();
+    }
+
+    /**
+     * Construye el asiento. En una compra, hasta {@code pendingGoodsReceived} del neto
+     * se carga a "Facturas por recibir" (la mercadería ya entró al recibir la orden de
+     * compra, con su deuda): así la factura no duplica ni el stock ni la deuda.
+     */
+    public Optional<AccountingEntry> buildEntry(Invoice invoice, BigDecimal pendingGoodsReceived) {
         BigDecimal total = nz(invoice.getTotalAmount());
         BigDecimal tax = nz(invoice.getTaxAmount());
         BigDecimal net = nz(invoice.getNetAmount());
@@ -188,7 +220,12 @@ public class DocumentAccountingService {
             side(builder, creditNote, true, AccountConstants.IVA_CREDITO, "IVA Crédito Fiscal", tax.subtract(commonUse));
             side(builder, creditNote, true, AccountConstants.IVA_CREDITO_USO_COMUN, "IVA Crédito Fiscal Uso Común",
                     commonUse);
-            side(builder, creditNote, true, netAccount, accountName(netAccount), net.add(exempt));
+            BigDecimal netTotal = net.add(exempt);
+            BigDecimal fromReceipts = creditNote ? BigDecimal.ZERO
+                    : nz(pendingGoodsReceived).max(BigDecimal.ZERO).min(netTotal);
+            side(builder, creditNote, true, AccountConstants.FACTURAS_POR_RECIBIR, "Facturas por Recibir",
+                    fromReceipts);
+            side(builder, creditNote, true, netAccount, accountName(netAccount), netTotal.subtract(fromReceipts));
         } else {
             side(builder, creditNote, true, AccountConstants.CLIENTES_NACIONALES, "Clientes Nacionales", total);
             side(builder, creditNote, false, AccountConstants.IVA_DEBITO, "IVA Débito Fiscal", tax);
