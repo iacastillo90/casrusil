@@ -193,6 +193,29 @@ function accountingEndpoints(admin) {
     }
     return response.json.id;
   }
+  // Venta importada (RCV CSV) para el registro de pagos: tiene asiento al registrarse.
+  let sharedSaleId;
+  async function sharedSale() {
+    if (sharedSaleId) return sharedSaleId;
+    const folio = 800_000 + (stamp % 100_000);
+    const [y, m, d] = today.split('-');
+    const csv = [
+      'Tipo Doc;Folio;Fecha Docto;Rut cliente;Razon Social;Monto Neto;Monto IVA;Monto Total',
+      `33;${folio};${d}/${m}/${y};78333333-3;Cliente Pagos E2E Ltda;100000;19000;119000`,
+    ].join('\n');
+    const form = new FormData();
+    form.append('file', new Blob([csv], { type: 'text/csv' }), 'rcv.csv');
+    form.append('bookType', 'VENTA');
+    const imported = await http('POST', '/invoices/import', { token: admin.token, form });
+    if (imported.status !== 200) {
+      throw new Error(`No se pudo importar la venta de apoyo (${imported.status}): ${imported.text}`);
+    }
+    const list = await http('GET', '/invoices', { token: admin.token });
+    const found = (list.json ?? []).find((invoice) => Number(invoice.folio) === folio);
+    if (!found?.id) throw new Error(`No se encontró la venta de apoyo folio ${folio}`);
+    sharedSaleId = found.id;
+    return sharedSaleId;
+  }
   let sharedEntry;
   const shared = async () => (sharedEntry ??= await newEntry('Asiento E2E matriz (lectura y edición)'));
   const allow = ['ADMIN', 'ACCOUNTANT'];
@@ -258,6 +281,17 @@ function accountingEndpoints(admin) {
       path: '/annual-close/tax-profile',
       allow,
       allowStatus: [200],
+    },
+    {
+      // Registro de pagos: abono de 1.000 a una venta importada por ADMIN (con asiento).
+      // ADMIN y ACCOUNTANT pagan cada uno 1.000 de los 119.000: ALLOW exige 201.
+      key: 'partners/payments',
+      label: 'POST /accounting/ledger/partners/payments',
+      method: 'POST',
+      path: '/accounting/ledger/partners/payments',
+      json: async () => ({ invoiceId: await sharedSale(), fecha: today, monto: 1000, cuenta: 'BANCO' }),
+      allow,
+      allowStatus: [201],
     },
   ];
 }
@@ -338,7 +372,7 @@ async function main() {
         continue;
       }
       const target = typeof endpoint.path === 'function' ? await endpoint.path() : endpoint.path;
-      const json = typeof endpoint.json === 'function' ? endpoint.json() : undefined;
+      const json = typeof endpoint.json === 'function' ? await endpoint.json() : undefined;
       const response = await http(endpoint.method, target, { token, json, root: endpoint.root });
       results[role] = { status: response.status, body: response.text.slice(0, 180) };
     }
