@@ -16,7 +16,8 @@ COPY src src
 RUN ./gradlew bootJar -x test --no-daemon
 
 # Etapa 2: Runtime
-FROM eclipse-temurin:21-jre-alpine
+# Base con glibc (no Alpine): el modelo de embeddings ONNX del RAG necesita libstdc++.
+FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=builder /app/build/libs/*.jar app.jar
 
@@ -24,4 +25,5 @@ COPY --from=builder /app/build/libs/*.jar app.jar
 EXPOSE 8080
 
 # Comando de inicio
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# El jar se compila con --enable-preview (build.gradle).
+ENTRYPOINT ["java", "--enable-preview", "-jar", "app.jar"]

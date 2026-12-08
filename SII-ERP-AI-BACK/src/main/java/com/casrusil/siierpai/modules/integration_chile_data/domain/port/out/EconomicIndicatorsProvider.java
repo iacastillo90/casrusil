@@ -1,43 +1,48 @@
 package com.casrusil.siierpai.modules.integration_chile_data.domain.port.out;
 
+import com.casrusil.siierpai.modules.integration_chile_data.domain.model.EconomicIndicator;
+import com.casrusil.siierpai.modules.integration_chile_data.domain.model.EconomicIndicatorsSnapshot;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Puerto de salida para proveer indicadores económicos.
- * <p>
- * Define el contrato que debe cumplir cualquier adaptador que obtenga
- * indicadores
- * del mercado financiero chileno (UF, Dólar, UTM, etc.).
+ * Puerto para obtener indicadores económicos (UF, Dólar, UTM).
+ *
+ * <p>B24: si la fuente no responde, el proveedor entrega el último valor guardado con
+ * su fecha o nada. Nunca devuelve valores fijos como si fueran reales.</p>
  */
 public interface EconomicIndicatorsProvider {
 
-    /**
-     * Obtiene los indicadores económicos para una fecha específica.
-     *
-     * @param date Fecha de consulta.
-     * @return Mapa con claves (ej: "uf", "dolar") y valores en BigDecimal.
-     */
-    Map<String, BigDecimal> getIndicators(LocalDate date);
+    /** Indicadores disponibles ahora, con su estado y la fecha de cada valor. */
+    EconomicIndicatorsSnapshot current();
 
     /**
-     * Obtiene el valor de la UF para el día actual.
-     * Delegates to {@link #getIndicators(LocalDate)}.
+     * Valores disponibles por código ({@code uf}, {@code dolar}, {@code utm}).
      *
-     * @return Valor de la UF.
+     * <p>La fuente sólo informa el día en curso: {@code date} no permite consultar
+     * fechas pasadas. Un indicador no disponible no aparece en el mapa.</p>
+     *
+     * @param date se conserva por compatibilidad; no cambia el resultado
+     * @return valores disponibles (puede estar vacío)
      */
-    default BigDecimal getUF() {
-        return getIndicators(LocalDate.now()).get("uf");
+    default Map<String, BigDecimal> getIndicators(LocalDate date) {
+        Map<String, BigDecimal> values = new HashMap<>();
+        for (EconomicIndicator indicator : current().indicators().values()) {
+            values.put(indicator.code(), indicator.value());
+        }
+        return values;
     }
 
-    /**
-     * Obtiene el valor del Dólar (USD) para el día actual.
-     * Delegates to {@link #getIndicators(LocalDate)}.
-     *
-     * @return Valor del Dólar.
-     */
+    /** Valor de la UF disponible, o {@code null}. */
+    default BigDecimal getUF() {
+        return current().valueOf(EconomicIndicator.UF);
+    }
+
+    /** Valor del dólar disponible, o {@code null}. */
     default BigDecimal getUSD() {
-        return getIndicators(LocalDate.now()).get("dolar");
+        return current().valueOf(EconomicIndicator.DOLAR);
     }
 }
