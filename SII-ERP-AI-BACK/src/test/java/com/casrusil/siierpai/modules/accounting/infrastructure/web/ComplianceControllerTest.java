@@ -11,7 +11,7 @@ import com.casrusil.siierpai.modules.accounting.domain.service.AnomalyDetectionS
 import com.casrusil.siierpai.modules.accounting.domain.service.F29CalculatorService;
 import com.casrusil.siierpai.modules.accounting.domain.service.BalanceSheetService;
 import com.casrusil.siierpai.modules.accounting.domain.service.FinancialHealthService;
-import com.casrusil.siierpai.modules.compliance.application.service.AcuseReciboScheduler;
+import com.casrusil.siierpai.modules.compliance.application.service.AcuseReciboAlertService;
 import com.casrusil.siierpai.modules.compliance.infrastructure.persistence.repository.TaxParameterJpaRepository;
 import com.casrusil.siierpai.modules.sustainability.domain.port.out.GreenMetricsRepository;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
@@ -45,7 +45,7 @@ class ComplianceControllerTest {
         TaxAuditService taxAudit = mock(TaxAuditService.class);
         GreenMetricsRepository green = mock(GreenMetricsRepository.class);
         BalanceSheetService balance = mock(BalanceSheetService.class);
-        AcuseReciboScheduler acuse = mock(AcuseReciboScheduler.class);
+        AcuseReciboAlertService acuse = mock(AcuseReciboAlertService.class);
         TaxParameterJpaRepository taxRepo = mock(TaxParameterJpaRepository.class);
         FinancialHealthService health = mock(FinancialHealthService.class);
 
@@ -93,7 +93,7 @@ class ComplianceControllerTest {
         TaxAuditService taxAudit = mock(TaxAuditService.class);
         GreenMetricsRepository green = mock(GreenMetricsRepository.class);
         BalanceSheetService balance = mock(BalanceSheetService.class);
-        AcuseReciboScheduler acuse = mock(AcuseReciboScheduler.class);
+        AcuseReciboAlertService acuse = mock(AcuseReciboAlertService.class);
         TaxParameterJpaRepository taxRepo = mock(TaxParameterJpaRepository.class);
         FinancialHealthService health = mock(FinancialHealthService.class);
 

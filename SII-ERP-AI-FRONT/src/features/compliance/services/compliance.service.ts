@@ -8,11 +8,20 @@ export interface AnomalyWarning {
     severity: AnomalySeverity;
 }
 
+/** Totales de un lado del cruce (SiiAuditReportDTO.TaxSummary). */
+export interface SiiTaxSummary {
+    netAmount: number;
+    iva: number;
+    documentCount: number;
+}
+
+/** DTO real de la comparación con el SII (SiiAuditReportDTO). */
 export interface SiiAuditStatus {
-    totalErp: number;
-    totalSii: number;
-    isBalanced: boolean;
-    missingInErp: number;
+    siiTotal: SiiTaxSummary | null;
+    erpTotal: SiiTaxSummary | null;
+    discrepancies: { type: string; folio: number | null }[] | null;
+    isMatch?: boolean;
+    match?: boolean;
 }
 
 export interface F29Preview {
@@ -33,12 +42,15 @@ export interface TaxParameters {
 }
 
 export interface ComplianceDashboard {
-    siiStatus: SiiAuditStatus;
+    /** null cuando la comparación con el SII no está disponible (p. ej. sin token). */
+    siiStatus: SiiAuditStatus | null;
     f29Preview: F29Preview;
     aiAlerts: AnomalyWarning[];
     acuseReciboAlerts: AnomalyWarning[];
     taxParameters: TaxParameters | null;
     globalHealthScore: number;
+    /** Secciones no disponibles, explicadas en español por el backend. */
+    warnings?: string[];
 }
 
 export const complianceService = {

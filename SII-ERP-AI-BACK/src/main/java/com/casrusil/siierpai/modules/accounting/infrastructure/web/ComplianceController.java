@@ -15,7 +15,7 @@ import java.math.RoundingMode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-import com.casrusil.siierpai.modules.compliance.application.service.AcuseReciboScheduler;
+import com.casrusil.siierpai.modules.compliance.application.service.AcuseReciboAlertService;
 import com.casrusil.siierpai.modules.compliance.infrastructure.persistence.repository.TaxParameterJpaRepository;
 import com.casrusil.siierpai.modules.compliance.infrastructure.persistence.entity.TaxParameterEntity;
 
@@ -54,7 +54,7 @@ public class ComplianceController {
     private final TaxAuditService taxAuditService;
     private final GreenMetricsRepository greenMetricsRepository;
     private final BalanceSheetService balanceSheetService;
-    private final AcuseReciboScheduler acuseScheduler;
+    private final AcuseReciboAlertService acuseScheduler;
     private final TaxParameterJpaRepository taxRepo;
     private final com.casrusil.siierpai.modules.accounting.domain.service.FinancialHealthService financialHealthService;
 
@@ -65,7 +65,7 @@ public class ComplianceController {
             TaxAuditService taxAuditService,
             GreenMetricsRepository greenMetricsRepository,
             BalanceSheetService balanceSheetService,
-            AcuseReciboScheduler acuseScheduler,
+            AcuseReciboAlertService acuseScheduler,
             TaxParameterJpaRepository taxRepo,
             com.casrusil.siierpai.modules.accounting.domain.service.FinancialHealthService financialHealthService) {
         this.siiAuditorService = siiAuditorService;
