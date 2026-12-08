@@ -1,11 +1,21 @@
 import api from '@/lib/axios';
 
+/**
+ * `GET /integration/indicators/today` (B24). Los valores son `null` cuando no
+ * hay dato: el backend ya no inventa valores de respaldo.
+ */
 export interface EconomicIndicators {
-    uf: number;
-    utm: number;
-    usd: number;
-    source?: string;
-    date?: string;
+    uf: number | null;
+    utm: number | null;
+    usd: number | null;
+    /** ACTUALIZADO, ULTIMO_CONOCIDO o NO_DISPONIBLE. */
+    status?: 'ACTUALIZADO' | 'ULTIMO_CONOCIDO' | 'NO_DISPONIBLE' | string;
+    source?: string | null;
+    /** Fecha del valor según la fuente (yyyy-MM-dd). */
+    date?: string | null;
+    fetchedAt?: string | null;
+    /** Explicación en español cuando no está actualizado. */
+    message?: string | null;
 }
 
 export const indicatorsService = {
