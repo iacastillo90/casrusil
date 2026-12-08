@@ -10,12 +10,26 @@ import api from '@/lib/axios';
 
 /** Estado de Resultados (GET /reports/income-statement). */
 export interface IncomeStatement {
+    /** Ingresos operacionales (cuentas 41). */
     totalRevenue: number;
     cogs: number;
     grossProfit: number;
+    /** Gastos de operación (resto de la clase 5 y 6). */
     adminExpenses: number;
+    /** Resultado operacional = utilidad bruta − gastos de operación. */
+    operatingIncome: number;
+    /** Ingresos no operacionales (cuentas 42, p. ej. un aporte de caja). */
+    nonOperatingIncome: number;
+    /** Utilidad neta = resultado operacional + ingresos no operacionales. */
     netIncome: number;
+    /** Margen bruto %: utilidad bruta / ingresos operacionales. */
+    grossMargin: number;
+    /** Margen operacional %: resultado operacional / ingresos operacionales. */
+    operatingMargin: number;
+    /** Margen neto %: utilidad neta / ingresos operacionales (definición estándar). */
     netMargin: number;
+    /** Advertencias del backend (p. ej. costo de ventas sin registrar). */
+    warnings: string[];
 }
 
 interface IncomeStatementApiResponse {
@@ -23,8 +37,13 @@ interface IncomeStatementApiResponse {
     totalCostOfSales: number;
     grossProfit: number;
     totalOperatingExpenses: number;
+    operatingIncome?: number | null;
+    nonOperatingIncome?: number | null;
     netIncome: number;
+    grossMargin?: number | null;
+    operatingMargin?: number | null;
     netIncomeMargin: number;
+    warnings?: string[] | null;
 }
 
 export interface AccountingEntryLine {
@@ -250,8 +269,13 @@ export const accountingService = {
             cogs: num(data.totalCostOfSales),
             grossProfit: num(data.grossProfit),
             adminExpenses: num(data.totalOperatingExpenses),
+            operatingIncome: num(data.operatingIncome),
+            nonOperatingIncome: num(data.nonOperatingIncome),
             netIncome: num(data.netIncome),
+            grossMargin: num(data.grossMargin),
+            operatingMargin: num(data.operatingMargin),
             netMargin: num(data.netIncomeMargin),
+            warnings: data.warnings ?? [],
         };
     },
 

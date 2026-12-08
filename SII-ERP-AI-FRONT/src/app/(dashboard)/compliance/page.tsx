@@ -28,6 +28,10 @@ const severityClass = (severity: string) => {
 export default function ComplianceCenterPage() {
     const { data: dashboard, isLoading, isError, error, refetch, isFetching } =
         useComplianceDashboard();
+    const missingInErp = (dashboard?.siiStatus?.discrepancies ?? []).filter(
+        (d) => d.type === 'MISSING_IN_ERP',
+    ).length;
+    const siiWarning = dashboard?.warnings?.find((w) => w.startsWith('Comparación con el SII'));
 
     return (
         <div className="space-y-6">
@@ -138,19 +142,19 @@ export default function ComplianceCenterPage() {
                         <CardHeader className="pb-2">
                             <CardTitle className="flex items-center gap-2 text-base font-semibold">
                                 <AlertTriangle aria-hidden="true" className="h-5 w-5 text-warning" />
-                                Acuse de recibo (Ley de Pago a 30 días)
+                                Plazo para reclamar facturas recibidas
                             </CardTitle>
                         </CardHeader>
                         <CardContent className="p-0">
                             {(dashboard.acuseReciboAlerts ?? []).length === 0 ? (
                                 <p className="px-6 pb-6 text-sm text-muted-foreground">
-                                    No hay facturas por vencer sin acuse de recibo.
+                                    No hay facturas recibidas con el plazo de reclamo (8 días) por vencer.
                                 </p>
                             ) : (
                                 <ul className="divide-y">
-                                    {(dashboard.acuseReciboAlerts ?? []).map((alert) => (
+                                    {(dashboard.acuseReciboAlerts ?? []).map((alert, index) => (
                                         <li
-                                            key={alert.code}
+                                            key={`${alert.code}-${index}`}
                                             className="flex items-start justify-between gap-4 px-6 py-4"
                                         >
                                             <div className="flex items-start gap-3">
@@ -186,32 +190,37 @@ export default function ComplianceCenterPage() {
                                 Cruce con el SII
                             </CardTitle>
                         </CardHeader>
-                        <CardContent className="grid gap-4 text-sm md:grid-cols-3">
-                            <div>
-                                <p className="text-xs text-muted-foreground">Documentos en el ERP</p>
-                                <p className="font-mono font-semibold tabular-nums">
-                                    {dashboard.siiStatus?.totalErp ?? 0}
-                                </p>
-                            </div>
-                            <div>
-                                <p className="text-xs text-muted-foreground">Documentos en el SII</p>
-                                <p className="font-mono font-semibold tabular-nums">
-                                    {dashboard.siiStatus?.totalSii ?? 0}
-                                </p>
-                            </div>
-                            <div>
-                                <p className="text-xs text-muted-foreground">Faltantes en el ERP</p>
-                                <p
-                                    className={`font-mono font-semibold tabular-nums ${
-                                        (dashboard.siiStatus?.missingInErp ?? 0) > 0
-                                            ? 'text-destructive'
-                                            : ''
-                                    }`}
-                                >
-                                    {dashboard.siiStatus?.missingInErp ?? 0}
-                                </p>
-                            </div>
-                        </CardContent>
+                        {dashboard.siiStatus ? (
+                            <CardContent className="grid gap-4 text-sm md:grid-cols-3">
+                                <div>
+                                    <p className="text-xs text-muted-foreground">Documentos en el ERP</p>
+                                    <p className="font-mono font-semibold tabular-nums">
+                                        {dashboard.siiStatus.erpTotal?.documentCount ?? 0}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-xs text-muted-foreground">Documentos en el SII</p>
+                                    <p className="font-mono font-semibold tabular-nums">
+                                        {dashboard.siiStatus.siiTotal?.documentCount ?? 0}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-xs text-muted-foreground">Faltantes en el ERP</p>
+                                    <p
+                                        className={`font-mono font-semibold tabular-nums ${
+                                            missingInErp > 0 ? 'text-destructive' : ''
+                                        }`}
+                                    >
+                                        {missingInErp}
+                                    </p>
+                                </div>
+                            </CardContent>
+                        ) : (
+                            <CardContent className="text-sm text-muted-foreground">
+                                {siiWarning ??
+                                    'La comparación con el SII no está disponible para este período.'}
+                            </CardContent>
+                        )}
                     </Card>
                 </>
             )}

@@ -15,9 +15,16 @@ public record IncomeStatementReportDTO(
         BigDecimal grossProfit,
         BigDecimal totalOperatingExpenses,
         BigDecimal netIncome,
-        BigDecimal netIncomeMargin, // %
-        List<CategoryBreakdown> revenueBreakdown, // Detalle por cuenta
-        List<CategoryBreakdown> expenseBreakdown, // Detalle por cuenta
+        /**
+         * Margen neto % = utilidad neta / ingresos operacionales (ventas), la definición
+         * estándar. Puede pasar de 100% si falta el costo de ventas y hay ingresos no
+         * operacionales: lo explican las advertencias.
+         */
+        BigDecimal netIncomeMargin,
+        /** Ingresos operacionales (41) por cuenta; no incluye los no operacionales. */
+        List<CategoryBreakdown> revenueBreakdown,
+        /** Costo de ventas (51) y gastos de operación por cuenta. */
+        List<CategoryBreakdown> expenseBreakdown,
         String aiAnalysis, // Resumen de IA (opcional)
         /** Resultado operacional = utilidad bruta − gastos de operación. */
         BigDecimal operatingIncome,
@@ -26,7 +33,11 @@ public record IncomeStatementReportDTO(
         /** Margen bruto % = utilidad bruta / ingresos operacionales. */
         BigDecimal grossMargin,
         /** Advertencias para mostrar junto al estado (p. ej. costo de ventas sin registrar). */
-        List<String> warnings
+        List<String> warnings,
+        /** Margen operacional % = resultado operacional / ingresos operacionales. */
+        BigDecimal operatingMargin,
+        /** Ingresos no operacionales (42) por cuenta. */
+        List<CategoryBreakdown> nonOperatingBreakdown
 ) {
     public record PeriodDTO(java.time.LocalDate from, java.time.LocalDate to) {
     }
