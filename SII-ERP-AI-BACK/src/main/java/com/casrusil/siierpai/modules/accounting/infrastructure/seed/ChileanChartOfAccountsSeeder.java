@@ -131,6 +131,8 @@ public class ChileanChartOfAccountsSeeder {
                                 "Otros ingresos");
                 createAccount(accountRepository, companyId, "4201", "Otros Ingresos", AccountType.REVENUE,
                                 "Ingresos diversos");
+                createAccount(accountRepository, companyId, "4299", "Ingresos por Clasificar", AccountType.REVENUE,
+                                "Ingresos de caja pendientes de clasificación (cuenta transitoria)");
 
                 // EGRESOS/COSTOS (Expenses)
                 createAccount(accountRepository, companyId, "5", "COSTOS Y GASTOS", AccountType.EXPENSE,

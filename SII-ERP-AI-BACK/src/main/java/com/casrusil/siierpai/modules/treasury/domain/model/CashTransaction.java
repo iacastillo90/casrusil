@@ -15,9 +15,17 @@ public class CashTransaction {
     private final String category; // e.g., "OFFICE_SUPPLIES", "SALES_CASH"
     private final String currency; // "CLP", "USD", "EUR"
     private final BigDecimal exchangeRate; // Rate against base currency (CLP)
+    /** Naturaleza del movimiento; null en los registrados antes de que existiera el campo. */
+    private final CashMovementType type;
 
     public CashTransaction(UUID id, CompanyId companyId, LocalDate date, String description, BigDecimal amount,
             String reference, String category, String currency, BigDecimal exchangeRate) {
+        this(id, companyId, date, description, amount, reference, category, currency, exchangeRate, null);
+    }
+
+    public CashTransaction(UUID id, CompanyId companyId, LocalDate date, String description, BigDecimal amount,
+            String reference, String category, String currency, BigDecimal exchangeRate, CashMovementType type) {
+        this.type = type;
         this.id = id;
         this.companyId = companyId;
         this.date = date;
@@ -32,6 +40,16 @@ public class CashTransaction {
     public static CashTransaction create(CompanyId companyId, LocalDate date, String description, BigDecimal amount,
             String reference, String category, String currency, BigDecimal exchangeRate) {
         return new CashTransaction(UUID.randomUUID(), companyId, date, description, amount, reference, category, currency, exchangeRate);
+    }
+
+    public static CashTransaction create(CompanyId companyId, LocalDate date, String description, BigDecimal amount,
+            String reference, String category, String currency, BigDecimal exchangeRate, CashMovementType type) {
+        return new CashTransaction(UUID.randomUUID(), companyId, date, description, amount, reference, category,
+                currency, exchangeRate, type);
+    }
+
+    public CashMovementType getType() {
+        return type;
     }
 
     public UUID getId() {

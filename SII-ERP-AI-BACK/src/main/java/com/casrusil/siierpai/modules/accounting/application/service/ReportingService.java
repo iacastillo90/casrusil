@@ -2,6 +2,7 @@ package com.casrusil.siierpai.modules.accounting.application.service;
 
 import com.casrusil.siierpai.modules.accounting.domain.dto.IncomeStatementReportDTO;
 import com.casrusil.siierpai.modules.accounting.domain.model.Account;
+import com.casrusil.siierpai.modules.accounting.domain.model.AccountConstants;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountType;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntry;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntryLine;
@@ -56,10 +57,12 @@ public class ReportingService {
 
         // 3. Clasificación por línea:
         //    41xx (y el legado 3.1.01) → ingresos operacionales
+        //    4299 Ingresos por clasificar → aparte, hasta que se reclasifique
         //    otras 4xxx (42 "Otros ingresos", p. ej. un aporte de caja) → no operacionales
         //    51xx → costo de ventas; resto de 5xxx/6xxx → gastos de operación
         BigDecimal revenue = BigDecimal.ZERO;
         BigDecimal nonOperatingIncome = BigDecimal.ZERO;
+        BigDecimal unclassifiedIncome = BigDecimal.ZERO;
         BigDecimal costs = BigDecimal.ZERO;
         BigDecimal expenses = BigDecimal.ZERO;
         BigDecimal inventoryDebits = BigDecimal.ZERO;
@@ -76,6 +79,7 @@ public class ReportingService {
                 switch (category) {
                     case OPERATING_REVENUE -> revenue = revenue.add(credit.subtract(debit));
                     case NON_OPERATING_INCOME -> nonOperatingIncome = nonOperatingIncome.add(credit.subtract(debit));
+                    case UNCLASSIFIED_INCOME -> unclassifiedIncome = unclassifiedIncome.add(credit.subtract(debit));
                     case COST_OF_SALES -> costs = costs.add(debit.subtract(credit));
                     case OPERATING_EXPENSE -> expenses = expenses.add(debit.subtract(credit));
                     case INVENTORY -> inventoryDebits = inventoryDebits.add(debit);
@@ -92,7 +96,7 @@ public class ReportingService {
 
         BigDecimal grossProfit = revenue.subtract(costs);
         BigDecimal operatingIncome = grossProfit.subtract(expenses);
-        BigDecimal netIncome = operatingIncome.add(nonOperatingIncome);
+        BigDecimal netIncome = operatingIncome.add(nonOperatingIncome).add(unclassifiedIncome);
 
         // 4. Advertencias: el estado no inventa un costo de ventas, pero dice cuándo falta.
         List<String> warnings = new ArrayList<>();
@@ -101,6 +105,11 @@ public class ReportingService {
                     + formatMoney(inventoryDebits) + " a existencias (compras). Mientras no se registre la salida "
                     + "de mercaderías (asiento de costo de ventas) o se reclasifiquen las existencias por "
                     + "clasificar, la utilidad bruta y los márgenes quedan sobrestimados.");
+        }
+        if (unclassifiedIncome.signum() != 0) {
+            warnings.add("Hay " + formatMoney(unclassifiedIncome) + " en Ingresos por clasificar (4299): no se "
+                    + "cuentan como ingresos operacionales. Reclasifícalos con un asiento manual según su "
+                    + "naturaleza (venta, otro ingreso, aporte, traspaso).");
         }
         if (nonOperatingIncome.signum() != 0) {
             warnings.add("Se informan " + formatMoney(nonOperatingIncome) + " de ingresos no operacionales "
@@ -133,12 +142,13 @@ public class ReportingService {
                 calculateMargin(grossProfit, revenue),
                 warnings,
                 calculateMargin(operatingIncome, revenue),
-                buildBreakdown(resultEntries, accountMap, Set.of(Category.NON_OPERATING_INCOME)));
+                buildBreakdown(resultEntries, accountMap, Set.of(Category.NON_OPERATING_INCOME)),
+                unclassifiedIncome);
     }
 
     /** Rubro del estado de resultados de una línea. */
     enum Category {
-        OPERATING_REVENUE, NON_OPERATING_INCOME, COST_OF_SALES, OPERATING_EXPENSE, INVENTORY, OTHER
+        OPERATING_REVENUE, NON_OPERATING_INCOME, UNCLASSIFIED_INCOME, COST_OF_SALES, OPERATING_EXPENSE, INVENTORY, OTHER
     }
 
     static Category classify(String code, Account account) {
@@ -147,6 +157,9 @@ public class ReportingService {
         }
         if (code.startsWith("41") || code.startsWith("4.1") || code.startsWith("3.1.01")) {
             return Category.OPERATING_REVENUE;
+        }
+        if (code.equals(AccountConstants.INGRESOS_POR_CLASIFICAR)) {
+            return Category.UNCLASSIFIED_INCOME;
         }
         if (code.startsWith("4")) {
             return Category.NON_OPERATING_INCOME;

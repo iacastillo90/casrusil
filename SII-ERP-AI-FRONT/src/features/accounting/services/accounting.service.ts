@@ -18,9 +18,11 @@ export interface IncomeStatement {
     adminExpenses: number;
     /** Resultado operacional = utilidad bruta − gastos de operación. */
     operatingIncome: number;
-    /** Ingresos no operacionales (cuentas 42, p. ej. un aporte de caja). */
+    /** Ingresos no operacionales (cuentas 42). */
     nonOperatingIncome: number;
-    /** Utilidad neta = resultado operacional + ingresos no operacionales. */
+    /** Saldo de 4299 Ingresos por clasificar: aparte hasta que el contador lo reclasifique. */
+    unclassifiedIncome: number;
+    /** Utilidad neta = resultado operacional + no operacionales + ingresos por clasificar. */
     netIncome: number;
     /** Margen bruto %: utilidad bruta / ingresos operacionales. */
     grossMargin: number;
@@ -39,6 +41,7 @@ interface IncomeStatementApiResponse {
     totalOperatingExpenses: number;
     operatingIncome?: number | null;
     nonOperatingIncome?: number | null;
+    unclassifiedIncome?: number | null;
     netIncome: number;
     grossMargin?: number | null;
     operatingMargin?: number | null;
@@ -271,6 +274,7 @@ export const accountingService = {
             adminExpenses: num(data.totalOperatingExpenses),
             operatingIncome: num(data.operatingIncome),
             nonOperatingIncome: num(data.nonOperatingIncome),
+            unclassifiedIncome: num(data.unclassifiedIncome),
             netIncome: num(data.netIncome),
             grossMargin: num(data.grossMargin),
             operatingMargin: num(data.operatingMargin),
