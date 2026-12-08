@@ -43,7 +43,7 @@ class PeriodCloseReconciliationTest {
         var findings = service.inspect(company, period);
 
         assertThat(findings.warnings()).anyMatch(w -> w.equals(
-                "Conciliación bancaria: 2 de 3 movimientos del período sin conciliar (por $165990)."));
+                "Conciliación bancaria: 2 de 3 movimientos del período sin conciliar (por $165.990)."));
         assertThat(findings.blocking()).noneMatch(b -> b.contains("Conciliación"));
     }
 

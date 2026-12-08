@@ -43,7 +43,7 @@ class TreasuryCashEntriesEndpointTest {
     void postCashEntriesPluralShouldRegisterMovement() throws Exception {
         CompanyId companyId = CompanyId.random();
         var request = new TreasuryController.CashEntryRequest(LocalDate.now(), "Venta caja",
-                new BigDecimal("1000"), "ref", "SALES_CASH", "CLP", BigDecimal.ONE);
+                new BigDecimal("1000"), "ref", "SALES_CASH", "CLP", BigDecimal.ONE, null);
 
         var response = ScopedValue.where(CompanyContext.COMPANY_ID, companyId).call(() -> controller.recordCashEntryPlural(request));
 

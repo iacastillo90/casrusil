@@ -37,7 +37,13 @@ public record IncomeStatementReportDTO(
         /** Margen operacional % = resultado operacional / ingresos operacionales. */
         BigDecimal operatingMargin,
         /** Ingresos no operacionales (42) por cuenta. */
-        List<CategoryBreakdown> nonOperatingBreakdown
+        List<CategoryBreakdown> nonOperatingBreakdown,
+        /**
+         * Saldo de 4299 Ingresos por clasificar: no es ingreso operacional ni no operacional
+         * hasta que el contador lo reclasifique. Se muestra aparte y sí entra en la utilidad
+         * neta (el dinero entró), con una advertencia.
+         */
+        BigDecimal unclassifiedIncome
 ) {
     public record PeriodDTO(java.time.LocalDate from, java.time.LocalDate to) {
     }

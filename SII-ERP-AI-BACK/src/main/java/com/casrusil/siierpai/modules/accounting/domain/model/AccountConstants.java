@@ -37,6 +37,12 @@ public final class AccountConstants {
     public static final String VENTAS_NACIONALES = "410101";
     public static final String VENTAS_EXENTAS = "410102";
     public static final String OTROS_INGRESOS = "4201";
+    /**
+     * Ingresos por clasificar: cuenta transitoria de los ingresos de caja sin naturaleza
+     * definida. El contador la reclasifica con un asiento manual; no es ingreso
+     * operacional ni se informa como tal en el estado de resultados.
+     */
+    public static final String INGRESOS_POR_CLASIFICAR = "4299";
 
     // ========== GASTOS ==========
     public static final String GASTOS_GENERALES = "5298";

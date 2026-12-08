@@ -150,6 +150,12 @@ export default function IncomeStatementPage() {
                                         label="(+) Ingresos no operacionales"
                                         value={data.nonOperatingIncome}
                                     />
+                                    {data.unclassifiedIncome !== 0 && (
+                                        <DetailRow
+                                            label="(+) Ingresos por clasificar (pendientes de reclasificar)"
+                                            value={data.unclassifiedIncome}
+                                        />
+                                    )}
                                     <tr className="border-t-2 bg-muted font-semibold">
                                         <td className="p-4 text-base">Utilidad neta (antes de impuesto)</td>
                                         <td

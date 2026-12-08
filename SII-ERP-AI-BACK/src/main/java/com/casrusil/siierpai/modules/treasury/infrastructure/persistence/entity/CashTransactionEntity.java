@@ -43,6 +43,10 @@ public class CashTransactionEntity {
     @Column(name = "exchange_rate", nullable = false)
     private BigDecimal exchangeRate;
 
+    /** TRASPASO_BANCO, INGRESO o EGRESO; null en los movimientos anteriores a V18. */
+    @Column(name = "movement_type", length = 20)
+    private String movementType;
+
     public CashTransactionEntity() {
     }
 
@@ -57,6 +61,20 @@ public class CashTransactionEntity {
         this.category = category;
         this.currency = currency;
         this.exchangeRate = exchangeRate;
+    }
+
+    public CashTransactionEntity(UUID id, UUID companyId, LocalDate date, String description, BigDecimal amount,
+            String reference, String category, String currency, BigDecimal exchangeRate, String movementType) {
+        this(id, companyId, date, description, amount, reference, category, currency, exchangeRate);
+        this.movementType = movementType;
+    }
+
+    public String getMovementType() {
+        return movementType;
+    }
+
+    public void setMovementType(String movementType) {
+        this.movementType = movementType;
     }
 
     public UUID getId() {

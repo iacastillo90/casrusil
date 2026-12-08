@@ -1,3 +1,4 @@
+import type { CashMovementType } from '../utils/cash-movement';
 import { api } from '@/lib/api';
 
 /** Punto diario de la proyección (B17 de #56): saldo, cobros y pagos que vencen ese día. */
@@ -39,6 +40,8 @@ export interface CashEntry {
     category?: string | null;
     currency?: string;
     exchangeRate?: number;
+    /** TRASPASO_BANCO, INGRESO o EGRESO; null en los movimientos anteriores al campo. */
+    type?: CashMovementType | null;
 }
 
 export interface CreateCashEntryRequest {
@@ -49,6 +52,8 @@ export interface CreateCashEntryRequest {
     category?: string | null;
     currency?: string;
     exchangeRate?: number;
+    /** Sin tipo, el backend lo deduce del signo (positivo = INGRESO, negativo = EGRESO). */
+    type?: CashMovementType;
 }
 
 export const treasuryService = {

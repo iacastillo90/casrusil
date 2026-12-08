@@ -17,22 +17,25 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Plus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useCreateCashEntry } from "../hooks/useTreasury";
-
-type MovementType = "INCOME" | "EXPENSE";
+import {
+    CASH_MOVEMENT_OPTIONS,
+    CashMovementOption,
+    toCashEntryPayload,
+} from "../utils/cash-movement";
 
 const getErrorMessage = (error: unknown): string =>
     error instanceof Error ? error.message : "Inténtalo nuevamente";
 
 export function CashEntryModal() {
     const [open, setOpen] = useState(false);
-    const [type, setType] = useState<MovementType>("INCOME");
+    const [option, setOption] = useState<CashMovementOption>("INGRESO");
     const [amount, setAmount] = useState("");
     const [description, setDescription] = useState("");
     const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
     const createCashEntry = useCreateCashEntry();
 
     const reset = () => {
-        setType("INCOME");
+        setOption("INGRESO");
         setAmount("");
         setDescription("");
         setDate(new Date().toISOString().slice(0, 10));
@@ -45,21 +48,21 @@ export function CashEntryModal() {
             return;
         }
 
-        // El backend guarda montos con signo: positivo = ingreso, negativo = egreso.
-        const signedAmount = type === "INCOME" ? parsedAmount : -parsedAmount;
+        // Monto con signo (positivo entra a la caja) y tipo, que decide el asiento.
+        const payload = toCashEntryPayload(option, parsedAmount);
 
         try {
             await createCashEntry.mutateAsync({
                 date,
                 description: description.trim(),
-                amount: signedAmount,
+                amount: payload.amount,
+                type: payload.type,
                 reference: null,
-                // Categoría genérica: el backend la mapea a "Otros ingresos/gastos".
                 category: "OTHER",
                 currency: "CLP",
                 exchangeRate: 1,
             });
-            toast.success(`Movimiento de ${type === "INCOME" ? "ingreso" : "egreso"} registrado.`);
+            toast.success(`${CASH_MOVEMENT_OPTIONS[option].label} registrado.`);
             reset();
             setOpen(false);
         } catch (error) {
@@ -80,20 +83,26 @@ export function CashEntryModal() {
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Nuevo Movimiento de Caja</DialogTitle>
-                    <DialogDescription>Registra un ingreso o egreso manual de tesorería.</DialogDescription>
+                    <DialogDescription>
+                        Registra un traspaso con el banco, un ingreso o un egreso de caja.
+                    </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 py-2">
                     <div className="grid gap-2">
-                        <Label>Tipo</Label>
-                        <Select value={type} onValueChange={(v) => setType(v as MovementType)}>
-                            <SelectTrigger>
+                        <Label htmlFor="cash-type">Tipo</Label>
+                        <Select value={option} onValueChange={(v) => setOption(v as CashMovementOption)}>
+                            <SelectTrigger id="cash-type">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="INCOME">Ingreso</SelectItem>
-                                <SelectItem value="EXPENSE">Egreso</SelectItem>
+                                {(Object.keys(CASH_MOVEMENT_OPTIONS) as CashMovementOption[]).map((key) => (
+                                    <SelectItem key={key} value={key}>
+                                        {CASH_MOVEMENT_OPTIONS[key].label}
+                                    </SelectItem>
+                                ))}
                             </SelectContent>
                         </Select>
+                        <p className="text-xs text-muted-foreground">{CASH_MOVEMENT_OPTIONS[option].help}</p>
                     </div>
                     <div className="grid gap-2">
                         <Label htmlFor="cash-amount">Monto (CLP)</Label>

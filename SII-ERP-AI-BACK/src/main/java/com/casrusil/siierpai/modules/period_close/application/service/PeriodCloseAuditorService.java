@@ -48,7 +48,8 @@ import java.util.UUID;
  * <ul>
  * <li>Documentos de un tipo sin regla contable (43, 46…): registrar con asiento
  * manual.</li>
- * <li>Saldo en cuentas "por clasificar" (110399, 5299).</li>
+ * <li>Saldo en cuentas "por clasificar" (110399 existencias, 5299 gastos, 4299
+ * ingresos), una advertencia por cuenta con el monto en pesos ("$500.000").</li>
  * <li>Conciliación bancaria: movimientos importados o sincronizados del período
  * que siguen sin conciliar (o que no hay movimientos para verificar).</li>
  * </ul>
@@ -57,8 +58,13 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class PeriodCloseAuditorService implements PeriodCloseUseCase {
 
-    private static final Set<String> TO_CLASSIFY = Set.of(AccountConstants.EXISTENCIAS_POR_CLASIFICAR,
-            AccountConstants.GASTOS_POR_CLASIFICAR);
+    /** Cuentas "por clasificar", en el orden de las advertencias, con su nombre. */
+    private static final java.util.Map<String, String> TO_CLASSIFY = new java.util.LinkedHashMap<>();
+    static {
+        TO_CLASSIFY.put(AccountConstants.EXISTENCIAS_POR_CLASIFICAR, "Existencias por clasificar");
+        TO_CLASSIFY.put(AccountConstants.GASTOS_POR_CLASIFICAR, "Gastos por clasificar");
+        TO_CLASSIFY.put(AccountConstants.INGRESOS_POR_CLASIFICAR, "Ingresos por clasificar");
+    }
 
     private final PeriodAuditLogRepositoryPort auditLogRepository;
     private final AiIntegrationService aiIntegrationService;
@@ -179,7 +185,7 @@ public class PeriodCloseAuditorService implements PeriodCloseUseCase {
                     + String.join(", ", unsupported.subList(0, Math.min(10, unsupported.size()))));
         }
 
-        BigDecimal toClassify = BigDecimal.ZERO;
+        java.util.Map<String, BigDecimal> toClassify = new java.util.LinkedHashMap<>();
         for (AccountingEntry entry : entries) {
             if (entry.getType() == EntryType.CLOSING) {
                 continue;
@@ -195,8 +201,12 @@ public class PeriodCloseAuditorService implements PeriodCloseUseCase {
                     blocking.add("Asiento " + entry.getShortId() + " (" + entry.getEntryDate()
                             + ") usa la cuenta " + line.accountCode() + ", que no existe o está inactiva.");
                 }
-                if (TO_CLASSIFY.contains(line.accountCode())) {
-                    toClassify = toClassify.add(line.debit()).subtract(line.credit());
+                if (TO_CLASSIFY.containsKey(line.accountCode())) {
+                    // Saldo en su lado natural: los ingresos por el haber, el resto por el debe.
+                    BigDecimal natural = AccountConstants.INGRESOS_POR_CLASIFICAR.equals(line.accountCode())
+                            ? line.credit().subtract(line.debit())
+                            : line.debit().subtract(line.credit());
+                    toClassify.merge(line.accountCode(), natural, BigDecimal::add);
                 }
             }
             if (debit.compareTo(credit) != 0) {
@@ -204,12 +214,22 @@ public class PeriodCloseAuditorService implements PeriodCloseUseCase {
                         + debit.toPlainString() + " ≠ haber " + credit.toPlainString() + ".");
             }
         }
-        if (toClassify.signum() != 0) {
-            warnings.add("Hay $" + toClassify.toPlainString()
-                    + " en cuentas por clasificar (110399 / 5299): reclasifica con un asiento manual.");
+        for (var account : TO_CLASSIFY.entrySet()) {
+            BigDecimal balance = toClassify.getOrDefault(account.getKey(), BigDecimal.ZERO);
+            if (balance.signum() != 0) {
+                warnings.add("Hay " + clp(balance) + " en " + account.getValue() + " (" + account.getKey()
+                        + "): reclasifica con un asiento manual según su naturaleza.");
+            }
         }
         warnings.add(reconciliationWarning(companyId, start, end));
         return new Findings(blocking, warnings);
+    }
+
+    /** Pesos chilenos con separador de miles ("$500.000"). */
+    static String clp(BigDecimal amount) {
+        java.text.NumberFormat format = java.text.NumberFormat.getIntegerInstance(
+                java.util.Locale.forLanguageTag("es-CL"));
+        return "$" + format.format(amount.setScale(0, java.math.RoundingMode.HALF_UP));
     }
 
     /**
@@ -241,8 +261,7 @@ public class PeriodCloseAuditorService implements PeriodCloseUseCase {
                 .map(t -> t.getAmount() == null ? java.math.BigDecimal.ZERO : t.getAmount().abs())
                 .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
         return "Conciliación bancaria: " + pending.size() + " de " + inPeriod.size()
-                + " movimientos del período sin conciliar (por $" + amount.setScale(0, java.math.RoundingMode.HALF_UP)
-                .toPlainString() + ").";
+                + " movimientos del período sin conciliar (por " + clp(amount) + ").";
     }
 
     private static String docRef(Invoice invoice) {

@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { RefreshCw, Wallet } from "lucide-react";
 import { formatCLP, formatDate } from "@/lib/formatters";
 import { useCashEntries } from "../hooks/useTreasury";
+import { cashMovementLabel } from "../utils/cash-movement";
 
 /** Código de categoría del backend → texto para el usuario (F26). */
 const CATEGORY_LABELS: Record<string, string> = {
@@ -68,6 +69,7 @@ export function CashEntriesList() {
                                 <tr className="border-b text-xs uppercase text-muted-foreground">
                                     <th className="px-3 py-2 text-left font-medium">Fecha</th>
                                     <th className="px-3 py-2 text-left font-medium">Descripción</th>
+                                    <th className="px-3 py-2 text-left font-medium">Tipo</th>
                                     <th className="px-3 py-2 text-left font-medium">Categoría</th>
                                     <th className="px-3 py-2 text-right font-medium">Monto</th>
                                 </tr>
@@ -77,6 +79,9 @@ export function CashEntriesList() {
                                     <tr key={entry.id} className="border-b last:border-0">
                                         <td className="px-3 py-2 text-muted-foreground">{formatDate(entry.date)}</td>
                                         <td className="px-3 py-2 font-medium">{entry.description}</td>
+                                        <td className="px-3 py-2 text-muted-foreground">
+                                            {cashMovementLabel(entry.type, entry.amount)}
+                                        </td>
                                         <td className="px-3 py-2 text-muted-foreground">{categoryLabel(entry.category)}</td>
                                         <td
                                             className={`px-3 py-2 text-right font-semibold ${

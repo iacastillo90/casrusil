@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import com.casrusil.siierpai.modules.accounting.application.service.CashFlowProjectionService;
 import com.casrusil.siierpai.modules.accounting.application.service.FinancialRatiosService;
 import com.casrusil.siierpai.modules.treasury.application.service.CashManagementService;
+import com.casrusil.siierpai.modules.treasury.domain.model.CashMovementType;
 import com.casrusil.siierpai.modules.treasury.domain.model.CashTransaction;
 import com.casrusil.siierpai.modules.treasury.domain.port.in.TreasuryAiPredictorUseCase;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
@@ -107,14 +108,23 @@ public class TreasuryController {
     }
 
     private CashTransaction toCashTransaction(CashEntryRequest request) {
+        // Sin tipo (clientes anteriores al campo) se deduce del signo del monto; un tipo
+        // desconocido o que no calza con el signo responde 400 con el motivo.
+        CashMovementType type = CashMovementType.resolve(request.type(), request.amount());
         return CashTransaction.create(
                 CompanyContext.requireCompanyId(), request.date(), request.description(),
                 request.amount(), request.reference(), request.category(),
                 request.currency() != null ? request.currency() : "CLP",
-                request.exchangeRate() != null ? request.exchangeRate() : BigDecimal.ONE);
+                request.exchangeRate() != null ? request.exchangeRate() : BigDecimal.ONE,
+                type);
     }
 
+    /**
+     * Movimiento de caja. {@code amount} con signo: positivo entra a la caja, negativo sale.
+     * {@code type} (opcional): TRASPASO_BANCO (entre banco y caja, no es ingreso ni gasto),
+     * INGRESO o EGRESO. Sin tipo: INGRESO si el monto es positivo, EGRESO si es negativo.
+     */
     public record CashEntryRequest(LocalDate date, String description, BigDecimal amount, String reference,
-            String category, String currency, BigDecimal exchangeRate) {
+            String category, String currency, BigDecimal exchangeRate, String type) {
     }
 }
