@@ -10,12 +10,41 @@ export interface ReportItem {
 
 export type ReportType = 'sales' | 'purchases' | 'balance';
 
-interface InvoiceApiResponse {
+export interface InvoiceApiResponse {
     folio?: number | string;
     date?: string;
+    issuerRut?: string;
     receiverRut?: string;
+    /** Razón social de la contraparte (la del proveedor en una compra, la del cliente en una venta). */
+    businessName?: string;
     totalAmount?: number;
     transactionType?: 'SALE' | 'PURCHASE';
+}
+
+/**
+ * RUT y nombre de la contraparte del libro. En una compra la contraparte es el
+ * emisor (el proveedor); en una venta, el receptor. Antes el libro de compras
+ * mostraba `receiverRut`, que en una compra es la propia empresa (F30).
+ */
+export function counterpartOf(invoice: InvoiceApiResponse): { rut: string; name: string } {
+    const purchase = invoice.transactionType === 'PURCHASE';
+    return {
+        rut: (purchase ? invoice.issuerRut : invoice.receiverRut) ?? '',
+        name: invoice.businessName?.trim() ?? '',
+    };
+}
+
+export function toReportItem(invoice: InvoiceApiResponse): ReportItem {
+    const purchase = invoice.transactionType === 'PURCHASE';
+    const { rut, name } = counterpartOf(invoice);
+    const counterpart = [rut, name].filter(Boolean).join(' ');
+    return {
+        date: invoice.date ?? '',
+        description: `${purchase ? 'Compra' : 'Venta'} folio #${invoice.folio ?? 'S/N'}${
+            counterpart ? ` — ${counterpart}` : ''
+        }`,
+        amount: Number(invoice.totalAmount ?? 0),
+    };
 }
 
 const fetchInvoices = async (kind: 'SALE' | 'PURCHASE'): Promise<ReportItem[]> => {
@@ -26,13 +55,7 @@ const fetchInvoices = async (kind: 'SALE' | 'PURCHASE'): Promise<ReportItem[]> =
                 ? invoice.transactionType === 'PURCHASE'
                 : invoice.transactionType !== 'PURCHASE',
         )
-        .map((invoice) => ({
-            date: invoice.date ?? '',
-            description: `${kind === 'PURCHASE' ? 'Compra' : 'Venta'} folio #${invoice.folio ?? 'S/N'}${
-                invoice.receiverRut ? ` — ${invoice.receiverRut}` : ''
-            }`,
-            amount: Number(invoice.totalAmount ?? 0),
-        }));
+        .map(toReportItem);
 };
 
 /**
