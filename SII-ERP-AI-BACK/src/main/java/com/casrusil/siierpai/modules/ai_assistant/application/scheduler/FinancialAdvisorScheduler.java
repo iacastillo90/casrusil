@@ -107,6 +107,16 @@ public class FinancialAdvisorScheduler {
         // 3. Generar análisis con IA
         String advice = chatLanguageModel.generate(prompt);
 
+        // 3b. P5: ningún monto sin respaldo sale por correo. Si el modelo escribió una
+        // cifra que no está en el contexto real, no se envía el briefing.
+        var check = com.casrusil.siierpai.modules.ai_assistant.domain.service.AmountVerifier
+                .verify(advice, java.util.List.of(), java.util.List.of(financialContext));
+        if (!check.ok()) {
+            logger.warn("Briefing de {} no enviado: montos sin respaldo en los datos {}", company.getRazonSocial(),
+                    check.unverified());
+            return;
+        }
+
         // 4. Enviar correo
         String recipientEmail = company.getEmail() != null ? company.getEmail() : adminEmail;
         String subject = String.format("📊 Briefing Financiero: %s - %s",
@@ -141,7 +151,8 @@ public class FinancialAdvisorScheduler {
                 </html>
                 """,
                 company.getRazonSocial(),
-                advice.replace("\n", "<br/>"));
+                // El texto del modelo se escapa: nunca se inyecta HTML generado por la IA.
+                org.springframework.web.util.HtmlUtils.htmlEscape(advice).replace("\n", "<br/>"));
 
         emailService.sendEmail(recipientEmail, subject, body);
         logger.info("✉️ Briefing enviado a: {}", recipientEmail);

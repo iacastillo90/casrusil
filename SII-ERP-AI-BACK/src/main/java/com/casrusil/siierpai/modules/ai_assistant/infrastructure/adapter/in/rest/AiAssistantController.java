@@ -1,6 +1,8 @@
 package com.casrusil.siierpai.modules.ai_assistant.infrastructure.adapter.in.rest;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 import com.casrusil.siierpai.modules.ai_assistant.application.service.ConversationService;
 import com.casrusil.siierpai.modules.ai_assistant.domain.model.Conversation;
@@ -11,10 +13,13 @@ import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Controlador REST para el Asistente de IA Financiero.
@@ -29,6 +34,8 @@ import java.util.UUID;
  * <li>{@code POST /api/v1/ai/conversations}: Iniciar nueva conversación.</li>
  * <li>{@code POST /api/v1/ai/conversations/{id}/messages}: Enviar mensaje al
  * asistente.</li>
+ * <li>{@code POST /api/v1/ai/conversations/{id}/actions/{actionId}/approve|reject}:
+ * aprobación humana de una acción de escritura propuesta por el asistente.</li>
  * </ul>
  * 
  * @see ConversationService
@@ -58,7 +65,37 @@ public class AiAssistantController {
     public ResponseEntity<Message> sendMessage(
             @PathVariable UUID conversationId,
             @Valid @RequestBody SendMessageRequest request) {
-        return ResponseEntity.ok(conversationService.sendMessage(conversationId, getCurrentUserId(), request.content()));
+        return ResponseEntity.ok(conversationService.sendMessage(conversationId, getCurrentUserId(),
+                currentRoles(), request.content()));
+    }
+
+    /**
+     * Aprobación humana: ejecuta la acción de escritura que el asistente propuso.
+     * Solo el autor de la conversación, en su empresa y con un rol que pueda hacer la acción.
+     */
+    @PostMapping("/conversations/{conversationId}/actions/{actionId}/approve")
+    public ResponseEntity<Message> approveAction(@PathVariable UUID conversationId, @PathVariable UUID actionId) {
+        return ResponseEntity.ok(conversationService.approveAction(conversationId, actionId, getCurrentUserId(),
+                currentRoles()));
+    }
+
+    /** Rechaza la acción propuesta: no se ejecuta nada. */
+    @PostMapping("/conversations/{conversationId}/actions/{actionId}/reject")
+    public ResponseEntity<Message> rejectAction(@PathVariable UUID conversationId, @PathVariable UUID actionId) {
+        return ResponseEntity.ok(conversationService.rejectAction(conversationId, actionId, getCurrentUserId()));
+    }
+
+    /** Roles del usuario autenticado, sin el prefijo ROLE_. */
+    private static Set<String> currentRoles() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
+            return Set.of();
+        }
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(a -> a != null && a.startsWith("ROLE_"))
+                .map(a -> a.substring("ROLE_".length()))
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     /**
@@ -75,6 +112,6 @@ public class AiAssistantController {
                 "Verifica que el endpoint esté correctamente autenticado.");
     }
 
-    public record SendMessageRequest(String content) {
+    public record SendMessageRequest(@NotBlank @Size(max = 4000) String content) {
     }
 }
