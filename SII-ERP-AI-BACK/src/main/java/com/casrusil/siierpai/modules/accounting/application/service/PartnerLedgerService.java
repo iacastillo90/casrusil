@@ -150,24 +150,43 @@ public class PartnerLedgerService {
      * documentos más antiguos primero.
      */
     private static List<Open> openDocuments(List<Movement> movements) {
-        BigDecimal credits = movements.stream()
-                .map(Movement::amount)
-                .filter(a -> a.signum() < 0)
-                .map(BigDecimal::negate)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // 1) Pagos registrados contra una factura (referenceType PAYMENT): rebajan esa factura.
+        Map<UUID, BigDecimal> targeted = new java.util.HashMap<>();
+        BigDecimal credits = BigDecimal.ZERO;
+        for (Movement m : movements) {
+            if (m.amount().signum() >= 0) {
+                continue;
+            }
+            if (m.appliesTo() != null) {
+                targeted.merge(m.appliesTo(), m.amount().negate(), BigDecimal::add);
+            } else {
+                credits = credits.add(m.amount().negate());
+            }
+        }
+        // 2) El resto de los abonos (y lo pagado de más sobre una factura) va FIFO.
         List<Open> open = new ArrayList<>();
         for (Movement m : movements) { // ya vienen ordenados por fecha
             if (m.amount().signum() <= 0) {
                 continue;
             }
-            BigDecimal applied = credits.min(m.amount());
+            BigDecimal remaining = m.amount();
+            if (m.invoiceId() != null && targeted.containsKey(m.invoiceId())) {
+                BigDecimal own = targeted.remove(m.invoiceId()).min(remaining);
+                remaining = remaining.subtract(own);
+            }
+            open.add(new Open(m, remaining));
+        }
+        credits = credits.add(targeted.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add));
+        List<Open> result = new ArrayList<>();
+        for (Open o : open) {
+            BigDecimal applied = credits.min(o.remaining());
             credits = credits.subtract(applied);
-            BigDecimal remaining = m.amount().subtract(applied);
+            BigDecimal remaining = o.remaining().subtract(applied);
             if (remaining.signum() > 0) {
-                open.add(new Open(m, remaining));
+                result.add(new Open(o.doc(), remaining));
             }
         }
-        return open;
+        return result;
     }
 
     private static String status(Movement m, LocalDate today) {
@@ -178,7 +197,8 @@ public class PartnerLedgerService {
     }
 
     private record Movement(UUID entryId, LocalDate date, String description, BigDecimal amount,
-            String partnerName, boolean isDocument, LocalDate dueDate, String dueDateSource) {
+            String partnerName, boolean isDocument, LocalDate dueDate, String dueDateSource,
+            UUID invoiceId, UUID appliesTo) {
     }
 
     private record Ledger(LocalDate today, Map<String, List<Movement>> customers,
@@ -246,8 +266,17 @@ public class PartnerLedgerService {
         String description = invoice != null && invoice.getType() != null
                 ? invoice.getType().getDescription() + " #" + invoice.getFolio()
                 : entry.getDescription();
+        // Un pago registrado (PartnerPaymentService) referencia su factura.
+        UUID appliesTo = null;
+        if (PartnerPaymentService.REFERENCE_TYPE.equals(entry.getReferenceType()) && entry.getReferenceId() != null) {
+            try {
+                appliesTo = UUID.fromString(entry.getReferenceId());
+            } catch (IllegalArgumentException ignored) {
+                // referencia no es un id de factura: se aplica FIFO
+            }
+        }
         return new Movement(entry.getId(), entry.getEntryDate(), description, amount, entry.getTaxPayerName(),
-                isDocument, dueDate, dueSource);
+                isDocument, dueDate, dueSource, isDocument ? invoice.getId() : null, appliesTo);
     }
 
     private static boolean startsWithAny(String code, Set<String> prefixes) {
