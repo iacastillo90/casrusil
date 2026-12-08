@@ -34,6 +34,12 @@ public class PurchaseOrderEntity {
     @Column(name = "total_amount", nullable = false)
     private BigDecimal totalAmount;
 
+    @Column(name = "received_at")
+    private java.time.LocalDateTime receivedAt;
+
+    @Column(name = "accounting_entry_id")
+    private UUID accountingEntryId;
+
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @JoinColumn(name = "purchase_order_id")
     private List<PurchaseOrderLineEntity> lines;
@@ -71,6 +77,10 @@ public class PurchaseOrderEntity {
     public void setStatus(String status) { this.status = status; }
     public BigDecimal getTotalAmount() { return totalAmount; }
     public void setTotalAmount(BigDecimal totalAmount) { this.totalAmount = totalAmount; }
+    public java.time.LocalDateTime getReceivedAt() { return receivedAt; }
+    public void setReceivedAt(java.time.LocalDateTime receivedAt) { this.receivedAt = receivedAt; }
+    public UUID getAccountingEntryId() { return accountingEntryId; }
+    public void setAccountingEntryId(UUID accountingEntryId) { this.accountingEntryId = accountingEntryId; }
     public List<PurchaseOrderLineEntity> getLines() { return lines; }
     public void setLines(List<PurchaseOrderLineEntity> lines) { this.lines = lines; }
 }

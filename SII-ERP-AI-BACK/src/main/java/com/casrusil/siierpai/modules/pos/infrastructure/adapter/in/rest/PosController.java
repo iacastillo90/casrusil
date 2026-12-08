@@ -66,14 +66,23 @@ public class PosController {
 
     @GetMapping("/transactions")
     public ResponseEntity<List<PosTransaction>> getTransactions() {
-        CompanyId companyId = CompanyContext.getCompanyId();
+        CompanyId companyId = CompanyContext.requireCompanyId();
         return ResponseEntity.ok(posUseCase.getTransactionsByCompany(companyId));
     }
 
+    /**
+     * Registra una venta: descuenta stock, emite la boleta (DTE 39) y genera el
+     * asiento en una sola transacción. Sin stock, sin CAF de boletas o sin
+     * perfil de empresa responde 400/422 y no registra nada.
+     */
     @PostMapping("/transactions")
     public ResponseEntity<PosTransaction> registerSale(@Valid @RequestBody RegisterSaleRequest request) {
-        CompanyId companyId = CompanyContext.getCompanyId();
-        
+        CompanyId companyId = CompanyContext.requireCompanyId();
+        if (request.items() == null || request.items().isEmpty()) {
+            throw new com.casrusil.siierpai.shared.domain.exception.UnprocessableEntityException(
+                    "La venta no tiene productos");
+        }
+
         List<PosTransactionItem> items = request.items().stream()
                 .map(i -> new PosTransactionItem(UUID.randomUUID(), i.productId(), i.productName(), i.quantity(), i.unitPrice()))
                 .collect(Collectors.toList());
@@ -82,12 +91,23 @@ public class PosController {
         return ResponseEntity.ok(transaction);
     }
 
+    /**
+     * Las ventas se completan al registrarse (stock, boleta y asiento en la
+     * misma transacción). Responde cuántas ventas antiguas siguen pendientes,
+     * sin procesarlas.
+     */
     @PostMapping("/sync")
-    public ResponseEntity<Void> syncPendingTransactions() {
-        CompanyId companyId = CompanyContext.getCompanyId();
-        posUseCase.syncPendingTransactions(companyId);
-        return ResponseEntity.ok().build();
+    public ResponseEntity<SyncResponse> syncPendingTransactions() {
+        CompanyId companyId = CompanyContext.requireCompanyId();
+        int pending = posUseCase.syncPendingTransactions(companyId);
+        String message = pending == 0
+                ? "No hay ventas pendientes: cada venta emite su boleta y su asiento al registrarse."
+                : pending + " ventas anteriores a la integración siguen sin boleta ni asiento; "
+                        + "revísalas con el contador, no se procesan automáticamente.";
+        return ResponseEntity.ok(new SyncResponse(pending, message));
     }
+
+    public record SyncResponse(int legacyPending, String message) {}
 
     public record RegisterSaleRequest(
             String posTerminalId,

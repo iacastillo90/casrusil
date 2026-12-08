@@ -71,7 +71,13 @@ public class InventoryServiceImpl implements InventoryUseCase {
         productRepository.deleteByIdAndCompanyId(id, companyId);
     }
 
+    /**
+     * Transaccional: la búsqueda por id bloquea la fila (PESSIMISTIC_WRITE) y sin
+     * transacción Hibernate la rechaza ("Query requires transaction"), lo que
+     * hacía responder 500 a GET /inventory/products/{id}.
+     */
     @Override
+    @Transactional
     public ProductResponse getProduct(Long id, String companyId) {
         return productRepository.findByIdAndCompanyId(id, companyId)
                 .map(this::mapToResponse)
@@ -128,7 +134,10 @@ public class InventoryServiceImpl implements InventoryUseCase {
         } else if (request.getType() == MovementType.OUT) {
             BigDecimal currentStock = product.getCurrentStock() != null ? product.getCurrentStock() : BigDecimal.ZERO;
             if (currentStock.compareTo(request.getQuantity()) < 0) {
-                throw new RuntimeException("Insufficient stock");
+                throw new com.casrusil.siierpai.shared.domain.exception.BusinessValidationException(
+                        "Stock insuficiente de " + product.getName() + " (" + product.getSku() + "): disponible "
+                                + currentStock.stripTrailingZeros().toPlainString() + ", solicitado "
+                                + request.getQuantity().stripTrailingZeros().toPlainString());
             }
             product.setCurrentStock(currentStock.subtract(request.getQuantity()));
             // Average cost remains the same on OUT movements for PMP

@@ -39,8 +39,15 @@ public class BankTransactionRepositoryAdapter implements BankTransactionReposito
                 .collect(Collectors.toList());
     }
 
+    @Override
+    public boolean existsByCompanyAndAccountAndTransactionId(CompanyId companyId, String accountNumber,
+            String transactionId) {
+        return jpaRepository.existsByCompanyIdAndAccountNumberAndTransactionId(companyId.value(), accountNumber,
+                transactionId);
+    }
+
     private BankTransactionEntity toEntity(BankTransaction domain) {
-        return new BankTransactionEntity(
+        BankTransactionEntity entity = new BankTransactionEntity(
                 domain.getId(),
                 domain.getCompanyId().value(),
                 domain.getBankName(),
@@ -51,6 +58,9 @@ public class BankTransactionRepositoryAdapter implements BankTransactionReposito
                 domain.getAmount(),
                 domain.getStatus()
         );
+        entity.setSource(domain.getSource());
+        entity.setReconciledEntryId(domain.getReconciledEntryId());
+        return entity;
     }
 
     private BankTransaction toDomain(BankTransactionEntity entity) {
@@ -63,7 +73,9 @@ public class BankTransactionRepositoryAdapter implements BankTransactionReposito
                 entity.getTransactionDate(),
                 entity.getDescription(),
                 entity.getAmount(),
-                entity.getStatus()
+                entity.getStatus(),
+                entity.getSource(),
+                entity.getReconciledEntryId()
         );
     }
 }

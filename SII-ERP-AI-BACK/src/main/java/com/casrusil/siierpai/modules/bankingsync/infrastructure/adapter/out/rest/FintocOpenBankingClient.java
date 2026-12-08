@@ -29,12 +29,18 @@ public class FintocOpenBankingClient implements OpenBankingClient {
     }
 
     @Override
+    public boolean isConfigured() {
+        return fintocApiKey != null && !fintocApiKey.isBlank() && !"default_key".equals(fintocApiKey);
+    }
+
+    @Override
     public List<BankTransaction> fetchTransactions(CompanyId companyId, String bankName, String accountNumber) {
         logger.info("Fetching real transactions from Fintoc for account {} at {}", accountNumber, bankName);
         
-        if ("default_key".equals(fintocApiKey)) {
-            logger.warn("Fintoc API Key not configured. Integration would fail in production.");
-            throw new RuntimeException("Fintoc API key not configured for real integration");
+        if (!isConfigured()) {
+            throw new com.casrusil.siierpai.shared.domain.exception.UnprocessableEntityException(
+                    "La sincronización automática con el banco no está configurada en este servidor. "
+                            + "Importa la cartola en CSV.");
         }
         
         try {
@@ -71,7 +77,10 @@ public class FintocOpenBankingClient implements OpenBankingClient {
                 
         } catch (Exception e) {
             logger.error("Failed to fetch Fintoc transactions", e);
-            throw new RuntimeException("Error communicating with Fintoc API", e);
+            // Sin el error crudo del proveedor: el detalle queda en el log.
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+                    "El banco no respondió a la sincronización. Intenta más tarde o importa la cartola en CSV.");
         }
     }
     

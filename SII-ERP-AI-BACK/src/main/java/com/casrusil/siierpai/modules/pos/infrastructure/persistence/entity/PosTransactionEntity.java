@@ -34,6 +34,15 @@ public class PosTransactionEntity {
     @Column(name = "status", nullable = false)
     private String status;
 
+    @Column(name = "boleta_invoice_id")
+    private UUID boletaInvoiceId;
+
+    @Column(name = "boleta_folio")
+    private Long boletaFolio;
+
+    @Column(name = "accounting_entry_id")
+    private UUID accountingEntryId;
+
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @JoinColumn(name = "pos_transaction_id")
     private List<PosTransactionItemEntity> items;
@@ -68,6 +77,12 @@ public class PosTransactionEntity {
     public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public UUID getBoletaInvoiceId() { return boletaInvoiceId; }
+    public void setBoletaInvoiceId(UUID boletaInvoiceId) { this.boletaInvoiceId = boletaInvoiceId; }
+    public Long getBoletaFolio() { return boletaFolio; }
+    public void setBoletaFolio(Long boletaFolio) { this.boletaFolio = boletaFolio; }
+    public UUID getAccountingEntryId() { return accountingEntryId; }
+    public void setAccountingEntryId(UUID accountingEntryId) { this.accountingEntryId = accountingEntryId; }
     public List<PosTransactionItemEntity> getItems() { return items; }
     public void setItems(List<PosTransactionItemEntity> items) { this.items = items; }
 }
