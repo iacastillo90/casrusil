@@ -177,10 +177,34 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
-          cache-dependency-path: |
-            SII-ERP-AI-BACK/**/*.gradle
-            SII-ERP-AI-BACK/gradle/wrapper/gradle-wrapper.properties
+
+      # Caché de dependencias de Gradle. La de setup-java (cache: gradle) no alcanzaba:
+      # con un "hit" no vuelve a guardar, así que las dependencias nuevas o los rangos
+      # dinámicos se bajaban de Maven Central en cada corrida (429 del 2026-12-08).
+      # setup-gradle guarda una entrada nueva cuando cambia el contenido; se habilita la
+      # escritura fuera de main porque las E2E corren por dispatch en ramas e integracion.
+      - name: Caché de Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+          add-job-summary: never
+
+      - name: Descargar dependencias y compilar (reintento ante 429)
+        working-directory: SII-ERP-AI-BACK
+        run: |
+          chmod +x gradlew
+          # Gradle reintenta cada descarga (max.tentatives, con espera creciente) y, si
+          # Maven Central sigue limitando, se reintenta el build completo con pausa.
+          for attempt in 1 2 3 4; do
+            if ./gradlew bootJar -x test --console=plain \
+                -Dorg.gradle.internal.repository.max.tentatives=6 \
+                -Dorg.gradle.internal.repository.initial.backoff=2000; then
+              exit 0
+            fi
+            echo "Intento $attempt falló; reintento en $((attempt * 30)) s"
+            sleep $((attempt * 30))
+          done
+          echo "No se pudieron descargar las dependencias de Gradle"; exit 1
 
       - name: Configurar Node.js LTS
         uses: actions/setup-node@v4
@@ -199,8 +223,8 @@ jobs:
       - name: Levantar backend (8092)
         working-directory: SII-ERP-AI-BACK
         run: |
-          chmod +x gradlew
-          nohup ./gradlew bootRun --args="--server.port=8092 --spring.profiles.active=e2e" --console=plain > /tmp/backend-e2e.log 2>&1 &
+          # --offline: las dependencias ya quedaron en la caché en el paso anterior.
+          nohup ./gradlew bootRun --offline --args="--server.port=8092 --spring.profiles.active=e2e" --console=plain > /tmp/backend-e2e.log 2>&1 &
           pid=$!
           for i in {1..90}; do
             # Si bootRun ya murió (p. ej. falla de arranque) no tiene sentido
