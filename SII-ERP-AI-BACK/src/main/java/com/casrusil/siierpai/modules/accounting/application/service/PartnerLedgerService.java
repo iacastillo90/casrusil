@@ -2,6 +2,7 @@ package com.casrusil.siierpai.modules.accounting.application.service;
 
 import com.casrusil.siierpai.modules.accounting.domain.dto.PartnerMovementDTO;
 import com.casrusil.siierpai.modules.accounting.domain.dto.PartnerSummaryDTO;
+import com.casrusil.siierpai.modules.accounting.domain.model.AccountConstants;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntry;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntryLine;
 import com.casrusil.siierpai.modules.accounting.domain.model.EntryType;
@@ -209,7 +210,10 @@ public class PartnerLedgerService {
                 BigDecimal credit = line.credit() == null ? BigDecimal.ZERO : line.credit();
                 if (startsWithAny(line.accountCode(), CUSTOMER_ACCOUNT_PREFIXES)) {
                     customerAmount = customerAmount.add(debit).subtract(credit);
-                } else if (startsWithAny(line.accountCode(), SUPPLIER_ACCOUNT_PREFIXES)) {
+                } else if (startsWithAny(line.accountCode(), SUPPLIER_ACCOUNT_PREFIXES)
+                        // Facturas por recibir (210110) no es cuenta corriente: es mercadería
+                        // recibida sin factura; la deuda documentada nace con la factura.
+                        && !AccountConstants.FACTURAS_POR_RECIBIR.equals(line.accountCode())) {
                     supplierAmount = supplierAmount.add(credit).subtract(debit);
                 }
             }
