@@ -26,7 +26,8 @@ import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.List;
-import java.util.concurrent.StructuredTaskScope;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 🧠 FERRARI ENGINE PHASE 4: Centro de Inteligencia Unificado.
@@ -34,8 +35,8 @@ import java.util.concurrent.StructuredTaskScope;
  * <p>
  * NOTA: Este controlador ha sido refactorizado para removir dependencias del
  * banking module (banking module fue removido para evitar conflicto de entidades
- * con bankingsync module). Las estadísticas de conciliación ahora son mock
- * hasta que se implemente un nuevo servicio de conciliación.
+ * con bankingsync module). Las estadísticas de conciliación no se informan
+ * (null + advertencia) hasta que exista un servicio de conciliación real.
  * 
  * @since 2.0 - Ferrari Engine Refactoring
  */
@@ -44,6 +45,8 @@ import java.util.concurrent.StructuredTaskScope;
 @Tag(name = "Compliance Center", description = "Centro de Inteligencia Financiera y Tributaria")
 @PreAuthorize("hasAnyRole('ADMIN','ACCOUNTANT','AUDITOR')")
 public class ComplianceController {
+
+    private static final Logger log = LoggerFactory.getLogger(ComplianceController.class);
 
     private final SiiAuditorService siiAuditorService;
     private final AnomalyDetectionService anomalyDetectionService;
@@ -88,61 +91,80 @@ public class ComplianceController {
         final CompanyId companyId = com.casrusil.siierpai.shared.infrastructure.context.CompanyContext
                 .requireCompanyId();
 
-        // Ejecución paralela con Virtual Threads (Java 21+)
-        try (var scope = new StructuredTaskScope.ShutdownOnFailure()) {
+        // B13: antes las tres consultas corrían en paralelo dentro de un
+        // StructuredTaskScope.ShutdownOnFailure. Si una fallaba (p. ej. la
+        // comparación con el SII sin token), el scope interrumpía a las otras en
+        // medio de su consulta JDBC ("Closed by interrupt") y todo terminaba en 500.
+        // Ahora cada sección se calcula por separado; la que no está disponible
+        // queda en null y se explica en "warnings", sin tumbar el resto.
+        List<String> warnings = new java.util.ArrayList<>();
 
-            var siiTask = scope.fork(() -> siiAuditorService.compareWithSii(
-                    companyId, selectedPeriod.getMonthValue(), selectedPeriod.getYear()));
+        SiiAuditReportDTO siiReport = section(warnings, "Comparación con el SII",
+                () -> siiAuditorService.compareWithSii(
+                        companyId, selectedPeriod.getMonthValue(), selectedPeriod.getYear()));
 
-            var f29Task = scope.fork(() -> f29CalculatorService.calculateDraftF29(
-                    companyId, selectedPeriod));
+        DraftF29 draftF29 = section(warnings, "Borrador del F29",
+                () -> f29CalculatorService.calculateDraftF29(companyId, selectedPeriod));
+        F29Report f29Report = draftF29 != null ? draftF29.report() : null;
 
-            var taxTask = scope.fork(() -> taxAuditService.performAudit(
-                    companyId, selectedPeriod.getYear(),
-                    selectedPeriod.getMonthValue(), java.util.Collections.emptyList()));
+        TaxAuditReport taxReport = section(warnings, "Auditoría contable",
+                () -> taxAuditService.performAudit(companyId, selectedPeriod.getYear(),
+                        selectedPeriod.getMonthValue(), java.util.Collections.emptyList()));
 
-            scope.join();
-            scope.throwIfFailed();
+        List<AnomalyWarning> anomalies = f29Report == null ? List.of()
+                : java.util.Objects.requireNonNullElse(section(warnings, "Detección de anomalías",
+                        () -> anomalyDetectionService.detectAllAnomalies(companyId, selectedPeriod, f29Report)),
+                        List.of());
 
-            SiiAuditReportDTO siiReport = (SiiAuditReportDTO) siiTask.get();
-            DraftF29 draftF29 = (DraftF29) f29Task.get();
-            F29Report f29Report = draftF29.report();
-            TaxAuditReport taxReport = (TaxAuditReport) taxTask.get();
+        GreenPassportDTO greenPassport = section(warnings, "Pasaporte verde",
+                () -> calculateGreenPassport(companyId, selectedPeriod));
 
-            // 🆕 FERRARI ENGINE: Detección completa de anomalías
-            List<AnomalyWarning> anomalies = anomalyDetectionService.detectAllAnomalies(
-                    companyId, selectedPeriod, f29Report);
+        // Conciliación bancaria: antes se devolvían cifras fijas (100 / 85 / 15) como
+        // si fueran reales. Hasta que exista un servicio de conciliación con
+        // movimientos importados, no se informa.
+        ReconciliationStatsDTO reconciliationStats = null;
+        warnings.add("Conciliación bancaria: sin datos de conciliación disponibles.");
 
-            // 🆕 FERRARI ENGINE: Green Passport
-            GreenPassportDTO greenPassport = calculateGreenPassport(companyId, selectedPeriod);
+        List<AnomalyWarning> acuseAlerts = java.util.Objects.requireNonNullElse(
+                section(warnings, "Alertas de acuse de recibo", () -> acuseScheduler.getPendingAlerts(companyId)),
+                List.of());
+        // Los parámetros dependen del período consultado, no de un año fijo.
+        TaxParameterEntity taxParams = section(warnings, "Parámetros tributarios",
+                () -> taxRepo.findById("YEAR_" + selectedPeriod.getYear()).orElse(null));
 
-            // 🆕 FERRARI ENGINE: Bank Reconciliation Stats (mockeado - banking module removido)
-            // El banking module fue removido para evitar conflicto de entidades con bankingsync.
-            // Las estadísticas de conciliación deben implementarse con un nuevo servicio.
-            int totalTxns = 100;  // Mock - replaced banking module
-            int reconciledCount = 85;
-            int pendingCount = 15;
-            double reconRate = 0.85;
-            ReconciliationStatsDTO reconciliationStats = new ReconciliationStatsDTO(
-                    totalTxns, reconciledCount, pendingCount, reconRate, 0.88);
+        return ResponseEntity.ok(new ComplianceDashboardDTO(
+                siiReport,
+                f29Report,
+                taxReport,
+                anomalies,
+                greenPassport,
+                reconciliationStats,
+                calculateHealthScore(siiReport, anomalies, greenPassport),
+                acuseAlerts,
+                taxParams,
+                warnings));
+    }
 
-            List<AnomalyWarning> acuseAlerts = acuseScheduler.getPendingAlerts(companyId);
-            // Los parámetros dependen del período consultado, no de un año fijo.
-            TaxParameterEntity taxParams = taxRepo.findById("YEAR_" + selectedPeriod.getYear()).orElse(null);
-
-            return ResponseEntity.ok(new ComplianceDashboardDTO(
-                    siiReport,
-                    f29Report,
-                    taxReport,
-                    anomalies,
-                    greenPassport,
-                    reconciliationStats,
-                    calculateHealthScore(siiReport, anomalies, greenPassport),
-                    acuseAlerts,
-                    taxParams));
+    /**
+     * Ejecuta una sección del panel. Si falla, registra una advertencia en español y
+     * devuelve null en vez de propagar el error.
+     */
+    private <T> T section(List<String> warnings, String name, java.util.concurrent.Callable<T> task) {
+        try {
+            return task.call();
         } catch (Exception e) {
-            throw new RuntimeException("Error generando Dashboard de Compliance", e);
+            log.warn("Compliance: la sección '{}' no está disponible: {}", name, e.toString());
+            warnings.add(name + ": no disponible" + reason(e));
+            return null;
         }
+    }
+
+    private static String reason(Exception e) {
+        String msg = e.getMessage() == null ? "" : e.getMessage();
+        if (msg.toLowerCase().contains("token")) {
+            return " (falta la conexión con el SII: token o certificado).";
+        }
+        return ".";
     }
 
     /**
@@ -199,8 +221,9 @@ public class ComplianceController {
             GreenPassportDTO greenPassport) {
         int score = 100;
 
-        // Penalización por desbalance SII
-        if (!sii.isMatch())
+        // Penalización por desbalance SII (sin comparación disponible no se penaliza
+        // ni se premia: el panel lo explica en warnings).
+        if (sii != null && !sii.isMatch())
             score -= 20;
 
         // Penalización por anomalías
@@ -211,7 +234,7 @@ public class ComplianceController {
         score -= (anomalies.size() * 3);
 
         // Bonificación por sostenibilidad
-        if (greenPassport.environmentalHealth().compareTo(new BigDecimal("70")) >= 0) {
+        if (greenPassport != null && greenPassport.environmentalHealth().compareTo(new BigDecimal("70")) >= 0) {
             score += 5;
         }
 

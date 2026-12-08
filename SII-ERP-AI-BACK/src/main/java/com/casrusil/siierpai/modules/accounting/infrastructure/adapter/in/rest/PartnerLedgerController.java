@@ -23,9 +23,13 @@ public class PartnerLedgerController {
         this.partnerLedgerService = partnerLedgerService;
     }
 
+    /**
+     * Saldos por contraparte desde los asientos. Sin {@code type} devuelve clientes y
+     * proveedores (cada fila trae {@code partnerType}); con {@code type} filtra.
+     */
     @GetMapping
     public ResponseEntity<List<PartnerSummaryDTO>> getSummaries(
-            @RequestParam(defaultValue = "CUSTOMER") PartnerType type) {
+            @RequestParam(required = false) PartnerType type) {
         CompanyId companyId = CompanyContext.requireCompanyId();
         return ResponseEntity.ok(partnerLedgerService.getSummaries(companyId, type));
     }

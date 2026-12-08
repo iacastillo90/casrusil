@@ -9,6 +9,9 @@ import com.casrusil.siierpai.modules.fees.domain.port.out.FeeReceiptRepository;
 import com.casrusil.siierpai.modules.accounting.domain.model.AnomalyWarning;
 import com.casrusil.siierpai.modules.accounting.domain.model.DraftF29;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
+import com.casrusil.siierpai.modules.annual_close.domain.model.CompanyTaxProfile;
+import com.casrusil.siierpai.modules.annual_close.domain.port.CompanyTaxProfileRepositoryPort;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -42,14 +45,28 @@ public class F29CalculatorService {
 
     private final LegalParameterProvider legalParameters;
 
+    /** Perfil tributario (régimen y tasa PPM). Puede ser null en tests antiguos: entonces no hay PPM. */
+    private final CompanyTaxProfileRepositoryPort taxProfiles;
+
+    @Autowired
     public F29CalculatorService(AccountingEntryRepository accountingEntryRepository,
             FeeReceiptRepository feeReceiptRepository,
             AnomalyDetectionService anomalyDetectionService,
-            LegalParameterProvider legalParameters) {
+            LegalParameterProvider legalParameters,
+            CompanyTaxProfileRepositoryPort taxProfiles) {
         this.accountingEntryRepository = accountingEntryRepository;
         this.feeReceiptRepository = feeReceiptRepository;
         this.anomalyDetectionService = anomalyDetectionService;
         this.legalParameters = legalParameters;
+        this.taxProfiles = taxProfiles;
+    }
+
+    /** Sin perfil tributario (compatibilidad): el F29 sale sin PPM y lo advierte. */
+    public F29CalculatorService(AccountingEntryRepository accountingEntryRepository,
+            FeeReceiptRepository feeReceiptRepository,
+            AnomalyDetectionService anomalyDetectionService,
+            LegalParameterProvider legalParameters) {
+        this(accountingEntryRepository, feeReceiptRepository, anomalyDetectionService, legalParameters, null);
     }
 
     /**
@@ -116,10 +133,33 @@ public class F29CalculatorService {
                     .movePointRight(2).stripTrailingZeros();
         }
 
+        // --- PPM (art. 84 LIR), código 062 ---
+        // Base: ingresos brutos del mes = ventas netas afectas + exentas, leídas de
+        // los asientos (las mismas cuentas que el 503). Tasa: la del perfil
+        // tributario de la empresa (PUT /annual-close/tax-profile), como fracción.
+        // Sin perfil o sin tasa no se inventa una: PPM 0 y una advertencia.
+        List<String> warnings = new ArrayList<>();
+        BigDecimal ppmRate = null;
+        BigDecimal ppmBase = totalSalesTaxable.add(totalSalesExempt);
+        BigDecimal ppmAmount = BigDecimal.ZERO;
+        CompanyTaxProfile profile = taxProfiles == null ? null
+                : taxProfiles.findByCompanyId(companyId.getValue().toString()).orElse(null);
+        if (profile == null) {
+            warnings.add("La empresa no tiene perfil tributario: el F29 no incluye PPM (código 062). "
+                    + "Cárgalo en el perfil tributario (régimen y tasa PPM).");
+        } else if (profile.getPpmRate() == null || profile.getPpmRate().signum() <= 0) {
+            ppmRate = profile.getPpmRate();
+            warnings.add("El perfil tributario no tiene tasa PPM: el F29 no incluye PPM (código 062).");
+        } else {
+            ppmRate = profile.getPpmRate();
+            ppmAmount = ppmBase.multiply(ppmRate).setScale(0, RoundingMode.HALF_UP);
+        }
+
         // Calculate final total to pay
         BigDecimal vatToPay = vatPayable.max(BigDecimal.ZERO);
         BigDecimal recoverable = vatPayable.min(BigDecimal.ZERO).abs();
-        BigDecimal totalPayable = vatToPay.add(feeWithholding);
+        // El remanente de IVA no se descuenta del PPM ni de la retención: se arrastra (código 077).
+        BigDecimal totalPayable = vatToPay.add(feeWithholding).add(ppmAmount);
 
         // Generar detalle de líneas SII
         List<F29Report.F29Line> details = new ArrayList<>();
@@ -156,6 +196,12 @@ public class F29CalculatorService {
             details.add(new F29Report.F29Line("151", String.format("Retención Honorarios (%s%%)", bheRate.toPlainString()), feeWithholding));
         }
 
+        if (ppmAmount.signum() > 0) {
+            details.add(new F29Report.F29Line("563", "Base imponible PPM (ingresos brutos del mes)", ppmBase));
+            details.add(new F29Report.F29Line("062", String.format("PPM neto determinado (%s%%)",
+                    ppmRate.movePointRight(2).stripTrailingZeros().toPlainString()), ppmAmount));
+        }
+
         return new F29Report(
                 period,
                 totalSalesTaxable,
@@ -169,7 +215,10 @@ public class F29CalculatorService {
                 feeWithholding,
                 totalPayable,
                 details,
-                evidenceIds);
+                evidenceIds,
+                ppmAmount,
+                ppmRate,
+                warnings);
     }
 
     /** Totales de IVA de un rango, leídos de los asientos (excluye asientos de cierre). */

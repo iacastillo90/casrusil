@@ -20,9 +20,33 @@ public record F29Report(
         BigDecimal feeWithholding,
         BigDecimal totalPayable,
         List<F29Line> details,
-        List<String> evidenceIds) {
+        List<String> evidenceIds,
+        /** PPM del mes (código 062): tasa del perfil tributario × base. 0 si no hay perfil o tasa. */
+        BigDecimal ppmAmount,
+        /** Tasa PPM aplicada, como fracción (0.0025 = 0,25%). null si la empresa no tiene perfil tributario. */
+        BigDecimal ppmRate,
+        /** Advertencias del cálculo (p. ej. "sin perfil tributario: no se calculó PPM"). */
+        List<String> warnings) {
+
+    /**
+     * Constructor sin PPM (compatibilidad con los llamadores anteriores al código 062).
+     */
+    public F29Report(YearMonth period, BigDecimal totalSalesTaxable, BigDecimal totalSalesExempt,
+            BigDecimal totalPurchasesTaxable, BigDecimal totalPurchasesExempt, BigDecimal vatDebit,
+            BigDecimal vatCredit, BigDecimal vatPayable, BigDecimal vatRecoverable, BigDecimal feeWithholding,
+            BigDecimal totalPayable, List<F29Line> details, List<String> evidenceIds) {
+        this(period, totalSalesTaxable, totalSalesExempt, totalPurchasesTaxable, totalPurchasesExempt, vatDebit,
+                vatCredit, vatPayable, vatRecoverable, feeWithholding, totalPayable, details, evidenceIds,
+                BigDecimal.ZERO, null, List.of());
+    }
 
     public F29Report {
+        if (ppmAmount == null) {
+            ppmAmount = BigDecimal.ZERO;
+        }
+        if (warnings == null) {
+            warnings = List.of();
+        }
         if (vatPayable == null) {
             BigDecimal net = vatDebit.subtract(vatCredit);
             vatPayable = net.max(BigDecimal.ZERO);
@@ -38,7 +62,7 @@ public record F29Report(
             feeWithholding = BigDecimal.ZERO;
         }
         if (totalPayable == null) {
-            totalPayable = vatPayable.add(feeWithholding).subtract(vatRecoverable);
+            totalPayable = vatPayable.add(feeWithholding).add(ppmAmount).subtract(vatRecoverable);
             if (totalPayable.compareTo(BigDecimal.ZERO) < 0)
                 totalPayable = BigDecimal.ZERO;
         }

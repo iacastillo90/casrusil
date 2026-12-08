@@ -5,6 +5,7 @@ import com.casrusil.siierpai.modules.accounting.domain.model.Account;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountType;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntry;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntryLine;
+import com.casrusil.siierpai.modules.accounting.domain.model.EntryType;
 import com.casrusil.siierpai.modules.accounting.domain.port.out.AccountRepository;
 import com.casrusil.siierpai.modules.accounting.domain.port.out.AccountingEntryRepository;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
@@ -41,66 +42,131 @@ public class ReportingService {
     public IncomeStatementReportDTO generateIncomeStatement(LocalDate from, LocalDate to) {
         CompanyId companyId = CompanyContext.requireCompanyId();
 
-        // 1. Obtener asientos del periodo (Ampliado a 3, 4, 5, 6 para capturar Ventas
-        // en clase 3)
-        List<AccountingEntry> entries = entryRepo.findInPeriodForClasses(companyId, from, to, List.of(3, 4, 5, 6));
+        // 1. Asientos del período, sin los de cierre: el cierre mensual salda las
+        // cuentas de resultado contra patrimonio y dejaría el estado en cero.
+        List<AccountingEntry> entries = entryRepo.findByCompanyIdAndEntryDateBetween(companyId, from, to).stream()
+                .filter(e -> !e.getEntryDate().isBefore(from) && !e.getEntryDate().isAfter(to))
+                .filter(e -> e.getType() != EntryType.CLOSING)
+                .toList();
 
-        // 2. Cargar Mapa de Cuentas para clasificación inteligente
+        // 2. Mapa de cuentas para clasificar por tipo cuando el código no basta.
         Map<String, Account> accountMap = accountRepo.findAll(companyId).stream()
-                .collect(Collectors.toMap(Account::getCode, Function.identity()));
+                .collect(Collectors.toMap(Account::getCode, Function.identity(), (a, b) -> a));
 
-        // 3. Calcular Agregados usando AccountType o Inferencia
+        // 3. Clasificación por línea:
+        //    41xx (y el legado 3.1.01) → ingresos operacionales
+        //    otras 4xxx (42 "Otros ingresos", p. ej. un aporte de caja) → no operacionales
+        //    51xx → costo de ventas; resto de 5xxx/6xxx → gastos de operación
         BigDecimal revenue = BigDecimal.ZERO;
+        BigDecimal nonOperatingIncome = BigDecimal.ZERO;
         BigDecimal costs = BigDecimal.ZERO;
         BigDecimal expenses = BigDecimal.ZERO;
+        BigDecimal inventoryDebits = BigDecimal.ZERO;
+        List<AccountingEntry> resultEntries = new ArrayList<>();
 
         for (AccountingEntry entry : entries) {
+            boolean touchesResults = false;
             for (AccountingEntryLine line : entry.getLines()) {
                 String code = line.accountCode();
                 Account account = accountMap.get(code);
-
-                // GOD LEVEL LOGIC: Dynamic Inference if Account is missing
-                boolean isRev = (account != null && isRevenue(account)) || code.startsWith("4");
-                boolean isExp = (account != null && isExpense(account)) || code.startsWith("5") || code.startsWith("6");
-
-                if (isRev) {
-                    BigDecimal amount = line.credit().subtract(line.debit());
-                    revenue = revenue.add(amount);
-                } else if (isExp) {
-                    BigDecimal amount = line.debit().subtract(line.credit());
-
-                    if (code.startsWith("5101") || code.startsWith("5.1.01") || code.equals("COSTO_VENTAS")) {
-                        costs = costs.add(amount);
-                    } else {
-                        expenses = expenses.add(amount);
-                    }
+                BigDecimal debit = nz(line.debit());
+                BigDecimal credit = nz(line.credit());
+                Category category = classify(code, account);
+                switch (category) {
+                    case OPERATING_REVENUE -> revenue = revenue.add(credit.subtract(debit));
+                    case NON_OPERATING_INCOME -> nonOperatingIncome = nonOperatingIncome.add(credit.subtract(debit));
+                    case COST_OF_SALES -> costs = costs.add(debit.subtract(credit));
+                    case OPERATING_EXPENSE -> expenses = expenses.add(debit.subtract(credit));
+                    case INVENTORY -> inventoryDebits = inventoryDebits.add(debit);
+                    case OTHER -> { }
                 }
+                if (category != Category.INVENTORY && category != Category.OTHER) {
+                    touchesResults = true;
+                }
+            }
+            if (touchesResults) {
+                resultEntries.add(entry);
             }
         }
 
         BigDecimal grossProfit = revenue.subtract(costs);
-        BigDecimal netIncome = grossProfit.subtract(expenses);
+        BigDecimal operatingIncome = grossProfit.subtract(expenses);
+        BigDecimal netIncome = operatingIncome.add(nonOperatingIncome);
 
-        // 4. Generar Prompt para la IA (RAG ligero)
+        // 4. Advertencias: el estado no inventa un costo de ventas, pero dice cuándo falta.
+        List<String> warnings = new ArrayList<>();
+        if (revenue.signum() > 0 && costs.signum() == 0 && inventoryDebits.signum() > 0) {
+            warnings.add("No hay costo de ventas registrado en el período, pero entraron "
+                    + formatMoney(inventoryDebits) + " a existencias (compras). Mientras no se registre la salida "
+                    + "de mercaderías (asiento de costo de ventas) o se reclasifiquen las existencias por "
+                    + "clasificar, la utilidad bruta y el margen quedan sobrestimados.");
+        }
+        if (nonOperatingIncome.signum() != 0) {
+            warnings.add("Se informan " + formatMoney(nonOperatingIncome) + " de ingresos no operacionales "
+                    + "(cuentas 42, p. ej. aportes de caja) fuera de los ingresos operacionales.");
+        }
+
+        // 5. Resumen de IA (valor agregado: si falla, el estado sale igual y sin el error crudo).
         String financialContext = String.format(
-                "Ingresos: %s, Costos: %s, Gastos: %s, Utilidad: %s. Periodo: %s - %s",
-                formatMoney(revenue), formatMoney(costs), formatMoney(expenses), formatMoney(netIncome), from, to);
-
-        // La IA es un valor agregado: si falla, el estado de resultados debe salir igual.
+                "Ingresos operacionales: %s, Costo de ventas: %s, Gastos: %s, Ingresos no operacionales: %s, "
+                        + "Utilidad: %s. Periodo: %s - %s",
+                formatMoney(revenue), formatMoney(costs), formatMoney(expenses), formatMoney(nonOperatingIncome),
+                formatMoney(netIncome), from, to);
         String analysis;
         try {
             analysis = aiAnalyst.generateExecutiveSummary(financialContext);
         } catch (Exception ex) {
-            analysis = "Resumen de IA no disponible temporalmente: " + ex.getMessage();
+            analysis = "Resumen de IA no disponible temporalmente.";
         }
 
         return new IncomeStatementReportDTO(
                 new IncomeStatementReportDTO.PeriodDTO(from, to),
                 revenue, costs, grossProfit, expenses, netIncome,
                 calculateMargin(netIncome, revenue),
-                buildBreakdown(entries, accountMap, AccountType.REVENUE),
-                buildBreakdown(entries, accountMap, AccountType.EXPENSE),
-                analysis);
+                buildBreakdown(resultEntries, accountMap, AccountType.REVENUE),
+                buildBreakdown(resultEntries, accountMap, AccountType.EXPENSE),
+                analysis,
+                operatingIncome,
+                nonOperatingIncome,
+                calculateMargin(grossProfit, revenue),
+                warnings);
+    }
+
+    /** Rubro del estado de resultados de una línea. */
+    enum Category {
+        OPERATING_REVENUE, NON_OPERATING_INCOME, COST_OF_SALES, OPERATING_EXPENSE, INVENTORY, OTHER
+    }
+
+    static Category classify(String code, Account account) {
+        if (code == null) {
+            return Category.OTHER;
+        }
+        if (code.startsWith("41") || code.startsWith("4.1") || code.startsWith("3.1.01")) {
+            return Category.OPERATING_REVENUE;
+        }
+        if (code.startsWith("4")) {
+            return Category.NON_OPERATING_INCOME;
+        }
+        if (code.startsWith("51") || code.startsWith("5.1") || code.equals("COSTO_VENTAS")) {
+            return Category.COST_OF_SALES;
+        }
+        if (code.startsWith("5") || code.startsWith("6")) {
+            return Category.OPERATING_EXPENSE;
+        }
+        if (code.startsWith("1103")) { // Existencias (110301) y existencias por clasificar (110399)
+            return Category.INVENTORY;
+        }
+        if (account != null && account.getType() == AccountType.REVENUE) {
+            return Category.OPERATING_REVENUE;
+        }
+        if (account != null && account.getType() == AccountType.EXPENSE) {
+            return Category.OPERATING_EXPENSE;
+        }
+        return Category.OTHER;
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
     }
 
     private BigDecimal calculateMargin(BigDecimal netIncome, BigDecimal revenue) {
