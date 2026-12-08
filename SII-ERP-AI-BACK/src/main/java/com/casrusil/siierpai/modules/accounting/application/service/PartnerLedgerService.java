@@ -39,17 +39,18 @@ import java.util.stream.Collectors;
  * documentos más antiguos (FIFO) para saber cuánto queda vencido.</p>
  *
  * <p>Vencimiento (B7): el del documento si es posterior a la emisión (p. ej.
- * {@code FchVenc} del DTE). Si el documento no trae vencimiento propio, el plazo
- * legal de pago de 30 días corridos desde la emisión (Ley 19.983, modificada por
- * la Ley 21.131), marcado como {@link #DUE_SOURCE_LEGAL}.</p>
+ * {@code FchVenc} del DTE). Si el documento no trae vencimiento propio, la emisión
+ * más el plazo de pago configurado (por omisión el legal de 30 días corridos, Ley
+ * 19.983 modificada por la Ley 21.131). La regla vive en {@link InvoiceDueDatePolicy}
+ * y es la misma que usa la tesorería.</p>
  */
 @Service
 public class PartnerLedgerService {
 
     /** Plazo legal máximo de pago de una factura (Ley 21.131), en días corridos. */
-    public static final int LEGAL_PAYMENT_TERM_DAYS = 30;
-    public static final String DUE_SOURCE_DOCUMENT = "DOCUMENTO";
-    public static final String DUE_SOURCE_LEGAL = "PLAZO_LEGAL_30_DIAS";
+    public static final int LEGAL_PAYMENT_TERM_DAYS = InvoiceDueDatePolicy.LEGAL_PAYMENT_TERM_DAYS;
+    public static final String DUE_SOURCE_DOCUMENT = InvoiceDueDatePolicy.SOURCE_DOCUMENT;
+    public static final String DUE_SOURCE_LEGAL = InvoiceDueDatePolicy.SOURCE_PAYMENT_TERM;
 
     private static final Set<String> CUSTOMER_ACCOUNT_PREFIXES = Set.of("1105", "1.1.05");
     private static final Set<String> SUPPLIER_ACCOUNT_PREFIXES = Set.of("2101", "2.1.01");
@@ -57,17 +58,25 @@ public class PartnerLedgerService {
     private final AccountingEntryRepository entryRepository;
     private final InvoiceRepository invoiceRepository;
     private final Clock clock;
+    private final InvoiceDueDatePolicy dueDatePolicy;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public PartnerLedgerService(AccountingEntryRepository entryRepository, InvoiceRepository invoiceRepository) {
-        this(entryRepository, invoiceRepository, Clock.systemDefaultZone());
+    public PartnerLedgerService(AccountingEntryRepository entryRepository, InvoiceRepository invoiceRepository,
+            InvoiceDueDatePolicy dueDatePolicy) {
+        this(entryRepository, invoiceRepository, Clock.systemDefaultZone(), dueDatePolicy);
     }
 
     PartnerLedgerService(AccountingEntryRepository entryRepository, InvoiceRepository invoiceRepository,
             Clock clock) {
+        this(entryRepository, invoiceRepository, clock, InvoiceDueDatePolicy.legal());
+    }
+
+    PartnerLedgerService(AccountingEntryRepository entryRepository, InvoiceRepository invoiceRepository,
+            Clock clock, InvoiceDueDatePolicy dueDatePolicy) {
         this.entryRepository = entryRepository;
         this.invoiceRepository = invoiceRepository;
         this.clock = clock;
+        this.dueDatePolicy = dueDatePolicy;
     }
 
     /** Clientes y proveedores con saldo, primero clientes. */
@@ -249,18 +258,15 @@ public class PartnerLedgerService {
         return new Ledger(LocalDate.now(clock), customers, suppliers);
     }
 
-    private static Movement movement(AccountingEntry entry, Invoice invoice, BigDecimal amount) {
+    private Movement movement(AccountingEntry entry, Invoice invoice, BigDecimal amount) {
         boolean isDocument = invoice != null && amount.signum() > 0;
         LocalDate dueDate = null;
         String dueSource = null;
         if (isDocument) {
-            LocalDate issued = invoice.getDate() != null ? invoice.getDate() : entry.getEntryDate();
-            if (invoice.getDueDate() != null && invoice.getDueDate().isAfter(issued)) {
-                dueDate = invoice.getDueDate();
-                dueSource = DUE_SOURCE_DOCUMENT;
-            } else {
-                dueDate = issued.plusDays(LEGAL_PAYMENT_TERM_DAYS);
-                dueSource = DUE_SOURCE_LEGAL;
+            InvoiceDueDatePolicy.DueDate due = dueDatePolicy.resolve(invoice, entry.getEntryDate());
+            if (due != null) {
+                dueDate = due.date();
+                dueSource = due.source();
             }
         }
         String description = invoice != null && invoice.getType() != null

@@ -2,6 +2,9 @@ package com.casrusil.siierpai.modules.treasury.application.service;
 
 import com.casrusil.siierpai.modules.accounting.application.service.DefaultAccountResolver;
 import com.casrusil.siierpai.modules.accounting.application.service.DefaultAccountRole;
+import com.casrusil.siierpai.modules.accounting.application.service.InvoiceDueDatePolicy;
+import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntry;
+import com.casrusil.siierpai.modules.accounting.domain.port.out.AccountingEntryRepository;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountConstants;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountMovement;
 import com.casrusil.siierpai.modules.accounting.domain.port.out.AccountRepository;
@@ -21,9 +24,11 @@ import java.text.NumberFormat;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -32,9 +37,15 @@ import java.util.TreeMap;
  *
  * <ul>
  * <li><b>Saldo inicial</b>: saldo de Caja y Banco en el libro mayor a hoy.</li>
- * <li><b>Cobros</b>: documentos de venta abiertos (pendientes o vencidos), en su
- * fecha de vencimiento. Las notas de crédito restan.</li>
- * <li><b>Pagos</b>: documentos de compra abiertos, en su fecha de vencimiento.</li>
+ * <li><b>Cobros</b>: documentos de venta abiertos (pendientes o vencidos), por su
+ * saldo pendiente, en su fecha de vencimiento. Las notas de crédito restan.</li>
+ * <li><b>Pagos</b>: documentos de compra abiertos, por su saldo, en su vencimiento.</li>
+ * <li><b>Vencimiento</b> (B28): el del documento si es posterior a la emisión; si no,
+ * la emisión más el plazo de pago configurado ({@link InvoiceDueDatePolicy}, 30 días
+ * por omisión). Antes se tomaba la emisión y todo el mes quedaba "vencido".</li>
+ * <li><b>Saldo pendiente</b>: total del documento menos los pagos registrados con
+ * {@code POST /accounting/ledger/partners/payments} (asientos {@code PAYMENT} cuya
+ * referencia es el id de la factura). Una factura pagada del todo queda fuera.</li>
  * <li>Lo ya vencido se proyecta en el primer día y se advierte.</li>
  * </ul>
  *
@@ -46,6 +57,8 @@ import java.util.TreeMap;
 public class TreasuryAiPredictorServiceImpl implements TreasuryAiPredictorUseCase {
 
     static final String SOURCE = "Libro mayor (Caja y Banco) y documentos abiertos con su vencimiento";
+    /** Tipo de referencia de los asientos de pago de una factura (registro de pagos, B2). */
+    static final String PAYMENT_REFERENCE_TYPE = "PAYMENT";
     private static final LocalDate LEDGER_START = LocalDate.of(1900, 1, 1);
     private static final int MAX_DAYS = 365;
 
@@ -53,26 +66,34 @@ public class TreasuryAiPredictorServiceImpl implements TreasuryAiPredictorUseCas
     private final AccountingEntryService accountingEntryService;
     private final AccountRepository accountRepository;
     private final DefaultAccountResolver accountResolver;
+    private final AccountingEntryRepository entryRepository;
+    private final InvoiceDueDatePolicy dueDatePolicy;
     private final Clock clock;
 
     @org.springframework.beans.factory.annotation.Autowired
     public TreasuryAiPredictorServiceImpl(InvoiceRepository invoiceRepository,
             AccountingEntryService accountingEntryService,
             AccountRepository accountRepository,
-            DefaultAccountResolver accountResolver) {
-        this(invoiceRepository, accountingEntryService, accountRepository, accountResolver,
-                Clock.systemDefaultZone());
+            DefaultAccountResolver accountResolver,
+            AccountingEntryRepository entryRepository,
+            InvoiceDueDatePolicy dueDatePolicy) {
+        this(invoiceRepository, accountingEntryService, accountRepository, accountResolver, entryRepository,
+                dueDatePolicy, Clock.systemDefaultZone());
     }
 
     TreasuryAiPredictorServiceImpl(InvoiceRepository invoiceRepository,
             AccountingEntryService accountingEntryService,
             AccountRepository accountRepository,
             DefaultAccountResolver accountResolver,
+            AccountingEntryRepository entryRepository,
+            InvoiceDueDatePolicy dueDatePolicy,
             Clock clock) {
         this.invoiceRepository = invoiceRepository;
         this.accountingEntryService = accountingEntryService;
         this.accountRepository = accountRepository;
         this.accountResolver = accountResolver;
+        this.entryRepository = entryRepository;
+        this.dueDatePolicy = dueDatePolicy;
         this.clock = clock;
     }
 
@@ -104,28 +125,33 @@ public class TreasuryAiPredictorServiceImpl implements TreasuryAiPredictorUseCas
         int beyondHorizon = 0;
         int openDocs = 0;
         LocalDate firstDay = today.plusDays(1);
+        Map<String, BigDecimal> paidByInvoice = paymentsByInvoice(companyId);
         for (Invoice invoice : invoiceRepository.findByCompanyId(companyId)) {
             if (!isOpen(invoice)) {
                 continue;
             }
-            BigDecimal amount = signedAmount(invoice);
+            BigDecimal amount = pendingAmount(invoice, paidByInvoice);
             if (amount.signum() == 0) {
                 continue;
             }
             openDocs++;
-            LocalDate due = invoice.getDueDate() != null ? invoice.getDueDate() : invoice.getDate();
+            LocalDate due = dueDatePolicy.dueDate(invoice);
             boolean sale = invoice.getTransactionType() == TransactionType.SALE;
             if (due == null || due.isAfter(horizon)) {
                 beyondHorizon++;
                 continue;
             }
             if (!due.isAfter(today)) {
-                if (sale) {
-                    overdueReceivables = overdueReceivables.add(amount);
-                    overdueReceivableDocs++;
-                } else {
-                    overduePayables = overduePayables.add(amount);
-                    overduePayableDocs++;
+                // Lo que vence hoy se proyecta mañana, pero vencido es solo lo anterior a hoy
+                // (mismo criterio que cuentas corrientes).
+                if (due.isBefore(today)) {
+                    if (sale) {
+                        overdueReceivables = overdueReceivables.add(amount);
+                        overdueReceivableDocs++;
+                    } else {
+                        overduePayables = overduePayables.add(amount);
+                        overduePayableDocs++;
+                    }
                 }
                 due = firstDay;
             }
@@ -181,6 +207,31 @@ public class TreasuryAiPredictorServiceImpl implements TreasuryAiPredictorUseCas
         String trend = balance.compareTo(liquidity) >= 0 ? "POSITIVE" : "NEGATIVE";
         return new AiForecastReport(liquidity, balance, trend, alerts, points, true, false, message, SOURCE,
                 totalIn, totalOut, overdueReceivables, overduePayables, beyondHorizon);
+    }
+
+    /** Pagos registrados por factura: suma de los asientos PAYMENT, por id de la factura. */
+    private Map<String, BigDecimal> paymentsByInvoice(CompanyId companyId) {
+        Map<String, BigDecimal> paid = new HashMap<>();
+        for (AccountingEntry entry : entryRepository.findByCompanyId(companyId)) {
+            if (PAYMENT_REFERENCE_TYPE.equals(entry.getReferenceType()) && entry.getReferenceId() != null) {
+                paid.merge(entry.getReferenceId(), entry.getTotalDebit(), BigDecimal::add);
+            }
+        }
+        return paid;
+    }
+
+    /**
+     * Saldo por cobrar o pagar del documento: total menos pagos registrados (nunca
+     * negativo). Las notas de crédito restan con su total.
+     */
+    static BigDecimal pendingAmount(Invoice invoice, Map<String, BigDecimal> paidByInvoice) {
+        BigDecimal signed = signedAmount(invoice);
+        if (signed.signum() <= 0 || invoice.getId() == null) {
+            return signed;
+        }
+        BigDecimal paid = paidByInvoice.getOrDefault(invoice.getId().toString(), BigDecimal.ZERO);
+        BigDecimal pending = signed.subtract(paid);
+        return pending.signum() > 0 ? pending : BigDecimal.ZERO;
     }
 
     /** Cuentas de efectivo: Caja, Banco y la cuenta CASH configurada si es otra. */
