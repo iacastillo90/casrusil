@@ -1,6 +1,6 @@
--- V15 (ola 2, B3 — operación P4): POS, compras y conciliación bancaria con datos reales.
--- Número provisional: si otra rama de la ola 2 se integra antes con un V15, esta se
--- renumera al final (misma regla de las olas anteriores).
+-- V17 (ola 2, B3 — operación P4): POS, compras y conciliación bancaria con datos reales.
+-- Número asignado tras B4 (#57), que usa V15 y V16. Si entra otra migración antes,
+-- esta se renumera al final (misma regla de las olas anteriores).
 
 -- 1. POS: cada venta guarda la boleta emitida (DTE 39) y el asiento que generó.
 ALTER TABLE public.pos_transactions ADD COLUMN IF NOT EXISTS boleta_invoice_id uuid;

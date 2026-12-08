@@ -31,7 +31,7 @@ import java.util.UUID;
  * <p>Los movimientos vienen del banco (sincronización por open banking) o de
  * la cartola que el usuario importa en CSV. Antes, "sincronizar" inventaba dos
  * movimientos fijos por banco; eso se eliminó y los que ya existían quedaron
- * marcados como simulados (V15) y ocultos.</p>
+ * marcados como simulados (V17) y ocultos.</p>
  */
 @Service
 public class BankingSyncServiceImpl implements BankingSyncUseCase {
