@@ -49,7 +49,8 @@ import java.util.UUID;
  * <li>Documentos de un tipo sin regla contable (43, 46…): registrar con asiento
  * manual.</li>
  * <li>Saldo en cuentas "por clasificar" (110399, 5299).</li>
- * <li>Conciliación bancaria: no se verifica en esta versión (se dice).</li>
+ * <li>Conciliación bancaria: movimientos importados o sincronizados del período
+ * que siguen sin conciliar (o que no hay movimientos para verificar).</li>
  * </ul>
  */
 @Service
@@ -65,6 +66,8 @@ public class PeriodCloseAuditorService implements PeriodCloseUseCase {
     private final AccountRepository accountRepository;
     private final InvoiceRepository invoiceRepository;
     private final PeriodClosingService periodClosingService;
+    private final com.casrusil.siierpai.modules.bankingsync.domain.port.out.BankTransactionRepository
+            bankTransactionRepository;
 
     record Findings(List<String> blocking, List<String> warnings) {
     }
@@ -205,8 +208,41 @@ public class PeriodCloseAuditorService implements PeriodCloseUseCase {
             warnings.add("Hay $" + toClassify.toPlainString()
                     + " en cuentas por clasificar (110399 / 5299): reclasifica con un asiento manual.");
         }
-        warnings.add("Conciliación bancaria: no verificada por el sistema en esta versión.");
+        warnings.add(reconciliationWarning(companyId, start, end));
         return new Findings(blocking, warnings);
+    }
+
+    /**
+     * Conciliación bancaria del período, con los movimientos importados (cartola) o
+     * sincronizados: cuántos quedan sin conciliar. Es advertencia, no bloquea.
+     */
+    private String reconciliationWarning(CompanyId companyId, LocalDate start, LocalDate end) {
+        if (bankTransactionRepository == null) {
+            return "Conciliación bancaria: no verificada (sin acceso a los movimientos bancarios).";
+        }
+        var inPeriod = bankTransactionRepository.findByCompanyId(companyId).stream()
+                .filter(t -> t.getTransactionDate() != null)
+                .filter(t -> {
+                    LocalDate d = t.getTransactionDate().toLocalDate();
+                    return !d.isBefore(start) && !d.isAfter(end);
+                })
+                .filter(t -> !"IGNORED".equals(t.getStatus()))
+                .filter(t -> !t.isSimulated()) // los simulados no son movimientos reales
+                .toList();
+        if (inPeriod.isEmpty()) {
+            return "Conciliación bancaria: no hay movimientos bancarios importados ni sincronizados en el "
+                    + "período; no se pudo verificar.";
+        }
+        var pending = inPeriod.stream().filter(t -> !"RECONCILED".equals(t.getStatus())).toList();
+        if (pending.isEmpty()) {
+            return "Conciliación bancaria: los " + inPeriod.size() + " movimientos del período están conciliados.";
+        }
+        java.math.BigDecimal amount = pending.stream()
+                .map(t -> t.getAmount() == null ? java.math.BigDecimal.ZERO : t.getAmount().abs())
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        return "Conciliación bancaria: " + pending.size() + " de " + inPeriod.size()
+                + " movimientos del período sin conciliar (por $" + amount.setScale(0, java.math.RoundingMode.HALF_UP)
+                .toPlainString() + ").";
     }
 
     private static String docRef(Invoice invoice) {
