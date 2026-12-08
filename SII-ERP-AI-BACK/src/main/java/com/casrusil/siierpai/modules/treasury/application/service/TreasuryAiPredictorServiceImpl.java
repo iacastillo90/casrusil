@@ -58,7 +58,8 @@ public class TreasuryAiPredictorServiceImpl implements TreasuryAiPredictorUseCas
 
     static final String SOURCE = "Libro mayor (Caja y Banco) y documentos abiertos con su vencimiento";
     /** Tipo de referencia de los asientos de pago de una factura (registro de pagos, B2). */
-    static final String PAYMENT_REFERENCE_TYPE = "PAYMENT";
+    static final String PAYMENT_REFERENCE_TYPE =
+            com.casrusil.siierpai.modules.accounting.application.service.PartnerPaymentService.REFERENCE_TYPE;
     private static final LocalDate LEDGER_START = LocalDate.of(1900, 1, 1);
     private static final int MAX_DAYS = 365;
 
