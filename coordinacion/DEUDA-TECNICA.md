@@ -177,3 +177,10 @@ Spring Boot 3.4.13 · Spring Framework 6.2.15 · Spring Security 6.4.13 · Tomca
 | C07 `getIssuerDN()` | Cambiar a `getIssuerX500Principal().getName()` (cambia el formato del DN guardado) | Decidir formato |
 | D07/D08 componentes sin uso del rediseño | Borrar o esperar `PeriodPicker` / D-15 | Esperar el rediseño |
 | Roles ya persistidos con `permissions = "[]"` | (a) re-sembrar roles de sistema; (b) `UPDATE roles SET permissions = ... WHERE system_role` | (a): `RoleService` solo siembra si no hay roles; borrar y re-sembrar en un entorno nuevo |
+
+## Anotado en la ronda de la auditoría v5 (`fix/contabilidad-auditoria-5`)
+
+| id | archivo | tipo | descripción | riesgo | esfuerzo | estado |
+|---|---|---|---|---|---|---|
+| V5-01 | `treasury/application/service/TreasuryAiPredictorServiceImpl.java` (`paymentsByInvoice`) | rendimiento | Lee todos los asientos de la empresa en cada proyección para sumar los pagos (`PAYMENT`). Cambiar a una consulta filtrada por `reference_type = 'PAYMENT'` si el volumen crece | bajo | S | pendiente |
+| V5-02 | `compliance/application/service/AcuseReciboAlertService.java` | rendimiento | Lee todas las facturas de la empresa en cada consulta de `/compliance`. Cambiar a una consulta de compras con emisión en los últimos 8 días si el volumen crece | bajo | S | pendiente |

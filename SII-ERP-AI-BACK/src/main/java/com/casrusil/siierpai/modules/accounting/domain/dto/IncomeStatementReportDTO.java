@@ -16,9 +16,9 @@ public record IncomeStatementReportDTO(
         BigDecimal totalOperatingExpenses,
         BigDecimal netIncome,
         /**
-         * Margen neto % = utilidad neta / ingresos totales (operacionales + no operacionales).
-         * Sobre ingresos totales para que un ingreso no operacional no lleve el margen
-         * sobre 100% (auditoría v5: "margen neto 104,9%").
+         * Margen neto % = utilidad neta / ingresos operacionales (ventas), la definición
+         * estándar. Puede pasar de 100% si falta el costo de ventas y hay ingresos no
+         * operacionales: lo explican las advertencias.
          */
         BigDecimal netIncomeMargin,
         /** Ingresos operacionales (41) por cuenta; no incluye los no operacionales. */

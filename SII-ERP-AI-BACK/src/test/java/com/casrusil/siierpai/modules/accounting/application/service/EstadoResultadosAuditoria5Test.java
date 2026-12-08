@@ -22,7 +22,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * Auditoría v5 (F28): el estado de resultados con el dataset de la auditoría cuadra con
- * el cálculo a mano del informe y ningún margen pasa de 100%.
+ * el cálculo a mano del informe. El margen neto es el estándar (sobre ventas): con costo
+ * de ventas 0 da 104,94%, y la advertencia de costo de ventas lo explica.
  *
  * <pre>
  * Ingresos operacionales (410101)   8.930.000  (folios 101 a 106)
@@ -31,7 +32,7 @@ import static org.mockito.Mockito.when;
  * (−) Gastos de operación (5299)       58.490  (45.990 + 12.500)
  * = Resultado operacional           8.871.510  margen operacional 99,35%
  * (+) Ingresos no operacionales       500.000  (4201, aporte de caja)
- * = Utilidad neta                   9.371.510  margen neto 9.371.510 / 9.430.000 = 99,38%
+ * = Utilidad neta                   9.371.510  margen neto 9.371.510 / 8.930.000 = 104,94%
  * </pre>
  */
 class EstadoResultadosAuditoria5Test {
@@ -93,8 +94,7 @@ class EstadoResultadosAuditoria5Test {
 
         assertThat(r.grossMargin()).isEqualByComparingTo("100.00");
         assertThat(r.operatingMargin()).isEqualByComparingTo("99.35");
-        assertThat(r.netIncomeMargin()).isEqualByComparingTo("99.38");
-        assertThat(r.netIncomeMargin()).isLessThanOrEqualTo(new BigDecimal("100"));
+        assertThat(r.netIncomeMargin()).isEqualByComparingTo("104.94");
 
         // El aporte de caja no aparece entre los ingresos operacionales.
         assertThat(r.revenueBreakdown()).extracting(IncomeStatementReportDTO.CategoryBreakdown::accountName)

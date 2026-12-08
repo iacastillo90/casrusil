@@ -126,7 +126,7 @@ export default function IncomeStatementPage() {
                         <MarginCard
                             label="Margen neto"
                             value={data.netMargin}
-                            formula="Utilidad neta / ingresos totales (operacionales + no operacionales)"
+                            formula="Utilidad neta / ingresos operacionales"
                         />
                     </div>
 

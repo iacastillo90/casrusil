@@ -26,7 +26,7 @@ export interface IncomeStatement {
     grossMargin: number;
     /** Margen operacional %: resultado operacional / ingresos operacionales. */
     operatingMargin: number;
-    /** Margen neto %: utilidad neta / ingresos totales (operacionales + no operacionales). */
+    /** Margen neto %: utilidad neta / ingresos operacionales (definición estándar). */
     netMargin: number;
     /** Advertencias del backend (p. ej. costo de ventas sin registrar). */
     warnings: string[];

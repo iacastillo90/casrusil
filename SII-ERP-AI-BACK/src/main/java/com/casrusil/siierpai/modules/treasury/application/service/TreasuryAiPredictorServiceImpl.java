@@ -209,7 +209,11 @@ public class TreasuryAiPredictorServiceImpl implements TreasuryAiPredictorUseCas
                 totalIn, totalOut, overdueReceivables, overduePayables, beyondHorizon);
     }
 
-    /** Pagos registrados por factura: suma de los asientos PAYMENT, por id de la factura. */
+    /**
+     * Pagos registrados por factura: suma de los asientos PAYMENT, por id de la factura.
+     * Recorre todos los asientos de la empresa; si el volumen crece, cambiar por una
+     * consulta filtrada por tipo de referencia (coordinacion/DEUDA-TECNICA.md, V5-01).
+     */
     private Map<String, BigDecimal> paymentsByInvoice(CompanyId companyId) {
         Map<String, BigDecimal> paid = new HashMap<>();
         for (AccountingEntry entry : entryRepository.findByCompanyId(companyId)) {

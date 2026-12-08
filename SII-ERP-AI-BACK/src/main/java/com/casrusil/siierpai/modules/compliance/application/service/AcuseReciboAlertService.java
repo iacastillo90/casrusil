@@ -62,7 +62,11 @@ public class AcuseReciboAlertService {
         this.clock = clock;
     }
 
-    /** Alertas de la empresa a hoy, la más urgente primero. Vacía si no hay facturas en plazo. */
+    /**
+     * Alertas de la empresa a hoy, la más urgente primero. Vacía si no hay facturas en plazo.
+     * Recorre todas las facturas de la empresa; si el volumen crece, cambiar por una consulta
+     * de compras emitidas en los últimos {@value #CLAIM_DAYS} días (DEUDA-TECNICA.md, V5-02).
+     */
     public List<AnomalyWarning> getPendingAlerts(CompanyId companyId) {
         LocalDate today = LocalDate.now(clock);
         return invoiceRepository.findByCompanyId(companyId).stream()

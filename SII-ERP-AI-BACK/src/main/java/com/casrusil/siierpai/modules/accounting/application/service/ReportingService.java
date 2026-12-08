@@ -123,7 +123,7 @@ public class ReportingService {
         return new IncomeStatementReportDTO(
                 new IncomeStatementReportDTO.PeriodDTO(from, to),
                 revenue, costs, grossProfit, expenses, netIncome,
-                calculateMargin(netIncome, revenue.add(nonOperatingIncome)),
+                calculateMargin(netIncome, revenue),
                 buildBreakdown(resultEntries, accountMap, Set.of(Category.OPERATING_REVENUE)),
                 buildBreakdown(resultEntries, accountMap,
                         Set.of(Category.COST_OF_SALES, Category.OPERATING_EXPENSE)),
