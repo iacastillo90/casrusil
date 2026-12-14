@@ -34,6 +34,7 @@ Meta: el 100% de lo verificable, medido en la auditoría v7 (H5).
 | 2026-12-14 | [#91](https://github.com/iacastillo90/casrusil/pull/91) | D11 | Mocks y datos inventados fuera: se borra `create_mocks.py`; `ChargingEventListener` sin costo de kWh fijo ni empresa por defecto; se quita `PartnerLedgerListener`; `CrmServiceImpl` emite el evento de la cotización aceptada; `GreenCreditScoringService` y el simulador CORFO (B18) muestran "sin datos" en vez de parámetros inventados; energía fuera del menú y documentada en `DEUDA-TECNICA.md`. Sin migraciones. Rebaseado sobre `a7d463a`; CI OK, Backend, Frontend y E2E en verde sobre `906c9ee`. Merge `42dc4b8`; CI de `integracion` en verde con backend, front y E2E (run 49220692995). |
 | 2026-12-14 | [#100](https://github.com/iacastillo90/casrusil/pull/100) | D10 | `pendiente.md`: cada valor de clave reemplazado por un texto de redacción, dejando el nombre de la variable (5 valores). Sin código. CI OK y gitleaks en verde sobre `643a45f`. Merge `c187659`; CI de `integracion` en verde con backend, front y E2E (run 49259166260). |
 | 2026-12-14 | [#101](https://github.com/iacastillo90/casrusil/pull/101) `fix/quitar-claves-pendiente` | S1 | `.gitleaks.toml` con la regla `env-secret-assignment` (variables con PASSWORD, SECRET, API_KEY o TOKEN escritas en claro, también en `.md`) y `.gitleaksignore` con las huellas históricas aceptadas (sin valores). Actualizado con `integracion` tras el PR 100; CI OK y gitleaks en verde sobre `e329aa1`. Merge `d496d63`; CI y Security Scan de `integracion` en verde (runs 49260200192 y 49260200179). |
+| 2026-12-14 | [#102](https://github.com/iacastillo90/casrusil/pull/102) `feat/factura-desde-cotizacion` | D12 | Factura desde cotización como BORRADOR (no emite), con precios netos heredados y DTE 33 o 34 según ítems y régimen; la emisión pasa por "Revisar y emitir". Simulador CORFO "no disponible" en `/sustainability`. Migración `V25__borradores_factura_desde_cotizacion.sql`; `MATRIZ-PERMISOS.md` con los endpoints nuevos. CI OK, Backend, Frontend y E2E 41/41 sobre `49cd7b0`. Merge `3100917`; CI de `integracion` en verde con backend, front y E2E (run 49262860383). |
 
 ## Decisiones del dueño (Iván)
 
@@ -52,7 +53,7 @@ Meta: el 100% de lo verificable, medido en la auditoría v7 (H5).
 
 ## Numeración de migraciones Flyway
 
-Por orden de merge, para que Flyway nunca vea una versión menor que la última aplicada: **D4 → V20** (integrada), **D3 → V21 y V22** (integrada), **D9 → V23** (integrada) y **D8 → V24** (integrada). La siguiente libre es V25. Antes de cada merge, el hilo dueño renumera a la siguiente libre, rebasea y repite CI y E2E. El integrador revisa la numeración en cada merge.
+Por orden de merge, para que Flyway nunca vea una versión menor que la última aplicada: **D4 → V20** (integrada), **D3 → V21 y V22** (integrada), **D9 → V23** (integrada) y **D8 → V24** (integrada) y **D12 → V25** (integrada). La siguiente libre es V26. Antes de cada merge, el hilo dueño renumera a la siguiente libre, rebasea y repite CI y E2E. El integrador revisa la numeración en cada merge.
 
 ## Esperados nuevos para la auditoría v7 (H5)
 
@@ -65,7 +66,7 @@ Por orden de merge, para que Flyway nunca vea una versión menor que la última 
 
 ## Pendientes y orden de integración
 
-Orden (actualizado el 2026-12-14): PR 69 (H1) ✅ → PR 72 (D1) ✅ → PR 73 (H6) ✅ → PR 70 (H2) ✅ → PR 81 (D4) ✅ → PR 77 (D3) ✅ → PR 85 (D9) ✅ → PR 74 (H3 backend) ✅ → PR 84 (H3 front) ✅ → PR 82 (D6) ✅ → PR 90 (D10) ✅ (secretos y seguridad; trae un test que exige que `MATRIZ-PERMISOS.md` coincida con `@PreAuthorize`) → PR 79 (D8, V24) ✅ → PR 76 (D5) ✅ → PR 91 (D11) ✅ → PR 100 (redacción de `pendiente.md`) ✅ → PR 101 (S1) ✅ → D12 (factura desde cotización y CORFO no disponible) → H5 (auditoría v7). De a un PR y con la E2E de `integracion` en verde entre cada uno.
+Orden (actualizado el 2026-12-14): PR 69 (H1) ✅ → PR 72 (D1) ✅ → PR 73 (H6) ✅ → PR 70 (H2) ✅ → PR 81 (D4) ✅ → PR 77 (D3) ✅ → PR 85 (D9) ✅ → PR 74 (H3 backend) ✅ → PR 84 (H3 front) ✅ → PR 82 (D6) ✅ → PR 90 (D10) ✅ (secretos y seguridad; trae un test que exige que `MATRIZ-PERMISOS.md` coincida con `@PreAuthorize`) → PR 79 (D8, V24) ✅ → PR 76 (D5) ✅ → PR 91 (D11) ✅ → PR 100 (redacción de `pendiente.md`) ✅ → PR 101 (S1) ✅ → PR 102 (D12) ✅ → H5 (auditoría v7). De a un PR y con la E2E de `integracion` en verde entre cada uno.
 
 Issues #39, #40, #41 y #42: corregidos en `integracion` (d30bb87 por el PR #53; 70bb7c8 y 0c0bfde por el PR #49), verificados con la E2E y cerrados el 2026-12-14 por decisión del dueño, con un comentario de evidencia en cada uno. #39 queda por confirmar con un CAF real en staging.
 
@@ -81,9 +82,9 @@ Issues #39, #40, #41 y #42: corregidos en `integracion` (d30bb87 por el PR #53; 
 | D6 | `chore/front-deps-mayores` (PR 82) | ✅ integrado (merge `15ef84e`) | Dependencias mayores del front (H03, H04, H05); quita `ai@3` y `src/app/actions.tsx`. Entra justo después de H3 front, con rebase y E2E. |
 | D10 | PR 90 | ✅ integrado (merge `6ee0689`) | Secretos y seguridad: redactar los valores de `pendiente.md`, listar dónde siguen en el historial y proponer la limpieza (sin ejecutarla); verificar C-3, C-4, C-6, A-1 a A-3; test que exige que `MATRIZ-PERMISOS.md` coincida con `@PreAuthorize`. Revocar y rotar las claves y pasar el repo a privado es tarea solo del dueño. Valores de `pendiente.md` redactados en el PR 100. No se reescribe el historial (decisión del dueño, 2026-12-14): el dueño rota las claves y pasa el repo a privado; una limpieza del historial, si se hace, será cuando no haya PR abiertos. |
 | S1 | `fix/quitar-claves-pendiente` (PR 101) | ✅ integrado (merge `d496d63`, después del PR 100) | Reemplazar por `<redactada>` cada valor de clave versionado (`pendiente.md` y cualquier otro), sin reescribir el historial; `.gitleaks.toml` si no las detecta. |
-| D12 | por definir | es el siguiente | Factura desde cotización como borrador (precios netos heredados, DTE 33 o 34 según ítems y régimen, emisión por "Revisar y emitir") y simulador CORFO "no disponible". |
+| D12 | `feat/factura-desde-cotizacion` (PR 102) | ✅ integrado (merge `3100917`) | Factura desde cotización como borrador (precios netos heredados, DTE 33 o 34 según ítems y régimen, emisión por "Revisar y emitir") y simulador CORFO "no disponible". |
 | D11 | PR 91 | ✅ integrado (merge `42dc4b8`) | Mocks y TODOs reales: quitar `create_mocks.py`, TODOs de contabilidad y SII, módulo de energía oculto de la navegación y documentado como deuda, B18 con "sin datos". Sin migración salvo aviso. |
 | D7 | — | después | Rendimiento de tesorería (V5-01). |
 | H4 | `test/evals-ia` | ❔ sin clave | El dueño agrega `GEMINI_API_KEY` al entorno si decide correr las evals; mientras no esté, queda "IA ❔ sin clave" y no bloquea nada. |
-| H5 | `docs/auditoria-front-7` | después de D12; `integracion` en verde con migraciones V1 a V24 | Auditoría v7 con los esperados de arriba; MinIO en contenedor para `/documents`. |
+| H5 | `docs/auditoria-front-7` | medición final en curso sobre `3100917`: cola de PR vacía, `integracion` en verde con migraciones V1 a V25 | Auditoría v7 con los esperados de arriba; MinIO en contenedor para `/documents`. |
 | — | — | abierto | B18: simulador CORFO con parámetros reales del programa (decisión del dueño con fuente) y estado "sin datos". |
