@@ -29,8 +29,11 @@ public class GreenCreditScoringService {
         BigDecimal totalFootprint = sustainabilityRepository.sumCarbonFootprintBetween(companyId.getValue(),
                 now.minusMonths(6), now);
 
-        if (totalFootprint == null)
-            totalFootprint = BigDecimal.ZERO;
+        // B30/B18: sin registros de huella no hay base para un puntaje. Antes el nulo pasaba
+        // a 0 kg y daba 85 puntos ("Crédito Verde Pre-Aprobado") a una empresa sin datos.
+        if (totalFootprint == null) {
+            return new GreenScore(0, "SIN_DATOS", List.of());
+        }
 
         // 2. Algoritmo de Scoring (Heurística MVP para Demo)
         // Menos emisiones = Mayor puntaje
