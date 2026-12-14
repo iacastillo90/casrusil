@@ -1,0 +1,16 @@
+# Hallazgos históricos aceptados (no hay valores aquí, solo huellas commit:archivo:regla:línea).
+# Commit 64fe37b2: claves de Google en pendiente.md (revocadas y rotadas por el dueño, 2026-12-14; la redacción del archivo va en su propio PR)
+# y contraseña local por omisión en docker-compose.yml (eliminada en dd46cb7). No se reescribe el historial.
+64fe37b2be67b7796fa7cb099388d1126fcb7bc0:docker-compose.yml:env-secret-assignment:24
+64fe37b2be67b7796fa7cb099388d1126fcb7bc0:docker-compose.yml:env-secret-assignment:47
+64fe37b2be67b7796fa7cb099388d1126fcb7bc0:docker-compose.yml:env-secret-assignment:76
+64fe37b2be67b7796fa7cb099388d1126fcb7bc0:pendiente.md:env-secret-assignment:23
+64fe37b2be67b7796fa7cb099388d1126fcb7bc0:pendiente.md:env-secret-assignment:24
+64fe37b2be67b7796fa7cb099388d1126fcb7bc0:pendiente.md:env-secret-assignment:27
+64fe37b2be67b7796fa7cb099388d1126fcb7bc0:pendiente.md:env-secret-assignment:29
+64fe37b2be67b7796fa7cb099388d1126fcb7bc0:pendiente.md:gcp-api-key:23
+64fe37b2be67b7796fa7cb099388d1126fcb7bc0:pendiente.md:gcp-api-key:24
+64fe37b2be67b7796fa7cb099388d1126fcb7bc0:pendiente.md:gcp-api-key:27
+64fe37b2be67b7796fa7cb099388d1126fcb7bc0:pendiente.md:google-api-key:23
+64fe37b2be67b7796fa7cb099388d1126fcb7bc0:pendiente.md:google-api-key:24
+64fe37b2be67b7796fa7cb099388d1126fcb7bc0:pendiente.md:google-api-key:27
