@@ -38,6 +38,7 @@ public class InvoiceDraftService {
     private final CreateInvoiceUseCase createInvoiceUseCase;
     private final Clock clock;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public InvoiceDraftService(InvoiceDraftRepository drafts, CreateInvoiceUseCase createInvoiceUseCase) {
         this(drafts, createInvoiceUseCase, Clock.systemUTC());
     }
