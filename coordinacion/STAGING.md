@@ -102,8 +102,8 @@ docker compose -f docker-compose.staging.yml --env-file .env.staging ps
 7. Abre `/accounting/audit` y `/sii/audit` con un período que tenga documentos en el
    RCV de certificación. **Esperado:** la tabla compara SII contra ERP en lugar del
    409 `SII_TOKEN_MISSING`. → las dos páginas pasan de ❔ a verificables.
-8. **El token dura alrededor de una hora.** En staging no hay certificado por defecto,
-   así que el refresco automático (`TokenRefreshScheduler`, cada 55 min) no lo renueva:
+8. **El token dura alrededor de una hora.** Con D8 integrado, `TokenRefreshScheduler`
+   (cada 55 min) lo renueva con el certificado de la empresa. Antes de D8 no lo hace:
    si las auditorías vuelven a dar 409, repite el paso 6.
 9. `/documents`: sube un PDF. **Esperado:** aparece en la lista y en la consola de
    MinIO (`http://127.0.0.1:9101`, usuario `MINIO_ACCESS_KEY`, contraseña
@@ -143,9 +143,10 @@ certificado real.
   representa o firma por una persona jurídica, y `SII_CERTIFICATE_GLOBAL_FALLBACK`
   para que cada empresa use solo su certificado. La pila de staging ya trae la
   variable en `false`; sin D8, `/onboarding` solo se completa con una empresa individual.
-- **Backend, token:** `TokenRefreshScheduler` solo usa el certificado por defecto; no
-  renueva el token con el certificado de cada empresa. Con `SII_CERTIFICATE_PATH`
-  vacío deja un error por empresa en el log cada 55 minutos.
+- **Backend, token (lo resuelve D8, PR 79):** antes de D8, `TokenRefreshScheduler`
+  solo usa el certificado global y no renueva el token con el de cada empresa. Con D8
+  usa `SiiCertificateProvider` (certificado de cada empresa) y respeta
+  `SII_CERTIFICATE_GLOBAL_FALLBACK=false`.
 - **Backend, mensajes:** `POST /sii/sync` sin certificado responde 200 con
   `success:false` y el texto en inglés "No SII certificate found for company …"
   (resto de F35).
