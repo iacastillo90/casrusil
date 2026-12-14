@@ -89,6 +89,13 @@ public class Invoice {
 
     private PaymentStatus status;
 
+    /**
+     * De dónde sale {@link #dueDate}: {@code DOCUMENTO} (venía en el documento) o el
+     * plazo de pago aplicado por {@code InvoiceDueDatePolicy}. {@code null} en datos
+     * anteriores a V19 o mientras no se haya asignado.
+     */
+    private String dueDateSource;
+
     private String dteStatus = DTE_STATUS_PENDING;
     private String siiTrackId;
     private int siiStatusAttempts;
@@ -118,7 +125,10 @@ public class Invoice {
         this.receiverRut = receiverRut;
         this.businessName = businessName;
         this.date = date;
-        this.dueDate = dueDate != null ? dueDate : date; // Default due date to issue date if null
+        // B33: sin vencimiento explícito queda null hasta que InvoiceDueDatePolicy lo
+        // calcule al guardar (emisión + plazo de pago). Antes se copiaba la emisión y
+        // cualquier consumidor veía el documento vencido el mismo día.
+        this.dueDate = dueDate;
         this.netAmount = netAmount;
         this.taxAmount = taxAmount;
         this.totalAmount = totalAmount;
@@ -163,7 +173,7 @@ public class Invoice {
             LocalDate date, BigDecimal netAmount, BigDecimal taxAmount, BigDecimal totalAmount,
             List<InvoiceLine> items) {
         validateFolio(folio);
-        return new Invoice(UUID.randomUUID(), companyId, type, folio, issuerRut, receiverRut, null, date, date,
+        return new Invoice(UUID.randomUUID(), companyId, type, folio, issuerRut, receiverRut, null, date, null,
                 netAmount,
                 taxAmount, totalAmount, BigDecimal.ZERO, BigDecimal.ZERO, ORIGIN_SII, TransactionType.SALE,
                 PaymentStatus.PENDING, items, "CLP");
@@ -177,7 +187,7 @@ public class Invoice {
             LocalDate date, BigDecimal netAmount, BigDecimal taxAmount, BigDecimal totalAmount, String origin,
             TransactionType transactionType, List<InvoiceLine> items) {
         validateFolio(folio);
-        return new Invoice(UUID.randomUUID(), companyId, type, folio, issuerRut, receiverRut, null, date, date,
+        return new Invoice(UUID.randomUUID(), companyId, type, folio, issuerRut, receiverRut, null, date, null,
                 netAmount,
                 taxAmount, totalAmount, BigDecimal.ZERO, BigDecimal.ZERO, origin, transactionType,
                 PaymentStatus.PENDING, items, "CLP");
@@ -193,7 +203,7 @@ public class Invoice {
             String origin,
             TransactionType transactionType, List<InvoiceLine> items) {
         validateFolio(folio);
-        return new Invoice(UUID.randomUUID(), companyId, type, folio, issuerRut, receiverRut, businessName, date, date,
+        return new Invoice(UUID.randomUUID(), companyId, type, folio, issuerRut, receiverRut, businessName, date, null,
                 netAmount,
                 taxAmount, totalAmount, fixedAssetAmount, commonUseVatAmount, origin, transactionType,
                 PaymentStatus.PENDING, items, "CLP");
@@ -225,6 +235,8 @@ public class Invoice {
                 netAmount, taxAmount, totalAmount, fixedAssetAmount, commonUseVatAmount, origin, transactionType,
                 status, items, currency, receiverName);
         copy.applySiiStatus(dteStatus, siiTrackId, sentAt);
+        copy.applySiiStatusAttempts(siiStatusAttempts);
+        copy.applyDueDateSource(dueDateSource);
         return copy;
     }
 
@@ -234,6 +246,24 @@ public class Invoice {
                 netAmount, taxAmount, totalAmount, fixedAssetAmount, commonUseVatAmount, origin, transactionType,
                 status, items, currency, receiverName);
         copy.applySiiStatus(dteStatus, siiTrackId, sentAt);
+        copy.applySiiStatusAttempts(siiStatusAttempts);
+        copy.applyDueDateSource(dueDateSource);
+        return copy;
+    }
+
+    /**
+     * Copia con el vencimiento indicado y su fuente (B33).
+     *
+     * @param dueDate vencimiento
+     * @param source  {@code DOCUMENTO} o el plazo aplicado
+     */
+    public Invoice withDueDate(LocalDate dueDate, String source) {
+        Invoice copy = new Invoice(id, companyId, type, folio, issuerRut, receiverRut, businessName, date, dueDate,
+                netAmount, taxAmount, totalAmount, fixedAssetAmount, commonUseVatAmount, origin, transactionType,
+                status, items, currency, receiverName);
+        copy.applySiiStatus(dteStatus, siiTrackId, sentAt);
+        copy.applySiiStatusAttempts(siiStatusAttempts);
+        copy.applyDueDateSource(source);
         return copy;
     }
 
@@ -253,6 +283,8 @@ public class Invoice {
                 netAmount, taxAmount, totalAmount, fixedAssetAmount, commonUseVatAmount, origin, transactionType,
                 status, items, currency, receiverName);
         copy.applySiiStatus(dteStatus, siiTrackId, sentAt);
+        copy.applySiiStatusAttempts(siiStatusAttempts);
+        copy.applyDueDateSource(dueDateSource);
         return copy;
     }
 
@@ -286,6 +318,15 @@ public class Invoice {
 
     public LocalDate getDueDate() {
         return dueDate;
+    }
+
+    public String getDueDateSource() {
+        return dueDateSource;
+    }
+
+    /** Rehidrata la fuente del vencimiento desde persistencia. */
+    public void applyDueDateSource(String dueDateSource) {
+        this.dueDateSource = dueDateSource;
     }
 
     public BigDecimal getNetAmount() {

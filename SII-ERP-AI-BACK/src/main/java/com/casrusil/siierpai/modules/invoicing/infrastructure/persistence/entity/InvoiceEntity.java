@@ -74,6 +74,10 @@ public class InvoiceEntity {
     @Column(name = "due_date")
     private LocalDate dueDate;
 
+    /** B33: DOCUMENTO o el plazo de pago aplicado (V19). */
+    @Column(name = "due_date_source", length = 40)
+    private String dueDateSource;
+
     @Column(name = "business_name")
     private String businessName;
 
@@ -258,6 +262,14 @@ public class InvoiceEntity {
 
     public void setDueDate(LocalDate dueDate) {
         this.dueDate = dueDate;
+    }
+
+    public String getDueDateSource() {
+        return dueDateSource;
+    }
+
+    public void setDueDateSource(String dueDateSource) {
+        this.dueDateSource = dueDateSource;
     }
 
     public String getDteStatus() {

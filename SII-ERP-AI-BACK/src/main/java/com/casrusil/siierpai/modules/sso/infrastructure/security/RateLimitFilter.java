@@ -50,8 +50,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
             if (record.count > MAX_REQUESTS_PER_MINUTE) {
                 response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-                response.setContentType("application/json");
-                response.getWriter().write("{\"error\": \"Too many requests. Please try again later.\"}");
+                response.setContentType("application/json;charset=UTF-8");
+                // F35: mensaje en español y código estable.
+                response.getWriter().write("{\"status\":429,\"error\":\"Too Many Requests\","
+                        + "\"errorCode\":\"RATE_LIMITED\","
+                        + "\"message\":\"Demasiados intentos seguidos. Espera un minuto y vuelve a intentarlo.\"}");
                 return;
             }
         }

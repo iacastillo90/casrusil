@@ -42,7 +42,13 @@ public interface TreasuryAiPredictorUseCase {
         BigDecimal expectedOutflows,
         BigDecimal overdueReceivables,
         BigDecimal overduePayables,
-        int documentsBeyondHorizon
+        int documentsBeyondHorizon,
+        /** B34: saldo de ventas abiertas sin asiento (no se suma a la proyección). */
+        BigDecimal unpostedReceivables,
+        /** B34: saldo de compras abiertas sin asiento (no se suma a la proyección). */
+        BigDecimal unpostedPayables,
+        /** B34: cantidad de documentos abiertos sin asiento. */
+        int unpostedDocuments
     ) {}
 
     /**

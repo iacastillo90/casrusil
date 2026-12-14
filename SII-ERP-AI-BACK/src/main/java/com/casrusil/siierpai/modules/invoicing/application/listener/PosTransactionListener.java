@@ -33,18 +33,20 @@ public class PosTransactionListener {
             BigDecimal netAmount = totalAmount.divide(new BigDecimal("1.19"), 0, RoundingMode.HALF_UP);
             BigDecimal vatAmount = totalAmount.subtract(netAmount);
 
+            LocalDate saleDate = LocalDate.now();
             Invoice invoice = Invoice.create(
                 event.getTransaction().getCompanyId(),
                 InvoiceType.BOLETA_ELECTRONICA,
                 null, // El folio se asigna server-side desde el CAF correspondiente
                 "66666666-6", // Generic public RUT for B2C sales
                 "Cliente Final",
-                LocalDate.now(),
+                saleDate,
                 netAmount,
                 vatAmount,
                 totalAmount,
                 java.util.Collections.emptyList()
-            );
+            // B33: la venta del POS se cobra en el acto; vence el mismo día (contado).
+            ).withDueDate(saleDate, com.casrusil.siierpai.modules.accounting.application.service.InvoiceDueDatePolicy.SOURCE_CASH);
 
             createInvoiceUseCase.createInvoice(invoice);
             logger.info("Successfully generated Boleta for POS transaction: {}", event.getTransaction().getId());

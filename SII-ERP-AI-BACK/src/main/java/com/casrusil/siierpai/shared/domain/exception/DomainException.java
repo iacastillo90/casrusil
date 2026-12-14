@@ -41,4 +41,21 @@ public abstract class DomainException extends RuntimeException {
     public DomainException(String message, Throwable cause) {
         super(message, cause);
     }
+
+    /**
+     * Código estable del error ({@link ErrorCodes}), para que el front lo traduzca sin
+     * depender del texto. {@code null} si la excepción no trae uno propio.
+     */
+    private String errorCode;
+
+    /** Fija el código estable (ver {@link ErrorCodes}) y devuelve la misma excepción. */
+    @SuppressWarnings("unchecked")
+    public <T extends DomainException> T withErrorCode(String errorCode) {
+        this.errorCode = errorCode;
+        return (T) this;
+    }
+
+    public String getErrorCode() {
+        return errorCode;
+    }
 }

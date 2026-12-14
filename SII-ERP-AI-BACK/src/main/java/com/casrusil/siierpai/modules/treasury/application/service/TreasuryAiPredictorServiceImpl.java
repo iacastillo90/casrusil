@@ -31,6 +31,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 
 /**
  * Proyección de tesorería con datos reales (ronda P4, B17).
@@ -47,6 +48,11 @@ import java.util.TreeMap;
  * {@code POST /accounting/ledger/partners/payments} (asientos {@code PAYMENT} cuya
  * referencia es el id de la factura). Una factura pagada del todo queda fuera.</li>
  * <li>Lo ya vencido se proyecta en el primer día y se advierte.</li>
+ * <li><b>Solo documentos contabilizados</b> (B34): un documento sin asiento (p. ej. una
+ * factura emitida que el SII aún no acepta) no se suma a cobros ni pagos; se informa
+ * aparte como "sin contabilizar" ({@code unpostedReceivables}, {@code unpostedPayables}).
+ * Es la misma regla de cuentas corrientes y del cierre, que se arman desde el libro
+ * mayor, y la del registro de pagos, que rechaza una factura sin asiento.</li>
  * </ul>
  *
  * <p>No hay supuestos fijos (ni saldo base, ni fluctuación diaria, ni pagos de
@@ -126,7 +132,12 @@ public class TreasuryAiPredictorServiceImpl implements TreasuryAiPredictorUseCas
         int beyondHorizon = 0;
         int openDocs = 0;
         LocalDate firstDay = today.plusDays(1);
-        Map<String, BigDecimal> paidByInvoice = paymentsByInvoice(companyId);
+        List<AccountingEntry> entries = entryRepository.findByCompanyId(companyId);
+        Map<String, BigDecimal> paidByInvoice = paymentsByInvoice(entries);
+        Set<UUID> postedInvoices = postedInvoiceIds(entries);
+        BigDecimal unpostedReceivables = BigDecimal.ZERO;
+        BigDecimal unpostedPayables = BigDecimal.ZERO;
+        int unpostedDocs = 0;
         for (Invoice invoice : invoiceRepository.findByCompanyId(companyId)) {
             if (!isOpen(invoice)) {
                 continue;
@@ -135,9 +146,19 @@ public class TreasuryAiPredictorServiceImpl implements TreasuryAiPredictorUseCas
             if (amount.signum() == 0) {
                 continue;
             }
+            boolean sale = invoice.getTransactionType() == TransactionType.SALE;
+            if (invoice.getId() == null || !postedInvoices.contains(invoice.getId())) {
+                // B34: sin asiento no es cuenta por cobrar ni por pagar todavía.
+                unpostedDocs++;
+                if (sale) {
+                    unpostedReceivables = unpostedReceivables.add(amount);
+                } else {
+                    unpostedPayables = unpostedPayables.add(amount);
+                }
+                continue;
+            }
             openDocs++;
             LocalDate due = dueDatePolicy.dueDate(invoice);
-            boolean sale = invoice.getTransactionType() == TransactionType.SALE;
             if (due == null || due.isAfter(horizon)) {
                 beyondHorizon++;
                 continue;
@@ -159,11 +180,21 @@ public class TreasuryAiPredictorServiceImpl implements TreasuryAiPredictorUseCas
             (sale ? inflowsByDay : outflowsByDay).merge(due, amount, BigDecimal::add);
         }
 
+        String unpostedAlert = unpostedDocs == 0 ? null
+                : unpostedDocs + (unpostedDocs == 1 ? " documento" : " documentos") + " sin contabilizar ("
+                        + (unpostedReceivables.signum() != 0 ? "por cobrar " + clp(unpostedReceivables) : "")
+                        + (unpostedReceivables.signum() != 0 && unpostedPayables.signum() != 0 ? ", " : "")
+                        + (unpostedPayables.signum() != 0 ? "por pagar " + clp(unpostedPayables) : "")
+                        + "), por ejemplo facturas emitidas que el SII aún no acepta: no se suman a la proyección "
+                        + "hasta que tengan su asiento.";
+
         if (!hasCashMovements && openDocs == 0) {
-            return new AiForecastReport(BigDecimal.ZERO, BigDecimal.ZERO, "POSITIVE", List.of(), List.of(), false,
+            return new AiForecastReport(BigDecimal.ZERO, BigDecimal.ZERO, "POSITIVE",
+                    unpostedAlert == null ? List.of() : List.of(unpostedAlert), List.of(), false,
                     false, "No hay datos para proyectar: todavía no hay movimientos de caja o banco ni facturas "
-                            + "abiertas con vencimiento. Registra movimientos o sincroniza el SII.",
-                    SOURCE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 0);
+                            + "abiertas contabilizadas con vencimiento. Registra movimientos o sincroniza el SII.",
+                    SOURCE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 0,
+                    unpostedReceivables, unpostedPayables, unpostedDocs);
         }
 
         // 3. Saldo día a día.
@@ -201,13 +232,28 @@ public class TreasuryAiPredictorServiceImpl implements TreasuryAiPredictorUseCas
         if (!hasCashMovements) {
             alerts.add("No hay movimientos en Caja ni en Banco: el saldo inicial se toma como $0.");
         }
+        if (unpostedAlert != null) {
+            alerts.add(unpostedAlert);
+        }
 
         String message = "Proyección a " + days + " días con el saldo de Caja y Banco y " + openDocs
                 + " documentos abiertos. Los cobros y pagos se ubican en su fecha de vencimiento"
                 + (beyondHorizon > 0 ? "; " + beyondHorizon + " vencen después del horizonte" : "") + ".";
         String trend = balance.compareTo(liquidity) >= 0 ? "POSITIVE" : "NEGATIVE";
         return new AiForecastReport(liquidity, balance, trend, alerts, points, true, false, message, SOURCE,
-                totalIn, totalOut, overdueReceivables, overduePayables, beyondHorizon);
+                totalIn, totalOut, overdueReceivables, overduePayables, beyondHorizon,
+                unpostedReceivables, unpostedPayables, unpostedDocs);
+    }
+
+    /** Facturas con asiento propio (el asiento de la factura lleva su id como documento origen). */
+    private static Set<UUID> postedInvoiceIds(List<AccountingEntry> entries) {
+        Set<UUID> posted = new java.util.HashSet<>();
+        for (AccountingEntry entry : entries) {
+            if (entry.getSourceDocumentId() != null) {
+                posted.add(entry.getSourceDocumentId());
+            }
+        }
+        return posted;
     }
 
     /**
@@ -215,9 +261,9 @@ public class TreasuryAiPredictorServiceImpl implements TreasuryAiPredictorUseCas
      * Recorre todos los asientos de la empresa; si el volumen crece, cambiar por una
      * consulta filtrada por tipo de referencia (coordinacion/DEUDA-TECNICA.md, V5-01).
      */
-    private Map<String, BigDecimal> paymentsByInvoice(CompanyId companyId) {
+    private static Map<String, BigDecimal> paymentsByInvoice(List<AccountingEntry> entries) {
         Map<String, BigDecimal> paid = new HashMap<>();
-        for (AccountingEntry entry : entryRepository.findByCompanyId(companyId)) {
+        for (AccountingEntry entry : entries) {
             if (PAYMENT_REFERENCE_TYPE.equals(entry.getReferenceType()) && entry.getReferenceId() != null) {
                 paid.merge(entry.getReferenceId(), entry.getTotalDebit(), BigDecimal::add);
             }

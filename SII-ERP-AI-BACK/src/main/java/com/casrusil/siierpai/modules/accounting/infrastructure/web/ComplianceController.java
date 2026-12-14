@@ -161,7 +161,9 @@ public class ComplianceController {
 
     private static String reason(Exception e) {
         String msg = e.getMessage() == null ? "" : e.getMessage();
-        if (msg.toLowerCase().contains("token")) {
+        boolean siiTokenMissing = e instanceof com.casrusil.siierpai.shared.domain.exception.DomainException de
+                && com.casrusil.siierpai.shared.domain.exception.ErrorCodes.SII_TOKEN_MISSING.equals(de.getErrorCode());
+        if (siiTokenMissing || msg.toLowerCase().contains("token")) {
             return " (falta la conexión con el SII: token o certificado).";
         }
         return ".";
