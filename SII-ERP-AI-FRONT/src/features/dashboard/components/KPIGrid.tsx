@@ -68,7 +68,7 @@ export function KPIGrid() {
             </Card>
             <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">Facturas Pendientes</CardTitle>
+                    <CardTitle className="text-sm font-medium">Facturas pendientes</CardTitle>
                     <Activity className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
@@ -76,8 +76,14 @@ export function KPIGrid() {
                         {placeholder(unavailable, String(metrics.pendingCount))}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                        Por un total de <span suppressHydrationWarning>{formatCLP(metrics.pendingTotal)}</span>
+                        Saldo por cobrar <span suppressHydrationWarning>{formatCLP(metrics.pendingTotal)}</span>
                     </p>
+                    {Number(metrics.unpostedCount ?? 0) > 0 ? (
+                        <p className="text-xs text-muted-foreground" data-testid="pendientes-sin-contabilizar">
+                            Aparte, {metrics.unpostedCount} sin contabilizar por{' '}
+                            <span suppressHydrationWarning>{formatCLP(metrics.unpostedTotal ?? 0)}</span>
+                        </p>
+                    ) : null}
                 </CardContent>
             </Card>
             <Card>
