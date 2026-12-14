@@ -51,18 +51,20 @@ Por orden de merge, para que Flyway nunca vea una versión menor que la última 
 
 ## Pendientes y orden de integración
 
-Orden (actualizado por Iván, 2026-12-13): PR 69 (H1) ✅ → PR 72 (D1) ✅ → PR 73 (H6) ✅ → PR 70 (H2) ✅ → PR 81 (D4) ✅ → PR 77 (D3) ✅ → PR 85 (D9) ✅ → PR 74 (H3 backend) → H3 front → PR 82 (D6) → PR 75 (D2, aprobado por el dueño) → D8 (PR 79) → D5 → H5 (auditoría v7). De a un PR y con la E2E de `integracion` en verde entre cada uno.
+Orden (actualizado por Iván, 2026-12-14): PR 69 (H1) ✅ → PR 72 (D1) ✅ → PR 73 (H6) ✅ → PR 70 (H2) ✅ → PR 81 (D4) ✅ → PR 77 (D3) ✅ → PR 85 (D9) ✅ → PR 74 (H3 backend) → PR 84 (H3 front) → PR 82 (D6) → PR 75 (D2, aprobado por el dueño) → PR 79 (D8, renumerar a V24) → PR 76 (D5) → H5 (auditoría v7). De a un PR y con la E2E de `integracion` en verde entre cada uno.
+
+Issues #39, #40, #41 y #42: corregidos en `integracion` (d30bb87 por el PR #53; 70bb7c8 y 0c0bfde por el PR #49) y verificados con la E2E sobre `8baba81` (run 49203009744). Comentado el commit en cada issue; siguen abiertos hasta la decisión del dueño.
 
 | Hilo | Rama | Estado | Qué |
 |---|---|---|---|
 | H2 | `fix/v6-front` | ✅ integrado | F31, F32, F34 a F43, más lo que dejó H1: traducir `PAYMENT_*`, `INSUFFICIENT_DATA`, `SII_TOKEN_MISSING` y `RATE_LIMITED`; mostrar "sin contabilizar" en `/treasury`; la tarjeta "Facturas pendientes" del panel pasó a H6 (H2 usará el dato del backend cuando H6 lo exponga); campos nuevos del Escudo y `dueDateSource`. |
-| H3 | `feat/v6-pantallas-faltantes` (PR 74 backend) | en curso | Backend: reclasificación de 4299/5299. Front (después de H2): alta de empleados (F39, solo ADMIN y HR), alta de activos fijos y pantalla de reclasificación. |
+| H3 | `feat/v6-pantallas-faltantes` (PR 74 backend) y `feat/v6-pantallas-faltantes-front` (PR 84) | PR 74: actualizar con `integracion` y quitar el ruido CRLF en 3 archivos de `AccountingEntry*`; PR 84 después del 74 (E2E 35/35) | Backend: reclasificación de 4299/5299, `GET /payroll/payslips` y `/accounting/reclassifications`; sin migraciones. Front (después de H2): alta de empleados (F39, solo ADMIN y HR), alta de activos fijos y pantalla de reclasificación. |
 | D2 | `fix/dependencias-seguridad-back` (PR 75) | aprobado por el dueño, espera su turno | H08 opción (b): Tika 3.2.2+ por constraint; H09: bcprov 1.78.1; C06. La opción (a), subir langchain4j, queda como deuda (H08-a en `DEUDA-TECNICA.md`). |
 | D3 | `fix/errores-silenciosos` (PR 77) | ✅ integrado (merge `b98f864`) | B03 + F06, B06 + B07, F07, F08, A41 + A42, E02. |
 | D9 | `fix/rcv-tipo-libro` (PR 85) | ✅ integrado (merge `8baba81`) | Las ventas sincronizadas del RCV se clasifican como compras (lo anotó D3): error contable que afecta el F29 y los libros. Zona `invoicing/listeners`; tests de venta y compra sincronizadas y corrección de los datos ya mal clasificados. |
-| D8 | `fix/onboarding-certificado-firmante` | por lanzar | El certificado es de una persona natural (representante o firmante), no de la sociedad: aceptar un .p12 de persona con RUT distinto al de la empresa, extraer el RUT del titular (A-8) y usarlo en RutEnvia; rechazos con código estable; revisar A36 (certificado global). Entra después de D2 y antes de D5. |
-| D5 | `docs/staging-100` | por lanzar | Pila de staging reproducible y `coordinacion/STAGING.md`. |
-| D6 | PR 82 | en cola | Dependencias mayores del front (H03, H04, H05). Entra justo después de H3 front, con rebase y E2E. |
+| D8 | `fix/onboarding-certificado-firmante` (PR 79) | trae `V22__certificado_firmante.sql`: debe renumerar a V24 antes del merge | El certificado es de una persona natural (representante o firmante), no de la sociedad: aceptar un .p12 de persona con RUT distinto al de la empresa, extraer el RUT del titular (A-8) y usarlo en RutEnvia; rechazos con código estable; revisar A36 (certificado global). Entra después de D2 y antes de D5. |
+| D5 | `docs/staging-100` (PR 76) | en cola, entra justo antes de H5 | Pila de staging reproducible y `coordinacion/STAGING.md` (con `SII_CERTIFICATE_GLOBAL_FALLBACK=false` y el certificado del representante de D8). |
+| D6 | PR 82 | en cola | Dependencias mayores del front (H03, H04, H05); quita `ai@3` y `src/app/actions.tsx`. Entra justo después de H3 front, con rebase y E2E. |
 | D7 | — | después | Rendimiento de tesorería (V5-01). |
 | H4 | `test/evals-ia` | ❔ sin clave | El dueño agrega `GEMINI_API_KEY` al entorno si decide correr las evals; mientras no esté, queda "IA ❔ sin clave" y no bloquea nada. |
 | H5 | `docs/auditoria-front-7` | al final | Auditoría v7 con los esperados de arriba; MinIO en contenedor para `/documents`. |
