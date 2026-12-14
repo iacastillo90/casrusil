@@ -1,132 +1,237 @@
-version: '3.8'
+# =============================================================================
+# SII-ERP AI — pila de STAGING (D5)
+#
+#   cp docs/despliegue/env.staging.example .env.staging   # .env.* está en .gitignore
+#   chmod 600 .env.staging                                  # y reemplaza cada __CAMBIAR__
+#   docker compose -f docker-compose.staging.yml --env-file .env.staging config -q
+#   docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build
+#
+# Paso a paso, variables y qué falta para el certificado SII: coordinacion/STAGING.md
+# y docs/despliegue/STAGING.md.
+#
+# Qué es "staging" aquí:
+# - El backend corre con SPRING_PROFILES_ACTIVE=prod,staging. Hoy NO existe
+#   application-staging.properties: el perfil "staging" queda reservado y no cambia
+#   nada. Toda la diferencia con producción va por variables de este archivo:
+#   SII en CERTIFICACIÓN (maullin), cookie sin Secure para poder entrar por HTTP en
+#   127.0.0.1, sin certificado SII por defecto (cada empresa sube el suyo en
+#   /onboarding) y clave de IA opcional.
+# - Mismas validaciones que prod: Flyway sobre una base vacía, ddl-auto=validate,
+#   APP_CRYPTO_KEY obligatoria, Redis fail-closed y MinIO con credenciales propias.
+# - Ningún secreto en este archivo. Cada variable obligatoria usa ${VAR:?...}: si
+#   falta, docker compose se niega a arrancar y dice cuál es.
+# - Todos los puertos publicados escuchan solo en 127.0.0.1 y no usan 8080/8081
+#   ni 3000/5432/6379 del host (conviven con una pila de desarrollo).
+# =============================================================================
+name: siierp-staging
+
+x-restart: &restart
+  restart: unless-stopped
 
 services:
   postgres:
-    image: postgres:15-alpine
-    container_name: siierp_postgres_staging
-    restart: unless-stopped
+    <<: *restart
+    # pgvector: con RAG encendido PgVectorEmbeddingStore crea la extensión "vector".
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg16}
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-siierpai}
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-siierp_staging}
+      POSTGRES_USER: ${POSTGRES_USER:-siierp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD (openssl rand -hex 24)}
+      TZ: America/Santiago
     ports:
-      - "5432:5432"
+      # Para revisar a mano con psql (auditorías). Solo en el host local.
+      - "127.0.0.1:${STAGING_POSTGRES_PORT:-55432}:5432"
     volumes:
-      - postgres_staging_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-siierpai}"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 10s
       timeout: 5s
-      retries: 5
-      start_period: 10s
-    networks:
-      - sii-erp-network
+      retries: 10
+      start_period: 20s
+    networks: [backend]
 
   redis:
-    image: redis:7-alpine
-    container_name: siierp_redis_staging
-    restart: unless-stopped
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
-    ports:
-      - "6379:6379"
+    <<: *restart
+    image: ${REDIS_IMAGE:-redis:7-alpine}
+    # La contraseña llega por variable de entorno y no queda en la línea de comando.
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Define REDIS_PASSWORD (openssl rand -hex 24)}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Define REDIS_PASSWORD}
     volumes:
-      - redis_staging_data:/data
+      - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 3s
-      retries: 5
-      start_period: 5s
-    networks:
-      - sii-erp-network
+      retries: 10
+    networks: [backend]
+
+  minio:
+    <<: *restart
+    # minio/minio ya no se publica en Docker Hub (octubre de 2025). Para staging el
+    # default es la imagen de Chainguard en Docker Hub (ENTRYPOINT minio, trae "mc").
+    # Fíjala por digest en .env.staging si quieres que no cambie entre arranques
+    # (ver docs/despliegue/STAGING.md). En producción la elige el dueño (MINIO_IMAGE).
+    image: ${MINIO_IMAGE:-chainguard/minio:latest}
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-siierp-staging}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?Define MINIO_SECRET_KEY (8+ caracteres, openssl rand -hex 24)}
+    ports:
+      # Consola web de MinIO para ver los documentos subidos. Solo en el host local.
+      - "127.0.0.1:${STAGING_MINIO_CONSOLE_PORT:-9101}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
 
   backend:
+    <<: *restart
     build:
-      # P6: antes apuntaba por error a SII-ERP-B2B-SERVICE (retirado); el backend es el monolito.
       context: ./SII-ERP-AI-BACK
       dockerfile: Dockerfile
-    container_name: siierp_backend_staging
-    restart: unless-stopped
-    ports:
-      - "8080:8080"
+    image: ${BACKEND_IMAGE:-siierp-backend:staging}
     environment:
-      - SPRING_PROFILES_ACTIVE=prod
-      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/${POSTGRES_DB:-siierpai}
-      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-postgres}
-      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD}
-      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=20
-      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=5
-      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_JPA_SHOW_SQL=false
-      - SERVER_PORT=8080
-      - MANAGEMENT_SERVER_PORT=8080
-      - JWT_SECRET=${JWT_SECRET}
-      - JWT_EXPIRATION=${JWT_EXPIRATION:-3600000}
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
-      - REDIS_PASSWORD=${REDIS_PASSWORD}
-      - SII_CERTIFICATE_PATH=${SII_CERTIFICATE_PATH}
-      - SII_CERTIFICATE_PASSWORD=${SII_CERTIFICATE_PASSWORD}
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
-      - GEMINI_MODEL_NAME=${GEMINI_MODEL_NAME:-gemini-2.5-flash}
-      - XAI_API_KEY=${XAI_API_KEY}
-      - PGVECTOR_DIMENSION=${PGVECTOR_DIMENSION:-1536}
-      - MAIL_HOST=${MAIL_HOST}
-      - MAIL_PORT=${MAIL_PORT:-587}
-      - MAIL_USERNAME=${MAIL_USERNAME}
-      - MAIL_PASSWORD=${MAIL_PASSWORD}
-      - TRACING_SAMPLING_PROBABILITY=${TRACING_SAMPLING_PROBABILITY:-0.1}
-      - OTLP_TRACING_ENDPOINT=${OTLP_TRACING_ENDPOINT}
-      - CHAOS_MONKEY_ENABLED=${CHAOS_MONKEY_ENABLED:-false}
-      - JAVA_TOOL_OPTIONS=-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 --enable-preview
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod,staging}
+      SERVER_PORT: "8080"
+      # --enable-preview lo pasa el ENTRYPOINT del Dockerfile.
+      JAVA_TOOL_OPTIONS: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+      TZ: America/Santiago
+
+      # --- Base de datos (vacía la primera vez: Flyway crea el esquema) ---
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-siierp_staging}
+      POSTGRES_USER: ${POSTGRES_USER:-siierp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
+
+      # --- Redis ---
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Define REDIS_PASSWORD}
+
+      # --- MinIO (el backend crea el bucket al arrancar si no existe) ---
+      MINIO_URL: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-siierp-staging}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Define MINIO_SECRET_KEY}
+      MINIO_BUCKET: ${MINIO_BUCKET:-sii-erp-documents}
+
+      # --- Seguridad y sesión ---
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET (openssl rand -base64 48)}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      # Cifra los .p12 que las empresas suben en /onboarding. Si la cambias, hay que
+      # volver a subir los certificados.
+      APP_CRYPTO_KEY: ${APP_CRYPTO_KEY:?Define APP_CRYPTO_KEY (openssl rand -base64 32)}
+      # false: staging se usa por HTTP en 127.0.0.1. Si lo publicas detrás de HTTPS,
+      # pon true (la cookie viaja solo por HTTPS).
+      SECURITY_COOKIE_SECURE: ${SECURITY_COOKIE_SECURE:-false}
+      SECURITY_COOKIE_SAME_SITE: ${SECURITY_COOKIE_SAME_SITE:-Strict}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://127.0.0.1:3100,http://localhost:3100}
+
+      # --- SII: CERTIFICACIÓN (maullin) ---
+      SII_AMBIENTE: ${SII_AMBIENTE:-certificacion}
+      SII_ENVIRONMENT: ${SII_AMBIENTE:-certificacion}
+      SII_URL_AUTH: ${SII_URL_AUTH:-https://maullin.sii.cl/DTEWS}
+      SII_URL_UPLOAD: ${SII_URL_UPLOAD:-https://maullin.sii.cl/cgi_dte/UPL/DTEUpload}
+      SII_URL_RCV: ${SII_URL_RCV:-https://maullin.sii.cl/consulfaliinternetws/reporte/}
+      SII_URL_QUERY_EST_UP: ${SII_URL_QUERY_EST_UP:-https://maullin.sii.cl/DTEWS/QueryEstUp.jws}
+      SII_URL_QUERY_EST_DTE: ${SII_URL_QUERY_EST_DTE:-https://maullin.sii.cl/DTEWS/QueryEstDte.jws}
+      # Sin certificado por defecto: vacío desactiva el respaldo compartido y obliga a
+      # que cada empresa suba el suyo en /onboarding, que es lo que se quiere probar.
+      # (Con vacío, TokenRefreshScheduler deja un error por empresa en el log cada 55
+      # min; es ruido esperado, ver coordinacion/STAGING.md.)
+      SII_CERTIFICATE_PATH: ${SII_CERTIFICATE_PATH:-}
+      SII_CERTIFICATE_PASSWORD: ${SII_CERTIFICATE_PASSWORD:-}
+      SII_STATUS_POLL_ENABLED: ${SII_STATUS_POLL_ENABLED:-true}
+      SII_STATUS_POLL_INTERVAL_MS: ${SII_STATUS_POLL_INTERVAL_MS:-1800000}
+      SII_STATUS_POLL_INITIAL_DELAY_MS: ${SII_STATUS_POLL_INITIAL_DELAY_MS:-60000}
+      SII_STATUS_MAX_ATTEMPTS: ${SII_STATUS_MAX_ATTEMPTS:-5}
+      SII_ESTADO_ACEPTADOS: ${SII_ESTADO_ACEPTADOS:-EPR,DOK}
+      SII_ESTADO_ACEPTADOS_REPAROS: ${SII_ESTADO_ACEPTADOS_REPAROS:-}
+      SII_ESTADO_RECHAZADOS: ${SII_ESTADO_RECHAZADOS:-RCT,RFT,RSC,RCI,RCH,RFR,RTC,RCO,FAU}
+      SII_ESTADO_ENVIO_PROCESADO: ${SII_ESTADO_ENVIO_PROCESADO:-EPR}
+
+      # --- Correo (opcional en staging: sin usuario, el envío de correos falla) ---
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+
+      # --- IA ---
+      # GeminiConfig exige un valor no vacío para arrancar. "sin-clave-staging" NO es
+      # una clave: deja arrancar la pila y el asistente responde con error. Para
+      # probar la IA, pon tu clave en .env.staging (nunca en este archivo).
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-sin-clave-staging}
+      GEMINI_MODEL_NAME: ${GEMINI_MODEL_NAME:-gemini-2.5-flash}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
+      PGVECTOR_DIMENSION: ${PGVECTOR_DIMENSION:-384}
+      LANGCHAIN4J_RAG_ENABLED: ${LANGCHAIN4J_RAG_ENABLED:-true}
+
+      # --- Observabilidad ---
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.0}
+      OTLP_TRACING_ENDPOINT: ${OTLP_TRACING_ENDPOINT:-http://localhost:4318/v1/traces}
+      CHAOS_MONKEY_ENABLED: "false"
+    ports:
+      # API directa para curl y /actuator/health. Solo en el host local.
+      - "127.0.0.1:${STAGING_BACKEND_PORT:-8090}:8080"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      minio:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-    networks:
-      - sii-erp-network
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+    # La red "frontend" le da salida HTTPS a maullin.sii.cl (token, RCV) y mindicador.cl.
+    networks: [backend, frontend]
 
   frontend:
+    <<: *restart
     build:
       context: ./SII-ERP-AI-FRONT
       dockerfile: Dockerfile
-    container_name: siierp_frontend_staging
-    restart: unless-stopped
-    ports:
-      - "3000:3000"
+      args:
+        # Next.js fija las rewrites de /api/v1 al compilar.
+        BACKEND_INTERNAL_URL: http://backend:8080
+    image: ${FRONTEND_IMAGE:-siierp-frontend:staging}
     environment:
-      - NODE_ENV=production
-      - NEXT_PUBLIC_API_URL=/api/v1
-      - BACKEND_INTERNAL_URL=http://backend:8080
-      - GOOGLE_GENERATIVE_AI_API_KEY=${GEMINI_API_KEY}
-      - GOOGLE_GENERATIVE_AI_MODEL=${GEMINI_MODEL_NAME:-models/gemini-2.5-flash}
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: /api/v1
+      BACKEND_INTERNAL_URL: http://backend:8080
+      NEXT_PUBLIC_SII_ENV: ${SII_AMBIENTE:-certificacion}
+    ports:
+      - "${STAGING_FRONT_BIND:-127.0.0.1}:${STAGING_FRONT_PORT:-3100}:3000"
     depends_on:
       backend:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/login"]
       interval: 30s
-      timeout: 10s
-      retries: 3
+      timeout: 5s
+      retries: 5
       start_period: 30s
-    networks:
-      - sii-erp-network
+    networks: [frontend]
 
 volumes:
-  postgres_staging_data:
-    driver: local
-  redis_staging_data:
-    driver: local
+  postgres_data:
+  redis_data:
+  minio_data:
 
 networks:
-  sii-erp-network:
-    driver: bridge
-    name: sii-erp-network
+  # A diferencia de prod, "backend" no es internal: Docker no publica puertos de un
+  # contenedor que solo está en una red internal, y en staging Postgres y la consola
+  # de MinIO se publican en 127.0.0.1 para revisarlos a mano.
+  backend:
+  frontend:
