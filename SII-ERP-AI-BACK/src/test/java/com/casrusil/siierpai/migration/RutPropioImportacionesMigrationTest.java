@@ -16,15 +16,15 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * D3 (F08): {@code V21__rut_propio_importaciones.sql} reemplaza el literal
+ * D3 (F08): {@code V22__rut_propio_importaciones.sql} reemplaza el literal
  * 'EMPRESA_PROPIA' por el RUT de la empresa, sin violar la clave única por emisor.
  *
  * <p>Si la migración se renumera antes del push, actualizar {@link #BEFORE} y {@link #AFTER}.</p>
  */
 class RutPropioImportacionesMigrationTest {
 
-    private static final String BEFORE = "20";
-    private static final String AFTER = "21";
+    private static final String BEFORE = "21";
+    private static final String AFTER = "22";
     private static final String OWN_RUT = "76555555-5";
 
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:15-alpine")
