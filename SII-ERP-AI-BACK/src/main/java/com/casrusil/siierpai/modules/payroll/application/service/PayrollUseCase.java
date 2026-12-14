@@ -21,6 +21,13 @@ public interface PayrollUseCase {
     PayrollPeriodResponse openPeriod(OpenPayrollPeriodRequest request, String companyId);
 
     List<PayslipResponse> calculatePayrollForPeriod(PayrollProcessRequest request, String companyId);
+
+    /**
+     * Liquidaciones ya calculadas de un período, la última de cada empleado (para que
+     * /payroll muestre la nómina al volver sin recalcular). Lista vacía si el período
+     * no existe o aún no se calcula.
+     */
+    List<PayslipResponse> getPayslipsForPeriod(int year, int month, String companyId);
     byte[] generatePreviredFile(PayrollProcessRequest request, String companyId);
 
     /**

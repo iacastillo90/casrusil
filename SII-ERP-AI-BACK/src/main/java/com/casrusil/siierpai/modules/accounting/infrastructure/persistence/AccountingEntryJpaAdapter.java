@@ -211,6 +211,13 @@ public class AccountingEntryJpaAdapter implements AccountingEntryRepository {
         }
 
         @Override
+        public List<AccountingEntry> findByAccountCode(CompanyId companyId, String accountCode) {
+                return jpaRepository.findByCompanyIdAndLineAccountCode(companyId.value(), accountCode).stream()
+                                .map(this::toDomain)
+                                .collect(Collectors.toList());
+        }
+
+        @Override
         public boolean existsBySourceDocument(CompanyId companyId, java.util.UUID sourceDocumentId) {
                 return jpaRepository.existsByCompanyIdAndSourceDocumentId(companyId.value(), sourceDocumentId);
         }

@@ -128,6 +128,31 @@ public class PayrollServiceImpl implements PayrollUseCase {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<PayslipResponse> getPayslipsForPeriod(int year, int month, String companyId) {
+        YearMonth ym;
+        try {
+            ym = YearMonth.of(year, month);
+        } catch (java.time.DateTimeException e) {
+            throw new IllegalArgumentException("Período inválido: " + month + "/" + year);
+        }
+        PayrollPeriod period = periodRepository.findByPeriodAndCompanyId(ym, companyId).orElse(null);
+        if (period == null) {
+            return List.of();
+        }
+        List<Employee> employees = employeeRepository.findAllByCompanyId(companyId);
+        // Recalcular guarda liquidaciones nuevas: se devuelve la última (mayor id) de cada empleado.
+        java.util.Map<UUID, Payslip> latest = new java.util.LinkedHashMap<>();
+        for (Payslip p : payslipRepository.findByPeriodIdAndCompanyId(period.getId(), companyId)) {
+            latest.merge(p.getEmployeeId(), p, (a, b) -> (b.getId() != null && (a.getId() == null
+                    || b.getId() > a.getId())) ? b : a);
+        }
+        return latest.values().stream()
+                .map(payslip -> mapToResponse(payslip, findEmployee(employees, payslip), period))
+                .collect(Collectors.toList());
+    }
+
+    @Override
     public byte[] generatePreviredFile(PayrollProcessRequest request, String companyId) {
         YearMonth ym = YearMonth.of(request.getYear(), request.getMonth());
 
