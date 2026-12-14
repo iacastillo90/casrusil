@@ -9,9 +9,16 @@ public class QuoteLine {
     private BigDecimal quantity;
     private BigDecimal unitPrice;
     private BigDecimal totalAmount;
+    /** D12: la línea es exenta (o no afecta) de IVA. Decide el tipo de DTE del borrador de factura. */
+    private boolean exempt;
 
     public QuoteLine(UUID id, String description, BigDecimal quantity, BigDecimal unitPrice) {
+        this(id, description, quantity, unitPrice, false);
+    }
+
+    public QuoteLine(UUID id, String description, BigDecimal quantity, BigDecimal unitPrice, boolean exempt) {
         this.id = id;
+        this.exempt = exempt;
         this.description = description;
         this.quantity = quantity;
         this.unitPrice = unitPrice;
@@ -23,4 +30,5 @@ public class QuoteLine {
     public BigDecimal getQuantity() { return quantity; }
     public BigDecimal getUnitPrice() { return unitPrice; }
     public BigDecimal getTotalAmount() { return totalAmount; }
+    public boolean isExempt() { return exempt; }
 }

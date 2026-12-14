@@ -64,7 +64,8 @@ public class CrmController {
         CompanyId companyId = CompanyContext.getCompanyId();
         
         List<QuoteLine> lines = request.lines().stream()
-                .map(l -> new QuoteLine(UUID.randomUUID(), l.description(), l.quantity(), l.unitPrice()))
+                .map(l -> new QuoteLine(UUID.randomUUID(), l.description(), l.quantity(), l.unitPrice(),
+                        Boolean.TRUE.equals(l.exempt())))
                 .collect(Collectors.toList());
 
         Quote quote = crmUseCase.createQuote(
@@ -103,6 +104,8 @@ public class CrmController {
     public record CreateQuoteLineRequest(
             String description,
             BigDecimal quantity,
-            BigDecimal unitPrice
+            BigDecimal unitPrice,
+            /** D12: línea exenta de IVA (opcional; por omisión afecta). */
+            Boolean exempt
     ) {}
 }

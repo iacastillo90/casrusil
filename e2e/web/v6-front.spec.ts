@@ -98,8 +98,8 @@ test.describe.serial('F40: estado SII y estado de pago', () => {
     const badges = row.getByTestId('estado-factura');
     await expect(badges.locator('[data-kind="Estado SII"]')).toHaveText(/^(Importado|Registrado en el SII)$/);
     await expect(badges.locator('[data-kind="Pago"]')).toHaveText('Pagada');
-    // Ningún estado en inglés en la tabla.
-    await expect(page.getByRole('table')).not.toContainText(/\b(PAID|PENDING|OVERDUE)\b/);
+    // Ningún estado en inglés en la tabla de documentos (D12: arriba puede estar la de borradores).
+    await expect(page.getByRole('table').filter({ hasText: 'Folio' })).not.toContainText(/\b(PAID|PENDING|OVERDUE)\b/);
 
     await row.getByRole('button', { name: 'Ver detalle' }).click();
     await expect(page).toHaveURL(/\/invoices\/[0-9a-f-]{36}$/);

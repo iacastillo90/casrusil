@@ -74,9 +74,9 @@ public class CrmServiceImpl implements CrmUseCase {
         quote.markAsAccepted();
         Quote saved = quoteRepository.save(quote);
 
-        // D11: la cotización aceptada se publica para que facturación la tome. Quién la
-        // consume (borrador de factura, tipo de DTE, neto o bruto) es decisión del dueño:
-        // ver coordinacion/DEUDA-TECNICA.md, sección D11.
+        // D11/D12: la cotización aceptada se publica y facturación la consume en la misma
+        // transacción (QuoteAcceptedInvoiceDraftListener): crea un BORRADOR de factura con los
+        // precios netos de la cotización. No emite: la emisión pasa por "Revisar y emitir".
         eventPublisher.publishEvent(new QuoteAcceptedEvent(this, saved));
         return saved;
     }
