@@ -17,8 +17,11 @@ export interface QuoteLine {
     id?: string;
     description: string;
     quantity: number;
+    /** Precio unitario NETO (sin IVA). */
     unitPrice: number;
     totalAmount?: number;
+    /** D12: línea exenta de IVA. Si todas lo son, la factura será exenta (34). */
+    exempt?: boolean;
 }
 
 export interface Quote {

@@ -4,6 +4,7 @@
 import { useInvoices } from "@/features/invoicing/hooks/useInvoices";
 import { InvoiceTable } from "@/features/invoicing/components/InvoiceTable";
 import { CsvImportModal } from "@/features/invoicing/components/CsvImportModal";
+import { InvoiceDraftsPanel } from "@/features/invoicing/components/InvoiceDraftsPanel";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import Link from "next/link";
@@ -85,6 +86,8 @@ export default function InvoicesPage() {
                     </div>
                 }
             />
+
+            <InvoiceDraftsPanel />
 
             <div className="flex items-center gap-2">
                 <Label htmlFor="book-filter" className="text-sm text-muted-foreground">Libro</Label>

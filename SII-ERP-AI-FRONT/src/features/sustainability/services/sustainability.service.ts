@@ -48,19 +48,6 @@ export interface EsgReport {
     aiRecommendations: string[];
 }
 
-/**
- * D11 / B18: sin los parámetros oficiales del programa CORFO el backend responde
- * `dataAvailable: false` y los montos en `null`; no se estima ningún beneficio.
- */
-export interface CorfoSimulation {
-    eligibilityStatus: string;
-    taxRebatePercentage: number | null;
-    preferentialCreditRate: number | null;
-    nextLevelRequirement: string | null;
-    dataAvailable: boolean;
-    message: string | null;
-}
-
 export interface InvoiceSustainability {
     ecoScore: number;
     carbonFootprint: number;
@@ -103,10 +90,6 @@ export const sustainabilityService = {
     },
     getEsgReport: async (): Promise<EsgReport> => {
         const response = await api.get<EsgReport>('/sustainability/esg-report');
-        return response.data;
-    },
-    getCorfoSimulation: async (): Promise<CorfoSimulation> => {
-        const response = await api.get<CorfoSimulation>('/sustainability/corfo-simulator');
         return response.data;
     },
 };

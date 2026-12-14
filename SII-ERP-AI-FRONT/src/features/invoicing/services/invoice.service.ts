@@ -57,7 +57,8 @@ interface InvoiceLineApiDto {
  * `toUpdateInvoiceRequest` lo traducen al contrato exacto del backend.
  */
 export interface InvoiceFormModel {
-    tipoDte: 33 | 39;
+    /** 33 factura afecta, 34 factura exenta, 39 boleta. */
+    tipoDte: 33 | 34 | 39;
     rutEmisor: string;
     razonSocialEmisor: string;
     rutReceptor: string;
@@ -65,12 +66,17 @@ export interface InvoiceFormModel {
     /** Fecha en formato yyyy-MM-dd. */
     fechaEmision: string;
     lines: InvoiceFormLine[];
+    /** D12: borrador (desde una cotización aceptada) que se emite con este documento. */
+    draftId?: string;
 }
 
 export interface InvoiceFormLine {
     description: string;
     quantity: number;
+    /** Precio unitario NETO (sin IVA). */
     unitPrice: number;
+    /** Línea exenta o no afecta de IVA (D12). En una factura 34 todas lo son. */
+    exento?: boolean;
 }
 
 /** Contrato de POST /api/v1/invoices (InvoiceController.CreateInvoiceRequest). */
@@ -89,7 +95,10 @@ export interface CreateInvoiceRequest {
         description: string;
         quantity: number;
         unitPrice: number;
+        exento?: boolean;
     }[];
+    /** D12: emite el borrador creado desde una cotización. */
+    draftId?: string;
 }
 
 /** Contrato de PUT /api/v1/invoices/{id} (UpdateInvoiceRequest). */
@@ -114,10 +123,21 @@ export interface UpdateInvoiceRequest {
 }
 
 export interface InvoiceTotals {
+    /** Neto afecto a IVA. */
     neto: number;
+    /** Monto exento o no afecto (sin IVA). */
+    exento: number;
     iva: number;
     total: number;
 }
+
+/** Tipo de DTE que corresponde a las líneas (D12): 34 si TODAS son exentas, si no 33. */
+export const deduceTipoDte = (lines: Pick<InvoiceFormLine, 'exento'>[]): 33 | 34 =>
+    lines.length > 0 && lines.every((line) => Boolean(line.exento)) ? 34 : 33;
+
+/** Una línea es exenta si el documento es exento (34) o si se marcó así en una factura 33. */
+const isExemptLine = (line: InvoiceFormLine, tipoDte?: number): boolean =>
+    tipoDte === 34 || (tipoDte !== 39 && Boolean(line.exento));
 
 export const IVA_RATE = 0.19;
 
@@ -131,13 +151,23 @@ export const cleanRut = (rut: string): string =>
 /** Mismo patrón que `@Pattern` del backend. */
 export const isValidRutFormat = (rut: string): boolean => /^\d{1,8}-[\dkK]$/.test(cleanRut(rut));
 
-/** Redondea al peso chileno (CLP) y calcula IVA 19%. */
-export const computeInvoiceTotals = (lines: InvoiceFormLine[]): InvoiceTotals => {
-    const neto = Math.round(
-        lines.reduce((sum, line) => sum + Number(line.quantity) * Number(line.unitPrice), 0),
-    );
+/**
+ * Redondea al peso chileno (CLP) y calcula IVA 19% sobre el neto afecto.
+ * Igual que el backend (InvoiceDraft): neto y exento redondeados, IVA = 19 % del
+ * neto redondeado, total = neto + IVA + exento.
+ */
+export const computeInvoiceTotals = (lines: InvoiceFormLine[], tipoDte?: number): InvoiceTotals => {
+    let afecto = 0;
+    let exento = 0;
+    for (const line of lines) {
+        const amount = Number(line.quantity) * Number(line.unitPrice);
+        if (isExemptLine(line, tipoDte)) exento += amount;
+        else afecto += amount;
+    }
+    const neto = Math.round(afecto);
+    const exentoRedondeado = Math.round(exento);
     const iva = Math.round(neto * IVA_RATE);
-    return { neto, iva, total: neto + iva };
+    return { neto, exento: exentoRedondeado, iva, total: neto + iva + exentoRedondeado };
 };
 
 /**
@@ -145,7 +175,7 @@ export const computeInvoiceTotals = (lines: InvoiceFormLine[]): InvoiceTotals =>
  * No incluye `folio`: el backend lo asigna desde el CAF.
  */
 export const toCreateInvoiceRequest = (form: InvoiceFormModel): CreateInvoiceRequest => {
-    const totals = computeInvoiceTotals(form.lines);
+    const totals = computeInvoiceTotals(form.lines, form.tipoDte);
     return {
         tipoDte: form.tipoDte,
         rutEmisor: cleanRut(form.rutEmisor),
@@ -160,7 +190,9 @@ export const toCreateInvoiceRequest = (form: InvoiceFormModel): CreateInvoiceReq
             description: line.description.trim(),
             quantity: Number(line.quantity),
             unitPrice: Number(line.unitPrice),
+            ...(isExemptLine(line, form.tipoDte) ? { exento: true } : {}),
         })),
+        ...(form.draftId ? { draftId: form.draftId } : {}),
     };
 };
 
@@ -169,7 +201,7 @@ export const toUpdateInvoiceRequest = (
     form: InvoiceFormModel,
     original: Invoice,
 ): UpdateInvoiceRequest => {
-    const totals = computeInvoiceTotals(form.lines);
+    const totals = computeInvoiceTotals(form.lines, form.tipoDte);
     return {
         type: form.tipoDte === 39 ? 'BOLETA' : 'FACTURA',
         clientRut: cleanRut(form.rutReceptor),
@@ -358,4 +390,66 @@ export const invoiceService = {
         const { data } = await api.put<InvoiceApiDto>(`/invoices/${id}`, request);
         return mapInvoice(data);
     },
+
+    /** D12: borradores creados al aceptar cotizaciones. */
+    getDrafts: async (status?: InvoiceDraftStatus): Promise<InvoiceDraft[]> => {
+        const { data } = await api.get<InvoiceDraft[]>('/invoices/drafts', {
+            params: status ? { status } : undefined,
+        });
+        return data.map(normalizeDraft);
+    },
+
+    getDraft: async (id: string): Promise<InvoiceDraft> => {
+        const { data } = await api.get<InvoiceDraft>(`/invoices/drafts/${id}`);
+        return normalizeDraft(data);
+    },
+
+    discardDraft: async (id: string): Promise<InvoiceDraft> => {
+        const { data } = await api.post<InvoiceDraft>(`/invoices/drafts/${id}/discard`);
+        return normalizeDraft(data);
+    },
 };
+
+export type InvoiceDraftStatus = 'PENDIENTE' | 'EMITIDO' | 'DESCARTADO';
+
+/** Contrato de GET /api/v1/invoices/drafts (InvoiceDraftController.InvoiceDraftDto). */
+export interface InvoiceDraft {
+    id: string;
+    quoteId: string;
+    tipoDte: 33 | 34;
+    receiverRut: string;
+    receiverName?: string | null;
+    /** Neto afecto. */
+    netAmount: number;
+    exemptAmount: number;
+    taxAmount: number;
+    totalAmount: number;
+    status: InvoiceDraftStatus;
+    invoiceId?: string | null;
+    createdAt: string;
+    emittedAt?: string | null;
+    lines: {
+        lineNumber: number;
+        description: string;
+        quantity: number;
+        /** Precio unitario NETO heredado de la cotización. */
+        unitPrice: number;
+        amount: number;
+        exempt: boolean;
+    }[];
+}
+
+/** Los montos llegan como BigDecimal (número o texto): se dejan como number. */
+const normalizeDraft = (draft: InvoiceDraft): InvoiceDraft => ({
+    ...draft,
+    netAmount: Number(draft.netAmount),
+    exemptAmount: Number(draft.exemptAmount),
+    taxAmount: Number(draft.taxAmount),
+    totalAmount: Number(draft.totalAmount),
+    lines: (draft.lines ?? []).map((line) => ({
+        ...line,
+        quantity: Number(line.quantity),
+        unitPrice: Number(line.unitPrice),
+        amount: Number(line.amount),
+    })),
+});

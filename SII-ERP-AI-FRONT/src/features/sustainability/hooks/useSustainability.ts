@@ -14,10 +14,3 @@ export const useEsgReport = () => {
         queryFn: () => sustainabilityService.getEsgReport()
     });
 };
-
-export const useCorfoSimulation = () => {
-    return useQuery({
-        queryKey: ['sustainability', 'corfo'],
-        queryFn: () => sustainabilityService.getCorfoSimulation()
-    });
-};

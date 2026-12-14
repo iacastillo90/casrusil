@@ -77,6 +77,14 @@ public final class ErrorCodes {
     /** Upload SII con otro STATUS distinto de 0 (tamaño, esquema, firma, sistema bloqueado, error interno). */
     public static final String SII_UPLOAD_REJECTED = "SII_UPLOAD_REJECTED";
 
+    // Factura desde cotización (D12)
+    /** El borrador de factura ya se emitió: no se puede emitir dos veces. */
+    public static final String INVOICE_DRAFT_ALREADY_EMITTED = "INVOICE_DRAFT_ALREADY_EMITTED";
+    /** El borrador de factura se descartó. */
+    public static final String INVOICE_DRAFT_DISCARDED = "INVOICE_DRAFT_DISCARDED";
+    /** El tipo de documento emitido no corresponde a las líneas (34 solo si todas son exentas). */
+    public static final String INVOICE_DRAFT_TYPE_MISMATCH = "INVOICE_DRAFT_TYPE_MISMATCH";
+
     // Empresa
     public static final String COMPANY_NOT_FOUND = "COMPANY_NOT_FOUND";
 
