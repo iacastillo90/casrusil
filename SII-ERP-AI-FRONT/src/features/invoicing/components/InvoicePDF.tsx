@@ -2,7 +2,7 @@ import React from 'react';
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import { formatCLP, formatDate, formatRut } from '@/lib/formatters';
 import { Invoice } from '@/features/invoicing/types/invoice.types';
-import { DTE_STATUS } from '@/lib/constants';
+import { dueDateSourceLabel, paymentStatusOf, siiStatusOf, statusLabel } from '@/lib/status-labels';
 import { PDF_FONT_FAMILY } from '@/lib/pdf-fonts';
 
 // Styles for the PDF
@@ -142,21 +142,27 @@ const styles = StyleSheet.create({
 
 // Status colors
 
-const getStatusLabel = (status: string): string => {
-    switch (status) {
-        case DTE_STATUS.DRAFT:
-            return 'Borrador';
-        case DTE_STATUS.SIGNED:
-            return 'Firmado';
-        case DTE_STATUS.SENT:
-            return 'Enviado';
-        case DTE_STATUS.ACCEPTED:
-            return 'Aceptado';
-        case DTE_STATUS.REJECTED:
-            return 'Rechazado';
-        default:
-            return status;
+/**
+ * Leyenda legal del pie (F31). Solo un DTE emitido aquí y aceptado por el SII
+ * se presenta como documento tributario; un importado o uno no aceptado lo dice.
+ */
+export const pdfLegalNote = (invoice: Pick<Invoice, 'ownEmission' | 'origin' | 'displayStatus'>): string => {
+    const sii = invoice.displayStatus ?? siiStatusOf(invoice);
+    const own = invoice.ownEmission ?? invoice.origin === 'DTE_EMISSION';
+    if (!own) {
+        return 'Copia informativa de un documento importado del registro del SII. No reemplaza al documento tributario original.';
     }
+    if (sii === 'ACCEPTED' || sii === 'ACCEPTED_WITH_OBJECTIONS') {
+        return 'Documento tributario electrónico aceptado por el SII.';
+    }
+    return 'Documento no aceptado por el SII: copia informativa sin validez tributaria.';
+};
+
+/** Línea de estado del PDF: estado SII y, si viene, estado de pago (F31, F40). */
+export const pdfStatusLine = (invoice: Pick<Invoice, 'ownEmission' | 'origin' | 'displayStatus' | 'dteStatus' | 'status'>): string => {
+    const sii = statusLabel(invoice.displayStatus ?? siiStatusOf(invoice));
+    const payment = paymentStatusOf(invoice.status);
+    return payment ? `Estado SII: ${sii} · Pago: ${statusLabel(payment)}` : `Estado SII: ${sii}`;
 };
 
 interface InvoicePDFProps {
@@ -169,26 +175,15 @@ export const InvoicePDF: React.FC<InvoicePDFProps> = ({ invoice }) => {
     const taxAmount = invoice.taxAmount;
     const totalAmount = invoice.totalAmount;
 
-    // Format CLP without currency symbol for better PDF layout
-    const formatCLPNoSymbol = (amount: number): string => {
-        return new Intl.NumberFormat('es-CL', {
-            style: 'decimal',
-        }).format(amount);
-    };
-
     return (
         <Document>
             <Page size="A4" style={styles.page}>
                 {/* Header with Title */}
                 <View style={styles.header}>
                     <Text style={styles.title}>FACTURA ELECTRÓNICA</Text>
-                    {invoice.status !== DTE_STATUS.DRAFT && (
-                        <View style={{ marginTop: 5 }}>
-                            <Text style={styles.subtitle}>
-                                Estado: {getStatusLabel(invoice.status)}
-                            </Text>
-                        </View>
-                    )}
+                    <View style={{ marginTop: 5 }}>
+                        <Text style={styles.subtitle}>{pdfStatusLine(invoice)}</Text>
+                    </View>
                 </View>
 
                 {/* Invoice Metadata */}
@@ -240,7 +235,10 @@ export const InvoicePDF: React.FC<InvoicePDFProps> = ({ invoice }) => {
                     {invoice.dueDate && (
                         <View style={styles.invoiceDetails}>
                             <Text style={styles.metaLabel}>Fecha de Vencimiento:</Text>
-                            <Text style={styles.metaValue}>{invoice.dueDate ? formatDate(invoice.dueDate) : 'N/A'}</Text>
+                            <Text style={styles.metaValue}>
+                                {formatDate(invoice.dueDate)}
+                                {dueDateSourceLabel(invoice.dueDateSource) ? ` (${dueDateSourceLabel(invoice.dueDateSource)})` : ''}
+                            </Text>
                         </View>
                     )}
                 </View>
@@ -274,12 +272,12 @@ export const InvoicePDF: React.FC<InvoicePDFProps> = ({ invoice }) => {
                             </View>
                             <View style={styles.priceCol}>
                                 <Text style={styles.tableCell}>
-                                    ${formatCLPNoSymbol(line.unitPrice)}
+                                    {formatCLP(line.unitPrice)}
                                 </Text>
                             </View>
                             <View style={styles.totalCol}>
                                 <Text style={styles.tableCell}>
-                                    ${formatCLPNoSymbol(line.lineTotal || line.quantity * line.unitPrice)}
+                                    {formatCLP(line.lineTotal || line.quantity * line.unitPrice)}
                                 </Text>
                             </View>
                         </View>
@@ -290,23 +288,23 @@ export const InvoicePDF: React.FC<InvoicePDFProps> = ({ invoice }) => {
                 <View style={styles.footer}>
                     <View style={styles.summaryRow}>
                         <Text style={styles.summaryLabel}>Neto:</Text>
-                        <Text style={styles.summaryValue}>${formatCLPNoSymbol(netAmount)}</Text>
+                        <Text style={styles.summaryValue}>{formatCLP(netAmount)}</Text>
                     </View>
                     <View style={styles.summaryRow}>
                         <Text style={styles.summaryLabel}>IVA (19%):</Text>
-                        <Text style={styles.summaryValue}>${formatCLPNoSymbol(taxAmount)}</Text>
+                        <Text style={styles.summaryValue}>{formatCLP(taxAmount)}</Text>
                     </View>
                     <View style={styles.totalRow}>
                         <Text style={styles.totalLabel}>Total:</Text>
                         <Text style={styles.totalValue}>
-                            ${formatCLP(totalAmount)}
+                            {formatCLP(totalAmount)}
                         </Text>
                     </View>
                 </View>
 
                 {/* Footer */}
                 <Text style={styles.footerText}>
-                    Esta factura es un documento electrónico válido. No es necesario imprimirla.
+                    {pdfLegalNote(invoice)}
                 </Text>
                 <Text style={styles.footerText}>
                     Generado el: {formatDate(new Date().toISOString())}

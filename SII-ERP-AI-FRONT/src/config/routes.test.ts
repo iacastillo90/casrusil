@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAccessPath, rolesForPath } from './routes';
+import { canAccessPath, pageTitleFor, rolesForPath } from './routes';
 import { formatPpmPercent, parsePpmPercent } from '@/features/accounting/hooks/useTaxProfile';
 
 describe('rolesForPath / canAccessPath (F24)', () => {
@@ -41,5 +41,18 @@ describe('tasa PPM del perfil tributario', () => {
     it('muestra la fracción como porcentaje con coma', () => {
         expect(formatPpmPercent(0.0025)).toBe('0,25');
         expect(formatPpmPercent(0.01)).toBe('1');
+    });
+});
+
+describe('F34: título por página', () => {
+    it('cada página tiene su título, no "Dashboard"', () => {
+        expect(pageTitleFor('/dashboard')).toBe('Panel');
+        expect(pageTitleFor('/accounting/income')).toBe('Estado de resultados');
+        expect(pageTitleFor('/banking/reconciliation')).toBe('Conciliación bancaria');
+        expect(pageTitleFor('/banking')).toBe('Bancos');
+        expect(pageTitleFor('/invoices/new')).toBe('Nueva factura');
+        expect(pageTitleFor('/invoices/0b6f6d1e-1111-2222-3333-444455556666')).toBe('Detalle de factura');
+        expect(pageTitleFor('/sii/audit')).toBe('Auditoría SII');
+        expect(pageTitleFor('/settings/company')).toBe('Perfil de la empresa');
     });
 });

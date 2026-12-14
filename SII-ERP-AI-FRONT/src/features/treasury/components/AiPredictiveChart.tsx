@@ -9,6 +9,13 @@ import { ErrorState } from '@/features/accounting/components/DataStates';
 
 const num = (value: number | null | undefined) => Number(value ?? 0);
 
+/** "3 documentos. " a partir de un número o de una lista (B34). */
+function unpostedCount(documents: number | unknown[] | null | undefined): string {
+    const count = Array.isArray(documents) ? documents.length : Number(documents ?? 0);
+    if (!Number.isFinite(count) || count <= 0) return '';
+    return count === 1 ? '1 documento. ' : `${count} documentos. `;
+}
+
 /**
  * Proyección de tesorería. Desde #56 (B17) sale de datos reales: saldo de Caja
  * y Banco y documentos por cobrar y pagar con vencimiento. Si no hay datos, el
@@ -110,6 +117,25 @@ export const AiPredictiveChart = () => {
                     </CardContent>
                 </Card>
             </div>
+
+            {num(forecast.unpostedReceivables) > 0 || num(forecast.unpostedPayables) > 0 ? (
+                <div
+                    className="rounded-md border bg-muted/40 p-4 text-sm"
+                    data-testid="sin-contabilizar"
+                >
+                    <p className="font-medium">Documentos sin contabilizar (no se suman al saldo)</p>
+                    <p className="mt-1 text-muted-foreground">
+                        {unpostedCount(forecast.unpostedDocuments)}
+                        {num(forecast.unpostedReceivables) > 0
+                            ? `Por cobrar ${formatCLP(num(forecast.unpostedReceivables))}. `
+                            : ''}
+                        {num(forecast.unpostedPayables) > 0
+                            ? `Por pagar ${formatCLP(num(forecast.unpostedPayables))}. `
+                            : ''}
+                        Entran a la proyección cuando tengan su asiento (por ejemplo, cuando el SII los acepte).
+                    </p>
+                </div>
+            ) : null}
 
             {forecast.riskAlerts?.length > 0 && (
                 <div className="flex gap-3 rounded-md border border-red-200 bg-red-50 p-4 text-red-700">

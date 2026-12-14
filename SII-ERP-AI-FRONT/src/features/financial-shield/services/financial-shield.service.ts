@@ -1,6 +1,6 @@
 import api from '@/lib/axios';
 
-export type HealthStatus = 'HEALTHY' | 'WARNING' | 'CRITICAL';
+export type HealthStatus = 'HEALTHY' | 'WARNING' | 'CRITICAL' | 'INSUFFICIENT_DATA';
 export type RiskSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 
 export interface RiskFactor {
@@ -21,6 +21,14 @@ export interface CashFlowHealth {
     riskFactors: RiskFactor[];
     greenScore: GreenScore;
     offers: unknown[];
+    /** B30 (H1): false cuando faltan datos para proyectar; entonces no se muestra $0. */
+    dataAvailable?: boolean;
+    /** B30 (H1): explicación en español del resultado (o de los datos que faltan). */
+    message?: string | null;
+    /** B30 (H1): saldo actual de caja y banco, el mismo que /treasury. */
+    currentBalance?: number | null;
+    /** B30 (H1): saldo mínimo proyectado en los próximos 30 días. */
+    minimumBalance30Days?: number | null;
 }
 
 export const financialShieldService = {

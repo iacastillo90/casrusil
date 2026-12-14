@@ -18,6 +18,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { httpStatusOf } from '@/lib/axios';
+import { apiErrorCodeOf, apiErrorMessage } from '@/lib/api-errors';
+import { invalidateFinancialQueries } from '@/lib/financial-queries';
 import { formatCLP, formatDate } from '@/lib/formatters';
 import {
     fetchInvoicesForLedger,
@@ -139,6 +141,7 @@ export function PartnerInvoices({ rut, name, partnerType, canPay }: PartnerInvoi
                     invoice={selected}
                     partnerName={name}
                     partnerRut={rut}
+                    partnerType={partnerType}
                     onClose={() => setSelected(null)}
                 />
             )}
@@ -150,6 +153,7 @@ interface RegisterPaymentDialogProps {
     invoice: PayableInvoice | null;
     partnerName: string;
     partnerRut: string;
+    partnerType: string;
     onClose: () => void;
 }
 
@@ -159,11 +163,23 @@ const selectClass =
     'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2';
 
 /**
- * Diálogo de pago de una factura: parcial o total, BANCO o CAJA. Muestra el
- * saldo pendiente y el estado que devuelve el backend, y los 422 (sobrepago,
- * período cerrado…) con su mensaje.
+ * Diálogo de pago de una factura: parcial o total, BANCO o CAJA.
+ *
+ * <p>
+ * F43: al abrirse lee el saldo actual de la factura (no el de la lista, que
+ * puede estar desfasado), no deja registrar un monto mayor que ese saldo, y
+ * después de registrar el pago invalida cuentas corrientes, facturas, tesorería
+ * y panel. Los errores del backend se traducen por código
+ * (`PAYMENT_EXCEEDS_BALANCE`) con el mensaje del backend como respaldo.
+ * </p>
  */
-export function RegisterPaymentDialog({ invoice, partnerName, partnerRut, onClose }: RegisterPaymentDialogProps) {
+export function RegisterPaymentDialog({
+    invoice,
+    partnerName,
+    partnerRut,
+    partnerType,
+    onClose,
+}: RegisterPaymentDialogProps) {
     const queryClient = useQueryClient();
     const [fecha, setFecha] = useState(todayIso());
     const [kind, setKind] = useState<PaymentKind>('PARCIAL');
@@ -180,19 +196,46 @@ export function RegisterPaymentDialog({ invoice, partnerName, partnerRut, onClos
         setResult(null);
     }, [invoice?.id]);
 
-    const mutation = useMutation({
-        mutationFn: registerPartnerPayment,
-        onSuccess: setResult,
+    // Saldo actual de la factura, leído al abrir el diálogo (sin caché).
+    const fresh = useQuery({
+        queryKey: ['payment-fresh-balance', partnerRut, invoice?.id ?? null],
+        enabled: Boolean(invoice),
+        staleTime: 0,
+        gcTime: 0,
+        queryFn: async () => {
+            const [movements, invoices] = await Promise.all([
+                fetchPartnerMovements(partnerRut),
+                fetchInvoicesForLedger(),
+            ]);
+            // La tabla de la contraparte usa estos mismos datos: queda al día también.
+            queryClient.setQueryData(['partner-movements', partnerRut], movements);
+            queryClient.setQueryData(['partner-ledger-invoices'], invoices);
+            return payableInvoices(partnerRut, partnerType, invoices, movements).find(
+                (row) => row.id === invoice?.id,
+            ) ?? null;
+        },
     });
 
-    // Los saldos se recargan al cerrar: con un pago total la contraparte puede salir
-    // de la lista y desmontar el diálogo antes de que se lea el resultado.
+    const mutation = useMutation({
+        mutationFn: registerPartnerPayment,
+        onSuccess: (response) => {
+            setResult(response);
+            // Todo lo que muestra saldos se recarga ya, salvo la lista de
+            // contrapartes: con un pago total la contraparte puede salir de ella y
+            // desmontar el diálogo antes de que se lea el resultado (va al cerrar).
+            void invalidateFinancialQueries(queryClient, { includePartnerLedger: false });
+        },
+        onError: (error) => {
+            // Si el backend dice que el saldo es otro, se vuelve a leer.
+            if (apiErrorCodeOf(error) === 'PAYMENT_EXCEEDS_BALANCE' || httpStatusOf(error) === 422) {
+                void fresh.refetch();
+            }
+        },
+    });
+
     const close = () => {
         if (result) {
             void queryClient.invalidateQueries({ queryKey: ['partner-ledger'] });
-            void queryClient.invalidateQueries({ queryKey: ['partner-movements', partnerRut] });
-            void queryClient.invalidateQueries({ queryKey: ['partner-ledger-invoices'] });
-            void queryClient.invalidateQueries({ queryKey: ['invoices'] });
         }
         onClose();
     };
@@ -202,12 +245,17 @@ export function RegisterPaymentDialog({ invoice, partnerName, partnerRut, onClos
 
     if (!invoice) return null;
 
-    const amount = kind === 'TOTAL' ? invoice.pendingBalance : Number(monto);
-    const validAmount = Number.isFinite(amount) && amount > 0;
+    // Mientras llega el saldo actual se usa el de la lista, pero no se deja pagar.
+    const loadingBalance = fresh.isFetching && fresh.data === undefined;
+    const balance = fresh.data ? fresh.data.pendingBalance : fresh.data === null ? 0 : invoice.pendingBalance;
+    const amount = kind === 'TOTAL' ? balance : Number(monto);
+    const exceedsBalance = Number.isFinite(amount) && amount > balance;
+    const validAmount = Number.isFinite(amount) && amount > 0 && !exceedsBalance;
+    const shownBalance = result ? result.saldoPendiente : balance;
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        if (!validAmount || !fecha) return;
+        if (!validAmount || !fecha || loadingBalance) return;
         mutation.mutate({ invoiceId: invoice.id, fecha, monto: amount, cuenta });
     };
 
@@ -226,7 +274,9 @@ export function RegisterPaymentDialog({ invoice, partnerName, partnerRut, onClos
                     <DialogTitle>Registrar pago · factura {invoice.folio}</DialogTitle>
                     <DialogDescription>
                         {partnerName} · total {formatCLP(invoice.totalAmount)} · saldo pendiente{' '}
-                        {formatCLP(invoice.pendingBalance)}
+                        <span data-testid="saldo-dialogo">
+                            {loadingBalance ? 'consultando…' : formatCLP(shownBalance)}
+                        </span>
                     </DialogDescription>
                 </DialogHeader>
 
@@ -279,7 +329,7 @@ export function RegisterPaymentDialog({ invoice, partnerName, partnerRut, onClos
                                         checked={kind === 'TOTAL'}
                                         onChange={() => setKind('TOTAL')}
                                     />
-                                    Pago total ({formatCLP(invoice.pendingBalance)})
+                                    Pago total ({formatCLP(balance)})
                                 </label>
                             </div>
                         </fieldset>
@@ -291,12 +341,21 @@ export function RegisterPaymentDialog({ invoice, partnerName, partnerRut, onClos
                                 type="number"
                                 inputMode="numeric"
                                 min={1}
+                                max={balance}
                                 step={1}
-                                value={kind === 'TOTAL' ? String(invoice.pendingBalance) : monto}
+                                value={kind === 'TOTAL' ? String(balance) : monto}
                                 onChange={(event) => setMonto(event.target.value)}
                                 disabled={kind === 'TOTAL'}
+                                aria-invalid={exceedsBalance || undefined}
+                                aria-describedby={exceedsBalance ? 'pago-monto-error' : undefined}
                                 required
                             />
+                            {exceedsBalance && (
+                                <p id="pago-monto-error" role="alert" className="text-sm text-destructive" data-testid="pago-monto-excede">
+                                    El monto ({formatCLP(amount)}) supera el saldo pendiente de la factura (
+                                    {formatCLP(balance)}).
+                                </p>
+                            )}
                         </div>
 
                         <div className="grid grid-cols-2 gap-4">
@@ -328,7 +387,7 @@ export function RegisterPaymentDialog({ invoice, partnerName, partnerRut, onClos
                             <Alert variant="destructive" role="alert" data-testid="pago-error">
                                 <AlertTitle>{errorTitle}</AlertTitle>
                                 <AlertDescription>
-                                    {mutation.error instanceof Error ? mutation.error.message : 'Error desconocido'}
+                                    {apiErrorMessage(mutation.error, 'Error desconocido')}
                                 </AlertDescription>
                             </Alert>
                         )}
@@ -337,7 +396,7 @@ export function RegisterPaymentDialog({ invoice, partnerName, partnerRut, onClos
                             <Button type="button" variant="outline" onClick={close}>
                                 Cancelar
                             </Button>
-                            <Button type="submit" disabled={!validAmount || !fecha || mutation.isPending}>
+                            <Button type="submit" disabled={!validAmount || !fecha || loadingBalance || mutation.isPending}>
                                 {mutation.isPending && (
                                     <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
                                 )}

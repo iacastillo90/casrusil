@@ -96,3 +96,48 @@ export const usePayroll = () => {
         exportPrevired,
     };
 };
+
+/**
+ * F36: la última nómina calculada de cada período queda guardada en la sesión
+ * del navegador, para mostrarla al volver a /payroll. El backend no tiene
+ * todavía un GET de liquidaciones por período (pendiente: ver informe H2); si
+ * lo tuviera, esto se reemplaza por esa consulta.
+ */
+const payrollKey = (companyId: string | null | undefined, suffix: string) =>
+    `sii-erp:payroll:${companyId ?? 'sin-empresa'}:${suffix}`;
+
+export interface StoredPayroll {
+    period: string;
+    calculatedAt: string;
+    payslips: Payslip[];
+}
+
+const storage = (): Storage | null => {
+    try {
+        return typeof window === 'undefined' ? null : window.sessionStorage;
+    } catch {
+        return null;
+    }
+};
+
+export function loadStoredPayroll(companyId: string | null | undefined, period: string): StoredPayroll | null {
+    const raw = storage()?.getItem(payrollKey(companyId, period));
+    if (!raw) return null;
+    try {
+        const parsed = JSON.parse(raw) as StoredPayroll;
+        return Array.isArray(parsed?.payslips) ? parsed : null;
+    } catch {
+        return null;
+    }
+}
+
+export function saveStoredPayroll(companyId: string | null | undefined, period: string, payslips: Payslip[]): StoredPayroll {
+    const record: StoredPayroll = { period, calculatedAt: new Date().toISOString(), payslips };
+    storage()?.setItem(payrollKey(companyId, period), JSON.stringify(record));
+    storage()?.setItem(payrollKey(companyId, 'ultimo-periodo'), period);
+    return record;
+}
+
+export function loadLastPayrollPeriod(companyId: string | null | undefined): string | null {
+    return storage()?.getItem(payrollKey(companyId, 'ultimo-periodo')) ?? null;
+}

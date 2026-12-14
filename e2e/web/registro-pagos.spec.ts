@@ -5,7 +5,7 @@ import { login, users } from './helpers';
  * Registro de pagos en /accounting/partners (POST /accounting/ledger/partners/payments).
  *
  * Una venta importada de 119.000 a un cliente único por corrida:
- * - ADMIN intenta pagar de más (422 con su mensaje) y registra un pago parcial de 19.000.
+ * - ADMIN intenta pagar de más (el diálogo lo impide con el saldo actual) y registra un pago parcial de 19.000.
  * - ACCOUNTANT registra el pago total del saldo (100.000) desde Caja: la factura queda Pagada.
  * Una compra importada de 59.500 a un proveedor único: ADMIN registra un pago parcial
  * desde la tabla de proveedores.
@@ -80,25 +80,23 @@ test.describe.serial('registro de pagos en cuentas corrientes', () => {
     return row;
   }
 
-  test('ADMIN: sobrepago rechazado con su mensaje y pago parcial', async ({ page }) => {
+  test('ADMIN: sobrepago bloqueado en el diálogo y pago parcial', async ({ page }) => {
     const { admin } = users();
     await login(page, admin.email, admin.password);
     const row = await openInvoice(page);
     await expect(row.getByTestId('saldo-pendiente')).toHaveText(money('119.000'));
-    await expect(row).toContainText('Pendiente');
+    await expect(row).toContainText('Pago pendiente');
 
     await row.getByRole('button', { name: `Registrar cobro de la factura ${folio}` }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText(`factura ${folio}`);
 
-    // Sobrepago: 422 con el mensaje del backend.
+    // Sobrepago (F43): el front lo impide antes de llamar al backend, con el
+    // saldo leído al abrir el diálogo. El 422 del backend sigue como respaldo.
+    await expect(dialog.getByTestId('saldo-dialogo')).toHaveText(money('119.000'));
     await dialog.getByLabel('Monto').fill('200000');
-    const rejected = page.waitForResponse(
-      (r) => r.url().endsWith('/api/v1/accounting/ledger/partners/payments') && r.request().method() === 'POST'
-    );
-    await dialog.getByRole('button', { name: 'Registrar pago' }).click();
-    expect((await rejected).status()).toBe(422);
-    await expect(dialog.getByTestId('pago-error')).toContainText('supera el saldo pendiente de la factura');
+    await expect(dialog.getByTestId('pago-monto-excede')).toContainText('supera el saldo pendiente de la factura');
+    await expect(dialog.getByRole('button', { name: 'Registrar pago' })).toBeDisabled();
 
     // Pago parcial de 19.000 desde Banco.
     await dialog.getByLabel('Monto').fill('19000');
@@ -110,7 +108,7 @@ test.describe.serial('registro de pagos en cuentas corrientes', () => {
     expect(response.status()).toBe(201);
     expect(response.request().postDataJSON()).toMatchObject({ monto: 19000, cuenta: 'BANCO' });
     await expect(dialog.getByTestId('resultado-saldo')).toHaveText(money('100.000'));
-    await expect(dialog.getByTestId('resultado-estado')).toHaveText('Pendiente');
+    await expect(dialog.getByTestId('resultado-estado')).toHaveText('Pago pendiente');
     await dialog.getByRole('button', { name: 'Cerrar' }).first().click();
 
     await expect(row.getByTestId('saldo-pendiente')).toHaveText(money('100.000'));
@@ -160,7 +158,7 @@ test.describe.serial('registro de pagos en cuentas corrientes', () => {
     expect(response.status()).toBe(201);
     expect(response.request().postDataJSON()).toMatchObject({ monto: 9500, cuenta: 'BANCO' });
     await expect(dialog.getByTestId('resultado-saldo')).toHaveText(money('50.000'));
-    await expect(dialog.getByTestId('resultado-estado')).toHaveText('Pendiente');
+    await expect(dialog.getByTestId('resultado-estado')).toHaveText('Pago pendiente');
     await dialog.getByRole('button', { name: 'Cerrar' }).first().click();
     await expect(row.getByTestId('saldo-pendiente')).toHaveText(money('50.000'));
   });

@@ -267,8 +267,16 @@ export const accountingService = {
             { params: { from: toIsoDate(from), to: toIsoDate(to) } },
         );
 
+        // F42: los márgenes se calculan aquí con los montos exactos y se
+        // redondean solo al mostrarlos. El backend los manda ya redondeados a 2
+        // decimales (99,345 → 99,35) y volver a redondear a 1 daba 99,4 en vez
+        // de 99,3. Sin ingresos se usa el valor del backend.
+        const revenue = num(data.totalRevenue);
+        const ratio = (amount: number, fallback: number) =>
+            revenue !== 0 ? (amount / revenue) * 100 : fallback;
+
         return {
-            totalRevenue: num(data.totalRevenue),
+            totalRevenue: revenue,
             cogs: num(data.totalCostOfSales),
             grossProfit: num(data.grossProfit),
             adminExpenses: num(data.totalOperatingExpenses),
@@ -276,9 +284,9 @@ export const accountingService = {
             nonOperatingIncome: num(data.nonOperatingIncome),
             unclassifiedIncome: num(data.unclassifiedIncome),
             netIncome: num(data.netIncome),
-            grossMargin: num(data.grossMargin),
-            operatingMargin: num(data.operatingMargin),
-            netMargin: num(data.netIncomeMargin),
+            grossMargin: ratio(num(data.grossProfit), num(data.grossMargin)),
+            operatingMargin: ratio(num(data.operatingIncome), num(data.operatingMargin)),
+            netMargin: ratio(num(data.netIncome), num(data.netIncomeMargin)),
             warnings: data.warnings ?? [],
         };
     },

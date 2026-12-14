@@ -149,10 +149,8 @@ export function payableInvoices(
         .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.folio - b.folio);
 }
 
-/** Etiqueta en español del estado de pago de una factura. */
-export function paymentStatusLabel(status: string): string {
-    return status === 'PAID' ? 'Pagada' : 'Pendiente';
-}
+/** Etiqueta en español del estado de pago (mapa único en `lib/status-labels`, F40). */
+export { paymentStatusLabel } from '@/lib/status-labels';
 
 /** Fecha local de hoy en formato YYYY-MM-DD (el input date y el backend la usan así). */
 export function todayIso(now: Date = new Date()): string {

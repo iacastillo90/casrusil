@@ -14,6 +14,11 @@ export function middleware(request: NextRequest) {
         return NextResponse.redirect(loginUrl)
     }
 
+    // F37: la raíz lleva al panel con sesión y al login sin ella.
+    if (request.nextUrl.pathname === '/') {
+        return NextResponse.redirect(new URL(token ? '/dashboard' : '/login', request.url))
+    }
+
     // 2. Si ya tiene token e intenta entrar a login/register → Dashboard
     if (token && isAuthPage) {
         return NextResponse.redirect(new URL('/dashboard', request.url))

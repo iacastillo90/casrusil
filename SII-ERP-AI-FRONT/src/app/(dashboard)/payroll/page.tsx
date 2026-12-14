@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
     AlertTriangle,
     CalendarPlus,
@@ -18,7 +18,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { PageHeader } from '@/features/accounting/components/PageHeader';
 import { EmptyState, ErrorState, TableSkeleton } from '@/features/accounting/components/DataStates';
 import { formatCLP } from '@/lib/formatters';
-import { usePayroll, type PayrollPeriodRecord, type Payslip } from '@/features/payroll/hooks/usePayroll';
+import {
+    loadLastPayrollPeriod,
+    loadStoredPayroll,
+    saveStoredPayroll,
+    usePayroll,
+    type PayrollPeriodRecord,
+    type Payslip,
+} from '@/features/payroll/hooks/usePayroll';
+import { useAuthStore } from '@/features/auth/stores/auth.store';
 
 const currentPeriod = () => {
     const now = new Date();
@@ -36,6 +44,20 @@ const periodLabel = (period: string) => {
 export default function PayrollPage() {
     const [period, setPeriod] = useState(currentPeriod);
     const [payslips, setPayslips] = useState<Payslip[] | null>(null);
+    const [calculatedAt, setCalculatedAt] = useState<string | null>(null);
+    const companyId = useAuthStore((state) => state.companyId);
+
+    // F36: al volver se muestra el último período trabajado y su nómina calculada.
+    useEffect(() => {
+        const last = loadLastPayrollPeriod(companyId);
+        if (last) setPeriod(last);
+    }, [companyId]);
+
+    useEffect(() => {
+        const stored = loadStoredPayroll(companyId, period);
+        setPayslips(stored?.payslips ?? null);
+        setCalculatedAt(stored?.calculatedAt ?? null);
+    }, [companyId, period]);
     const [openedPeriod, setOpenedPeriod] = useState<PayrollPeriodRecord | null>(null);
     const [periodError, setPeriodError] = useState<string | null>(null);
 
@@ -98,7 +120,9 @@ export default function PayrollPage() {
     const handleCalculate = async () => {
         try {
             const result = await calculatePayroll.mutateAsync({ year, month });
+            const stored = saveStoredPayroll(companyId, period, result);
             setPayslips(result);
+            setCalculatedAt(stored.calculatedAt);
             toast.success(`Nómina de ${periodLabel(period)} calculada`, {
                 description: result.length === 1 ? '1 liquidación generada.' : `${result.length} liquidaciones generadas.`,
             });
@@ -139,7 +163,6 @@ export default function PayrollPage() {
                             value={period}
                             onChange={(event) => {
                                 setPeriod(event.target.value);
-                                setPayslips(null);
                                 setOpenedPeriod(null);
                                 setPeriodError(null);
                             }}
@@ -348,6 +371,16 @@ export default function PayrollPage() {
                                 <CardTitle className="text-base font-semibold">
                                     Liquidaciones calculadas — {periodLabel(period)}
                                 </CardTitle>
+                                {calculatedAt ? (
+                                    <p className="text-xs text-muted-foreground" data-testid="nomina-calculada-el">
+                                        Calculada el{' '}
+                                        {new Intl.DateTimeFormat('es-CL', {
+                                            dateStyle: 'short',
+                                            timeStyle: 'short',
+                                        }).format(new Date(calculatedAt))}{' '}
+                                        · Vuelve a calcular si cambiaron los empleados o sus sueldos.
+                                    </p>
+                                ) : null}
                             </CardHeader>
                             <CardContent className="p-0">
                                 <div className="overflow-x-auto">
