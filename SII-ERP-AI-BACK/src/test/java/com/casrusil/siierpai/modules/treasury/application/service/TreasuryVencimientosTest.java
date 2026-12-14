@@ -48,13 +48,19 @@ class TreasuryVencimientosTest {
     private final CompanyId company = CompanyId.random();
     private final List<Invoice> docs = new ArrayList<>();
     private final List<AccountingEntry> payments = new ArrayList<>();
+    private final List<Invoice> unposted = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         when(accounts.findByCode(any(), any())).thenReturn(Optional.empty());
         when(resolver.resolve(any(), any())).thenThrow(new IllegalStateException("sin cuenta"));
         when(invoices.findByCompanyId(company)).thenReturn(docs);
-        when(entries.findByCompanyId(company)).thenReturn(payments);
+        // B34: cada documento tiene su asiento (source_document_id), salvo los de unposted.
+        when(entries.findByCompanyId(company)).thenAnswer(inv -> {
+            List<AccountingEntry> all = new ArrayList<>(payments);
+            docs.stream().filter(d -> !unposted.contains(d)).forEach(d -> all.add(posting(d)));
+            return all;
+        });
         docs.add(doc(101, "2026-12-01", null, TransactionType.SALE, 1_190_000));
         docs.add(doc(102, "2026-12-02", null, TransactionType.SALE, 2_975_000));
         docs.add(doc(103, "2026-12-03", null, TransactionType.SALE, 416_500));
@@ -127,6 +133,36 @@ class TreasuryVencimientosTest {
                     assertThat(p.outflows()).isEqualByComparingTo("0");
                 });
         assertThat(r.message()).contains("7 documentos abiertos");
+    }
+
+    @Test
+    void b34_documentosSinAsientoNoSeProyectanYSeInformanAparte() {
+        // Folios 201 y 202 emitidos por el sistema, aún sin aceptar por el SII (sin asiento).
+        Invoice f201 = doc(201, "2026-12-08", null, TransactionType.SALE, 357_000);
+        Invoice f202 = doc(202, "2026-12-08", null, TransactionType.SALE, 357_000);
+        docs.add(f201);
+        docs.add(f202);
+        unposted.add(f201);
+        unposted.add(f202);
+
+        AiForecastReport r = service(30).predictCashFlow(company, 30);
+
+        assertThat(r.expectedInflows()).isEqualByComparingTo("10507700");
+        assertThat(r.unpostedReceivables()).isEqualByComparingTo("714000");
+        assertThat(r.unpostedPayables()).isEqualByComparingTo("0");
+        assertThat(r.unpostedDocuments()).isEqualTo(2);
+        assertThat(r.message()).contains("8 documentos abiertos");
+        assertThat(r.riskAlerts()).anyMatch(a -> a.startsWith("2 documentos sin contabilizar (por cobrar $714.000)"));
+    }
+
+    private AccountingEntry posting(Invoice invoice) {
+        BigDecimal a = invoice.getTotalAmount();
+        boolean sale = invoice.getTransactionType() == TransactionType.SALE;
+        return new AccountingEntry(UUID.randomUUID(), company, invoice.getDate(), "Factura " + invoice.getFolio(),
+                null, sale ? "SALE" : "PURCHASE", null, null, null, null, "POSTED",
+                sale ? List.of(AccountingEntryLine.debit("110501", "Clientes", a), AccountingEntryLine.credit("4101", "Ventas", a))
+                        : List.of(AccountingEntryLine.debit("5101", "Compras", a), AccountingEntryLine.credit("210101", "Proveedores", a)),
+                EntryType.NORMAL, invoice.getId());
     }
 
     private AccountingEntry payment(Invoice invoice, String debit, String credit, long amount) {

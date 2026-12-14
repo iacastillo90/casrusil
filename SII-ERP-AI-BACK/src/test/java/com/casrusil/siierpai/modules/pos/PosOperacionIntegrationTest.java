@@ -239,17 +239,21 @@ class PosOperacionIntegrationTest extends BaseIntegrationTest {
         assertEquals(0, empty.get("dailyForecast").size());
         assertTrue(empty.get("message").asText().startsWith("No hay datos"));
 
-        // Caja con 1.000.000 (aporte) y una venta por cobrar que vence en 10 días.
+        // Caja con 1.000.000 (aporte) y una venta por cobrar que vence en 10 días, con su
+        // asiento (B34: la tesorería solo proyecta documentos contabilizados).
         call(post("/api/v1/treasury/cash-entries"), treasurerToken, """
                 {"date":"%s","description":"Aporte de caja","amount":1000000,"category":"OTHER"}
                 """.formatted(LocalDate.now()), 200);
         inCompany(() -> {
-            transactionTemplate.executeWithoutResult(s -> invoiceRepository.save(new Invoice(UUID.randomUUID(),
-                    companyId, InvoiceType.FACTURA_ELECTRONICA, 9001L, rut, "77888999-4", "Cliente Uno",
-                    LocalDate.now(), LocalDate.now().plusDays(10), new BigDecimal("100000"),
-                    new BigDecimal("19000"), new BigDecimal("119000"), BigDecimal.ZERO, BigDecimal.ZERO,
-                    Invoice.ORIGIN_SII, com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType.SALE,
-                    PaymentStatus.PENDING, List.of(), "CLP")));
+            transactionTemplate.executeWithoutResult(s -> {
+                Invoice sale = invoiceRepository.save(new Invoice(UUID.randomUUID(),
+                        companyId, InvoiceType.FACTURA_ELECTRONICA, 9001L, rut, "77888999-4", "Cliente Uno",
+                        LocalDate.now(), LocalDate.now().plusDays(10), new BigDecimal("100000"),
+                        new BigDecimal("19000"), new BigDecimal("119000"), BigDecimal.ZERO, BigDecimal.ZERO,
+                        Invoice.ORIGIN_SII, com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType.SALE,
+                        PaymentStatus.PENDING, List.of(), "CLP"));
+                documentAccountingService.account(sale, DocumentAccountingService.Trigger.REGISTERED);
+            });
             return null;
         });
 
