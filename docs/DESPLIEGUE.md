@@ -189,6 +189,8 @@ Si una base existente ya tenía datos maestros, V2 es idempotente (`ON CONFLICT 
 10. Redis es obligatorio en producción: si cae, login, registro y logout responden 503
     hasta que vuelva (fail-closed). El resto de la aplicación sigue funcionando sin caché (B21).
 11. Para levantar la pila completa con Docker, ver la sección 7.
+12. Para una pila de **staging** (SII en certificación, puertos en 127.0.0.1), ver
+    `docs/despliegue/STAGING.md` y `coordinacion/STAGING.md`.
 
 ---
 
