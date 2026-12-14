@@ -19,6 +19,11 @@ import java.time.LocalDate;
  *
  * <p>B28 (auditoría v5): la tesorería tomaba el vencimiento igual a la emisión y daba
  * por vencidas todas las facturas del mes.</p>
+ *
+ * <p>B33 (auditoría v6): además se aplica al guardar ({@link #assign(Invoice)}, desde el
+ * adaptador de persistencia), así que toda factura nueva —emitida, importada del RCV o
+ * de compra— queda con su vencimiento real y su fuente en {@code invoices.due_date_source}.
+ * Las anteriores las recalcula {@code V19__vencimiento_facturas.sql}.</p>
  */
 @Component
 public class InvoiceDueDatePolicy {
@@ -26,6 +31,8 @@ public class InvoiceDueDatePolicy {
     public static final int LEGAL_PAYMENT_TERM_DAYS = 30;
     public static final String SOURCE_DOCUMENT = "DOCUMENTO";
     public static final String SOURCE_PAYMENT_TERM = "PLAZO_LEGAL_30_DIAS";
+    /** Venta pagada en el acto (POS): vence el día de emisión. */
+    public static final String SOURCE_CASH = "CONTADO";
 
     private final int paymentTermDays;
 
@@ -54,6 +61,10 @@ public class InvoiceDueDatePolicy {
      * @return vencimiento y de dónde sale; {@code null} si no hay ninguna fecha
      */
     public DueDate resolve(Invoice invoice, LocalDate fallback) {
+        if (invoice.getDueDate() != null && invoice.getDueDateSource() != null) {
+            // Ya asignado al guardar (B33): se respeta, aunque luego cambie el plazo configurado.
+            return new DueDate(invoice.getDueDate(), invoice.getDueDateSource());
+        }
         LocalDate issued = invoice.getDate() != null ? invoice.getDate() : fallback;
         if (issued == null) {
             return invoice.getDueDate() == null ? null : new DueDate(invoice.getDueDate(), SOURCE_DOCUMENT);
@@ -61,9 +72,39 @@ public class InvoiceDueDatePolicy {
         if (invoice.getDueDate() != null && invoice.getDueDate().isAfter(issued)) {
             return new DueDate(invoice.getDueDate(), SOURCE_DOCUMENT);
         }
-        String source = paymentTermDays == LEGAL_PAYMENT_TERM_DAYS ? SOURCE_PAYMENT_TERM
+        return new DueDate(issued.plusDays(paymentTermDays), termSource());
+    }
+
+    private String termSource() {
+        return paymentTermDays == LEGAL_PAYMENT_TERM_DAYS ? SOURCE_PAYMENT_TERM
                 : "PLAZO_CONFIGURADO_" + paymentTermDays + "_DIAS";
-        return new DueDate(issued.plusDays(paymentTermDays), source);
+    }
+
+    /**
+     * Vencimiento que se guarda con una factura nueva o modificada (B33).
+     *
+     * <ul>
+     * <li>Con fuente ya asignada: sin cambios.</li>
+     * <li>Con vencimiento informado por el documento (no anterior a la emisión): ese, con
+     * fuente {@link #SOURCE_DOCUMENT}. Un vencimiento igual a la emisión es válido (contado).</li>
+     * <li>Sin vencimiento: emisión + plazo configurado.</li>
+     * </ul>
+     *
+     * @return la misma factura o una copia con vencimiento y fuente
+     */
+    public Invoice assign(Invoice invoice) {
+        if (invoice.getDueDateSource() != null && invoice.getDueDate() != null) {
+            return invoice;
+        }
+        LocalDate issued = invoice.getDate();
+        LocalDate due = invoice.getDueDate();
+        if (due != null && (issued == null || !due.isBefore(issued))) {
+            return invoice.withDueDate(due, SOURCE_DOCUMENT);
+        }
+        if (issued == null) {
+            return invoice;
+        }
+        return invoice.withDueDate(issued.plusDays(paymentTermDays), termSource());
     }
 
     public LocalDate dueDate(Invoice invoice) {

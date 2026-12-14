@@ -224,7 +224,9 @@ public class InvoiceManagementService implements ManageInvoiceUseCase, CreateInv
                 hasText(command.clientRut()) ? command.clientRut().trim() : existing.getReceiverRut(),
                 hasText(command.recipientName()) ? command.recipientName().trim() : existing.getBusinessName(),
                 hasText(command.issueDate()) ? parseIssueDate(command.issueDate()) : existing.getDate(),
-                existing.getDueDate(),
+                // B33: un vencimiento del documento se conserva; uno calculado por plazo se
+                // vuelve a calcular al guardar (por si cambió la fecha de emisión).
+                keepsDocumentDueDate(existing) ? existing.getDueDate() : null,
                 netAmount,
                 taxAmount,
                 totalAmount,
@@ -236,6 +238,9 @@ public class InvoiceManagementService implements ManageInvoiceUseCase, CreateInv
                 buildLines(command.lines()),
                 existing.getCurrency());
 
+        if (keepsDocumentDueDate(existing)) {
+            updated.applyDueDateSource(existing.getDueDateSource());
+        }
         Invoice savedInvoice = invoiceRepository.save(updated);
         auditTrailService.record(companyId, savedInvoice.getId(), InvoiceAuditLog.ACTION_UPDATED,
                 "Invoice folio " + savedInvoice.getFolio() + " updated");
@@ -353,5 +358,16 @@ public class InvoiceManagementService implements ManageInvoiceUseCase, CreateInv
 
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    /** Vencimiento informado por el documento (o de antes de V19 y posterior a la emisión). */
+    private static boolean keepsDocumentDueDate(Invoice existing) {
+        if (existing.getDueDate() == null) {
+            return false;
+        }
+        if (existing.getDueDateSource() != null) {
+            return "DOCUMENTO".equals(existing.getDueDateSource());
+        }
+        return existing.getDate() != null && existing.getDueDate().isAfter(existing.getDate());
     }
 }

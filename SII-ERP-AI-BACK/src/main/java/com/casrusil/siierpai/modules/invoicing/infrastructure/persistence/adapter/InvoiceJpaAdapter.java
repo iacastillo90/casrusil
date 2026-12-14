@@ -1,5 +1,6 @@
 package com.casrusil.siierpai.modules.invoicing.infrastructure.persistence.adapter;
 
+import com.casrusil.siierpai.modules.accounting.application.service.InvoiceDueDatePolicy;
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
 import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceLine;
 import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceType;
@@ -32,14 +33,21 @@ import java.util.stream.Collectors;
 public class InvoiceJpaAdapter implements InvoiceRepository {
 
     private final InvoiceJpaRepository invoiceJpaRepository;
+    private final InvoiceDueDatePolicy dueDatePolicy;
 
-    public InvoiceJpaAdapter(InvoiceJpaRepository invoiceJpaRepository) {
+    public InvoiceJpaAdapter(InvoiceJpaRepository invoiceJpaRepository, InvoiceDueDatePolicy dueDatePolicy) {
         this.invoiceJpaRepository = invoiceJpaRepository;
+        this.dueDatePolicy = dueDatePolicy;
     }
 
+    /**
+     * Guarda la factura. B33: si no trae vencimiento (o su fuente), se asigna aquí con
+     * {@link InvoiceDueDatePolicy}, el único punto por el que pasan todas las facturas
+     * (emitidas, importadas del RCV, de compra, POS y sincronizadas).
+     */
     @Override
     public Invoice save(Invoice invoice) {
-        InvoiceEntity entity = toEntity(invoice);
+        InvoiceEntity entity = toEntity(dueDatePolicy.assign(invoice));
         InvoiceEntity savedEntity = invoiceJpaRepository.save(entity);
         return toDomain(savedEntity);
     }
@@ -120,6 +128,7 @@ public class InvoiceJpaAdapter implements InvoiceRepository {
                 invoice.getStatus());
 
         entity.setReceiverName(invoice.getReceiverName());
+        entity.setDueDateSource(invoice.getDueDateSource());
         entity.setSiiStatusAttempts(invoice.getSiiStatusAttempts());
         entity.setDteStatus(invoice.getDteStatus());
         entity.setSiiTrackId(invoice.getSiiTrackId());
@@ -165,7 +174,7 @@ public class InvoiceJpaAdapter implements InvoiceRepository {
                 entity.getReceiverRut(),
                 entity.getBusinessName(),
                 entity.getDate(),
-                entity.getDueDate() != null ? entity.getDueDate() : entity.getDate(), // Fallback for legacy data
+                entity.getDueDate(), // B33: sin copiar la emisión; la política resuelve los nulos
                 entity.getNetAmount(),
                 entity.getTaxAmount(),
                 entity.getTotalAmount(),
@@ -180,6 +189,7 @@ public class InvoiceJpaAdapter implements InvoiceRepository {
                 entity.getReceiverName());
         invoice.applySiiStatus(entity.getDteStatus(), entity.getSiiTrackId(), entity.getSentAt());
         invoice.applySiiStatusAttempts(entity.getSiiStatusAttempts() != null ? entity.getSiiStatusAttempts() : 0);
+        invoice.applyDueDateSource(entity.getDueDateSource());
         return invoice;
     }
 
