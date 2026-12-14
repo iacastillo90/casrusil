@@ -7,7 +7,11 @@ import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.store.embedding.EmbeddingMatch;
+import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
+import dev.langchain4j.store.embedding.EmbeddingSearchResult;
 import dev.langchain4j.store.embedding.EmbeddingStore;
+import dev.langchain4j.store.embedding.filter.comparison.IsEqualTo;
+import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -84,14 +88,47 @@ class DocumentIndexingServiceTest {
         EmbeddingMatch<TextSegment> match2 = new EmbeddingMatch<>(0.8, "id2", new Embedding(new float[] { 0.1f }),
                 segment2);
 
-        when(embeddingStore.findRelevant(queryEmbedding, 10)).thenReturn(List.of(match1, match2));
+        when(embeddingStore.search(any(EmbeddingSearchRequest.class)))
+                .thenReturn(new EmbeddingSearchResult<>(List.of(match1, match2)));
 
         // When
         List<TextSegment> results = documentIndexingService.search(query, companyId, 10);
 
-        // Then
+        // Then: aunque el store devolviera otra empresa, el resultado queda filtrado
         assertEquals(1, results.size());
         assertEquals("Result 1", results.get(0).text());
+
+        // C06: la consulta usa search(EmbeddingSearchRequest) con el embedding, el top-k
+        // y un filtro por la empresa de la sesión; findRelevant ya no se llama.
+        ArgumentCaptor<EmbeddingSearchRequest> requestCaptor = ArgumentCaptor.forClass(EmbeddingSearchRequest.class);
+        verify(embeddingStore).search(requestCaptor.capture());
+        EmbeddingSearchRequest request = requestCaptor.getValue();
+        assertEquals(queryEmbedding, request.queryEmbedding());
+        assertEquals(10, request.maxResults());
+        assertEquals(new IsEqualTo("companyId", companyId.value().toString()), request.filter());
+    }
+
+    @Test
+    void searchConStoreRealNoDejaQueOtraEmpresaConsumaElTopK() {
+        // Store real en memoria: la otra empresa tiene segmentos más parecidos a la consulta.
+        InMemoryEmbeddingStore<TextSegment> store = new InMemoryEmbeddingStore<>();
+        DocumentIndexingService service = new DocumentIndexingService(embeddingModel, store);
+        CompanyId mine = new CompanyId(UUID.randomUUID());
+        CompanyId other = new CompanyId(UUID.randomUUID());
+        Embedding query = new Embedding(new float[] { 1f, 0f });
+        when(embeddingModel.embed("iva")).thenReturn(dev.langchain4j.model.output.Response.from(query));
+
+        for (int i = 0; i < 3; i++) {
+            store.add(new Embedding(new float[] { 1f, 0.01f * i }), TextSegment.from("ajeno " + i,
+                    new dev.langchain4j.data.document.Metadata().put("companyId", other.value().toString())));
+        }
+        store.add(new Embedding(new float[] { 0.5f, 0.5f }), TextSegment.from("propio",
+                new dev.langchain4j.data.document.Metadata().put("companyId", mine.value().toString())));
+
+        List<TextSegment> results = service.search("iva", mine, 2);
+
+        assertEquals(1, results.size());
+        assertEquals("propio", results.get(0).text());
     }
 
     private Invoice createTestInvoice(CompanyId companyId) {

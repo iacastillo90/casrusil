@@ -1,11 +1,14 @@
 package com.casrusil.siierpai.modules.ai_assistant.application.service;
 
+import static dev.langchain4j.store.embedding.filter.MetadataFilterBuilder.metadataKey;
+
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.document.DocumentSplitter;
 import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.document.parser.apache.tika.ApacheTikaDocumentParser;
+import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.data.document.splitter.DocumentSplitters;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
@@ -136,15 +139,21 @@ public class DocumentIndexingService {
             // Generate embedding for query
             Embedding queryEmbedding = embeddingModel.embed(query).content();
 
-            // Search in embedding store
-            var results = embeddingStore.findRelevant(queryEmbedding, maxResults);
+            // C06: search(EmbeddingSearchRequest) reemplaza a findRelevant (obsoleto).
+            // El filtro por empresa va en la consulta para que el top-k no lo consuman
+            // segmentos de otras empresas; el filtro en memoria se mantiene como defensa.
+            String company = companyId.value().toString();
+            EmbeddingSearchRequest request = EmbeddingSearchRequest.builder()
+                    .queryEmbedding(queryEmbedding)
+                    .maxResults(maxResults)
+                    .filter(metadataKey("companyId").isEqualTo(company))
+                    .build();
+            var results = embeddingStore.search(request).matches();
 
-            // Filter by company ID and extract text segments
             return results.stream()
                     .filter(match -> {
                         String storedCompanyId = match.embedded().metadata().getString("companyId");
-                        return storedCompanyId != null &&
-                                storedCompanyId.equals(companyId.value().toString());
+                        return company.equals(storedCompanyId);
                     })
                     .map(match -> match.embedded())
                     .toList();

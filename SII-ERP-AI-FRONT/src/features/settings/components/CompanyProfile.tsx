@@ -11,7 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSettingsStore } from "../stores/settings.store";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { companyProfileSchema, CompanyProfile as ICompanyProfile } from "../types/settings.types";
+import { companyProfileSchema, type CompanyProfileFormValues } from "../types/settings.types";
 import { toast } from "sonner";
 import { LogoUpload } from "@/components/shared/LogoUpload";
 
@@ -33,7 +33,7 @@ export function CompanyProfile() {
         isProfileComplete: false,
     };
 
-    const { register, handleSubmit, reset, formState: { errors } } = useForm<ICompanyProfile>({
+    const { register, handleSubmit, reset, formState: { errors } } = useForm<CompanyProfileFormValues>({
         resolver: zodResolver(companyProfileSchema),
         defaultValues: company ?? defaultCompany,
     });
@@ -54,7 +54,7 @@ export function CompanyProfile() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [company, reset]);
 
-    const onSubmit = async (data: ICompanyProfile) => {
+    const onSubmit = async (data: CompanyProfileFormValues) => {
         try {
             const formData = new FormData();
             Object.entries(data).forEach(([key, value]) => {
