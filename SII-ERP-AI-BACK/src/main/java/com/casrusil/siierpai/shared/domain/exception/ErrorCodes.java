@@ -37,6 +37,46 @@ public final class ErrorCodes {
     /** La empresa no tiene sesión (token) con el SII: falta autenticarse con el certificado. */
     public static final String SII_TOKEN_MISSING = "SII_TOKEN_MISSING";
 
+    // Reclasificación de 4299 Ingresos por clasificar / 5299 Gastos por clasificar (H3)
+    /** La fecha del asiento de reclasificación cae en un período cerrado. */
+    public static final String RECLASSIFICATION_PERIOD_CLOSED = "RECLASSIFICATION_PERIOD_CLOSED";
+    /** El monto a reclasificar supera lo pendiente del movimiento. */
+    public static final String RECLASSIFICATION_EXCEEDS_PENDING = "RECLASSIFICATION_EXCEEDS_PENDING";
+    /** Monto nulo, cero o negativo. */
+    public static final String RECLASSIFICATION_INVALID_AMOUNT = "RECLASSIFICATION_INVALID_AMOUNT";
+    /** La cuenta destino no existe en la empresa, está inactiva o es una cuenta "por clasificar". */
+    public static final String RECLASSIFICATION_INVALID_TARGET = "RECLASSIFICATION_INVALID_TARGET";
+    /** El asiento no tiene saldo pendiente en 4299/5299 (o ya se reclasificó entero). */
+    public static final String RECLASSIFICATION_NOT_PENDING = "RECLASSIFICATION_NOT_PENDING";
+    /** Se pidió reversar algo que no es una reclasificación vigente. */
+    public static final String RECLASSIFICATION_NOT_REVERSIBLE = "RECLASSIFICATION_NOT_REVERSIBLE";
+
+    // Certificado digital del firmante (D8). El titular es siempre una persona natural.
+    /** El archivo no es un PKCS#12 (.p12/.pfx) legible o no trae clave privada. */
+    public static final String CERTIFICATE_INVALID_FILE = "CERTIFICATE_INVALID_FILE";
+    /** Falta la contraseña del certificado. */
+    public static final String CERTIFICATE_PASSWORD_REQUIRED = "CERTIFICATE_PASSWORD_REQUIRED";
+    /** La contraseña no abre el PKCS#12. */
+    public static final String CERTIFICATE_WRONG_PASSWORD = "CERTIFICATE_WRONG_PASSWORD";
+    /** El certificado ya venció. */
+    public static final String CERTIFICATE_EXPIRED = "CERTIFICATE_EXPIRED";
+    /** El certificado todavía no entra en vigencia. */
+    public static final String CERTIFICATE_NOT_YET_VALID = "CERTIFICATE_NOT_YET_VALID";
+    /** El certificado no trae un RUT de titular legible (o su dígito verificador no cuadra). */
+    public static final String CERTIFICATE_RUT_UNREADABLE = "CERTIFICATE_RUT_UNREADABLE";
+    /** El titular tiene RUT de persona jurídica distinta de la empresa: debe ser una persona natural. */
+    public static final String CERTIFICATE_HOLDER_NOT_NATURAL_PERSON = "CERTIFICATE_HOLDER_NOT_NATURAL_PERSON";
+    /** La empresa de la sesión no tiene certificado cargado (ni hay uno de respaldo habilitado). */
+    public static final String CERTIFICATE_NOT_FOUND = "CERTIFICATE_NOT_FOUND";
+    /** El certificado guardado no se pudo abrir (dato corrupto o de otra clave de cifrado). */
+    public static final String CERTIFICATE_STORED_UNREADABLE = "CERTIFICATE_STORED_UNREADABLE";
+    /** Upload SII STATUS 1: el RUT que envía (firmante) no tiene permiso para enviar por la empresa. */
+    public static final String SII_SENDER_NOT_AUTHORIZED = "SII_SENDER_NOT_AUTHORIZED";
+    /** Upload SII STATUS 6: la empresa no está autorizada a enviar documentos electrónicos. */
+    public static final String SII_COMPANY_NOT_AUTHORIZED = "SII_COMPANY_NOT_AUTHORIZED";
+    /** Upload SII con otro STATUS distinto de 0 (tamaño, esquema, firma, sistema bloqueado, error interno). */
+    public static final String SII_UPLOAD_REJECTED = "SII_UPLOAD_REJECTED";
+
     // Empresa
     public static final String COMPANY_NOT_FOUND = "COMPANY_NOT_FOUND";
 

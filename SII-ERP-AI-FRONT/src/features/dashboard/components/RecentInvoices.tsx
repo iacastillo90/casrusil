@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, FileText } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { StatusBadge } from '@/components/shared/StatusBadge';
+import { InvoiceStatusBadges } from '@/components/shared/StatusBadge';
 import { CurrencyDisplay } from '@/components/shared/CurrencyDisplay';
 import { APP_ROUTES } from '@/lib/constants';
 import { formatDate, formatRut } from '@/lib/formatters';
@@ -67,7 +67,7 @@ export function RecentInvoices() {
                                         amount={invoice.totalAmount}
                                         className="whitespace-nowrap font-semibold"
                                     />
-                                    <StatusBadge status={invoice.displayStatus ?? invoice.status} />
+                                    <InvoiceStatusBadges invoice={invoice} className="justify-end" />
                                 </div>
                             </div>
                         ))}

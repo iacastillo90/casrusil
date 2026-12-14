@@ -23,6 +23,26 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // Guarda IP -> [Intentos, Timestamp del primer intento en la ventana]
     private final Map<String, RateLimitRecord> requestCounts = new ConcurrentHashMap<>();
 
+    /** D10: tope de IPs distintas en memoria antes de purgar las ventanas vencidas. */
+    static final int MAX_TRACKED_CLIENTS = 10_000;
+
+    private final ClientIpResolver clientIpResolver;
+
+    public RateLimitFilter() {
+        this(ClientIpResolver.withDefaults());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public RateLimitFilter(
+            @org.springframework.beans.factory.annotation.Value(ClientIpResolver.TRUSTED_PROXIES_PROPERTY)
+            String trustedProxies) {
+        this(new ClientIpResolver(trustedProxies));
+    }
+
+    RateLimitFilter(ClientIpResolver clientIpResolver) {
+        this.clientIpResolver = clientIpResolver;
+    }
+
     private static final int MAX_REQUESTS_PER_MINUTE = 10;
     private static final long WINDOW_TIME_MS = 60000; // 1 minuto
 
@@ -34,7 +54,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         // GET /auth/me y /auth/logout quedan fuera: el front llama /auth/me en cada
         // navegación y con 10/min un usuario normal recibía 429 al abrir varias páginas.
         if (isCredentialEndpoint(request)) {
-            String clientIp = getClientIp(request);
+            String clientIp = clientIpResolver.resolve(request);
+            evictExpiredIfNeeded();
             
             RateLimitRecord record = requestCounts.compute(clientIp, (key, value) -> {
                 long now = Instant.now().toEpochMilli();
@@ -72,12 +93,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 || uri.equals("/auth/login") || uri.equals("/auth/register");
     }
 
-    private String getClientIp(HttpServletRequest request) {
-        String xfHeader = request.getHeader("X-Forwarded-For");
-        if (xfHeader == null || xfHeader.isEmpty()) {
-            return request.getRemoteAddr();
+    /** Evita que el mapa crezca sin límite: borra las ventanas ya vencidas. */
+    private void evictExpiredIfNeeded() {
+        if (requestCounts.size() < MAX_TRACKED_CLIENTS) {
+            return;
         }
-        return xfHeader.split(",")[0];
+        long now = Instant.now().toEpochMilli();
+        requestCounts.entrySet().removeIf(e -> (now - e.getValue().windowStart) > WINDOW_TIME_MS);
+    }
+
+    int trackedClients() {
+        return requestCounts.size();
     }
 
     private static class RateLimitRecord {

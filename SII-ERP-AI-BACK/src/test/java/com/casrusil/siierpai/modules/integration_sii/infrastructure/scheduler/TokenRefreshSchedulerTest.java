@@ -4,7 +4,7 @@ import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiCertificate
 import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiToken;
 import com.casrusil.siierpai.modules.integration_sii.domain.port.in.AuthenticateSiiUseCase;
 import com.casrusil.siierpai.modules.integration_sii.domain.port.out.SiiTokenRepository;
-import com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.Pkcs12Handler;
+import com.casrusil.siierpai.modules.integration_sii.application.service.SiiCertificateProvider;
 import com.casrusil.siierpai.modules.sso.domain.model.Company;
 import com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -38,7 +37,7 @@ class TokenRefreshSchedulerTest {
     private CompanyRepository companyRepository;
 
     @Mock
-    private Pkcs12Handler pkcs12Handler;
+    private SiiCertificateProvider certificateProvider;
 
     @Mock
     private SiiCertificate siiCertificate;
@@ -51,11 +50,7 @@ class TokenRefreshSchedulerTest {
                 authenticateSiiUseCase,
                 tokenRepository,
                 companyRepository,
-                pkcs12Handler);
-
-        // Set certificate configuration
-        ReflectionTestUtils.setField(tokenRefreshScheduler, "defaultCertPath", "/test/cert.p12");
-        ReflectionTestUtils.setField(tokenRefreshScheduler, "defaultCertPassword", "test-password");
+                certificateProvider);
     }
 
     @Test
@@ -69,7 +64,7 @@ class TokenRefreshSchedulerTest {
 
         when(companyRepository.findAll()).thenReturn(companies);
         when(tokenRepository.findByCompanyId(any(CompanyId.class))).thenReturn(Optional.empty());
-        when(pkcs12Handler.loadCertificate(anyString(), anyString())).thenReturn(siiCertificate);
+        when(certificateProvider.find(any(CompanyId.class))).thenReturn(Optional.of(siiCertificate));
         when(authenticateSiiUseCase.authenticate(any(SiiCertificate.class))).thenReturn(newToken);
 
         // When
@@ -92,7 +87,7 @@ class TokenRefreshSchedulerTest {
 
         when(companyRepository.findAll()).thenReturn(companies);
         when(tokenRepository.findByCompanyId(any(CompanyId.class))).thenReturn(Optional.empty());
-        when(pkcs12Handler.loadCertificate(anyString(), anyString())).thenReturn(siiCertificate);
+        when(certificateProvider.find(any(CompanyId.class))).thenReturn(Optional.of(siiCertificate));
         when(authenticateSiiUseCase.authenticate(any(SiiCertificate.class))).thenReturn(newToken);
 
         // When
@@ -129,7 +124,7 @@ class TokenRefreshSchedulerTest {
 
         when(companyRepository.findAll()).thenReturn(Collections.singletonList(activeCompany));
         when(tokenRepository.findByCompanyId(activeCompany.getId())).thenReturn(Optional.of(expiredToken));
-        when(pkcs12Handler.loadCertificate(anyString(), anyString())).thenReturn(siiCertificate);
+        when(certificateProvider.find(any(CompanyId.class))).thenReturn(Optional.of(siiCertificate));
         when(authenticateSiiUseCase.authenticate(siiCertificate)).thenReturn(newToken);
 
         // When
@@ -152,7 +147,7 @@ class TokenRefreshSchedulerTest {
         when(companyRepository.findAll()).thenReturn(companies);
         when(tokenRepository.findByCompanyId(company1.getId())).thenReturn(Optional.empty());
         when(tokenRepository.findByCompanyId(company2.getId())).thenReturn(Optional.empty());
-        when(pkcs12Handler.loadCertificate(anyString(), anyString())).thenReturn(siiCertificate);
+        when(certificateProvider.find(any(CompanyId.class))).thenReturn(Optional.of(siiCertificate));
 
         // First company fails, second succeeds
         when(authenticateSiiUseCase.authenticate(siiCertificate))
@@ -175,7 +170,7 @@ class TokenRefreshSchedulerTest {
 
         when(companyRepository.findAll()).thenReturn(Collections.singletonList(activeCompany));
         when(tokenRepository.findByCompanyId(any(CompanyId.class))).thenReturn(Optional.empty());
-        when(pkcs12Handler.loadCertificate(anyString(), anyString())).thenReturn(siiCertificate);
+        when(certificateProvider.find(any(CompanyId.class))).thenReturn(Optional.of(siiCertificate));
         when(authenticateSiiUseCase.authenticate(siiCertificate)).thenReturn(newToken);
 
         // When
@@ -184,6 +179,42 @@ class TokenRefreshSchedulerTest {
         // Then
         verify(authenticateSiiUseCase).authenticate(siiCertificate);
         verify(tokenRepository).save(any(CompanyId.class), eq(newToken));
+    }
+
+    @Test
+    void cadaEmpresaSeAutenticaConSuPropioCertificado() {
+        // A36: el token de cada empresa sale del certificado de su firmante, no de uno global.
+        Company companyA = createCompany(true);
+        Company companyB = createCompany(true);
+        SiiCertificate certA = mock(SiiCertificate.class);
+        SiiCertificate certB = mock(SiiCertificate.class);
+        SiiToken tokenA = new SiiToken("token-a", Instant.now().plusSeconds(3600));
+        SiiToken tokenB = new SiiToken("token-b", Instant.now().plusSeconds(3600));
+
+        when(companyRepository.findAll()).thenReturn(Arrays.asList(companyA, companyB));
+        when(tokenRepository.findByCompanyId(any(CompanyId.class))).thenReturn(Optional.empty());
+        when(certificateProvider.find(companyA.getId())).thenReturn(Optional.of(certA));
+        when(certificateProvider.find(companyB.getId())).thenReturn(Optional.of(certB));
+        when(authenticateSiiUseCase.authenticate(certA)).thenReturn(tokenA);
+        when(authenticateSiiUseCase.authenticate(certB)).thenReturn(tokenB);
+
+        tokenRefreshScheduler.refreshTokens();
+
+        verify(tokenRepository).save(companyA.getId(), tokenA);
+        verify(tokenRepository).save(companyB.getId(), tokenB);
+    }
+
+    @Test
+    void empresaSinCertificadoSeOmiteSinAutenticar() {
+        Company sinCertificado = createCompany(true);
+        when(companyRepository.findAll()).thenReturn(Collections.singletonList(sinCertificado));
+        when(tokenRepository.findByCompanyId(any(CompanyId.class))).thenReturn(Optional.empty());
+        when(certificateProvider.find(sinCertificado.getId())).thenReturn(Optional.empty());
+
+        tokenRefreshScheduler.refreshTokens();
+
+        verify(authenticateSiiUseCase, never()).authenticate(any());
+        verify(tokenRepository, never()).save(any(), any());
     }
 
     private Company createCompany(boolean active) {

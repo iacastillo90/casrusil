@@ -68,6 +68,18 @@ public interface AccountingEntryJpaRepository extends JpaRepository<AccountingEn
             @Param("accountCode") String accountCode,
             @Param("taxPayerId") String taxPayerId);
 
+    /** Asientos de la empresa con al menos una línea en la cuenta (reclasificación 4299/5299). */
+    @Query("""
+                SELECT DISTINCT e
+                FROM AccountingEntryEntity e
+                JOIN e.lines l
+                WHERE e.companyId = :companyId
+                AND l.accountCode = :accountCode
+            """)
+    List<AccountingEntryEntity> findByCompanyIdAndLineAccountCode(
+            @Param("companyId") UUID companyId,
+            @Param("accountCode") String accountCode);
+
     void deleteByCompanyIdAndReferenceTypeAndOccurredOnBetween(UUID companyId, String referenceType, Instant startDate,
             Instant endDate);
 

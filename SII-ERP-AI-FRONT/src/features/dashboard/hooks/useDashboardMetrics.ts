@@ -13,7 +13,11 @@ export interface DashboardMetrics {
     previousMonthSales: number;
     salesDeltaPct: number | null;
     pendingCount: number;
+    /** Saldo pendiente de las facturas con asiento, descontados los pagos parciales (H6). */
     pendingTotal: number;
+    /** H6: documentos sin asiento (no entran en pendingCount ni pendingTotal). */
+    unpostedCount?: number | null;
+    unpostedTotal?: number | null;
     averageTicket: number;
     monthlySales: MonthlySalesPoint[];
 }
@@ -25,7 +29,11 @@ interface DashboardMetricsApiResponse {
     previousMonthSales: number;
     salesDeltaPct: number | null;
     pendingCount: number;
+    /** Saldo pendiente de las facturas con asiento, descontados los pagos parciales (H6). */
     pendingTotal: number;
+    /** H6: documentos sin asiento (no entran en pendingCount ni pendingTotal). */
+    unpostedCount?: number | null;
+    unpostedTotal?: number | null;
     averageTicket: number;
     monthlySales: MonthlySalesPoint[];
 }

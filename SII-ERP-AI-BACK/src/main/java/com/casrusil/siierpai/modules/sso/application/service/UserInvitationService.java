@@ -11,9 +11,11 @@ import com.casrusil.siierpai.modules.sso.domain.port.in.ManageUserUseCase;
 import com.casrusil.siierpai.modules.sso.domain.port.out.CompanyMembershipRepository;
 import com.casrusil.siierpai.modules.sso.domain.port.out.UserInvitationRepository;
 import com.casrusil.siierpai.modules.sso.domain.port.out.UserRepository;
+import com.casrusil.siierpai.shared.domain.exception.ConflictException;
 import com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import com.casrusil.siierpai.shared.domain.valueobject.UserId;
+import com.casrusil.siierpai.shared.infrastructure.context.UserContext;
 import com.casrusil.siierpai.shared.infrastructure.mail.EmailService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -34,13 +36,23 @@ import java.util.UUID;
  * <li>El email puede no tener cuenta (al aceptar se crea con nombre y contraseña) o ya
  * tenerla en otra empresa (al aceptar se pide su contraseña actual y se agrega la
  * membresía a esa cuenta: el contador suma una empresa sin crear otro usuario).</li>
- * <li>Invitar de nuevo al mismo email anula la invitación pendiente anterior: queda una
- * sola vigente por email y empresa.</li>
- * <li>No se invita a quien ya es miembro activo de la empresa (409).</li>
+ * <li>A41: una invitación no se repite. Si el email ya tiene una invitación vigente con
+ * el mismo rol, responde 409 {@value #INVITATION_ALREADY_PENDING} y no envía otro correo
+ * (para reenviarla, se anula y se invita de nuevo). Con otro rol, la nueva reemplaza a la
+ * anterior: queda una sola vigente por email y empresa.</li>
+ * <li>No se invita a quien ya es miembro activo de la empresa (409
+ * {@value #INVITATION_ALREADY_MEMBER}).</li>
+ * <li>A42: el invitador que se nombra en el correo es el usuario de la sesión
+ * ({@code UserContext}, o el principal del JWT si el contexto no está enlazado).</li>
  * </ul>
  */
 @Service
 public class UserInvitationService implements InviteUserUseCase {
+
+    /** El email ya tiene una invitación vigente con ese rol en la empresa. */
+    public static final String INVITATION_ALREADY_PENDING = "INVITATION_ALREADY_PENDING";
+    /** El email ya es miembro activo de la empresa. */
+    public static final String INVITATION_ALREADY_MEMBER = "INVITATION_ALREADY_MEMBER";
 
     private final UserInvitationRepository invitationRepository;
     private final EmailService emailService;
@@ -81,15 +93,30 @@ public class UserInvitationService implements InviteUserUseCase {
         if (existing.isPresent() && membershipRepository.findByUserIdAndCompanyId(existing.get().getId(), companyId)
                 .filter(m -> m.isActive())
                 .isPresent()) {
-            throw new IllegalStateException("Ese email ya es usuario activo de esta empresa");
+            throw new ConflictException(INVITATION_ALREADY_MEMBER,
+                    "Ese email ya es usuario activo de esta empresa.");
         }
+        String inviter = inviterName();
 
-        // Una sola invitación vigente por email y empresa: la nueva reemplaza a la anterior.
+        // Una sola invitación vigente por email y empresa. Con el mismo rol no se repite
+        // (409); con otro rol, la nueva reemplaza a la anterior. Las vencidas se cierran.
+        Instant now = Instant.now();
+        String emailKey = normalizedEmail.toLowerCase(Locale.ROOT);
         for (UserInvitation pending : invitationRepository.findPendingByCompany(companyId)) {
-            if (pending.getEmail().toLowerCase(Locale.ROOT).equals(normalizedEmail.toLowerCase(Locale.ROOT))) {
-                pending.revoke();
-                invitationRepository.save(pending);
+            if (!pending.getEmail().toLowerCase(Locale.ROOT).equals(emailKey)) {
+                continue;
             }
+            if (pending.expireIfDue(now)) {
+                invitationRepository.save(pending);
+                continue;
+            }
+            if (parsedRole.name().equals(parseRoleOrNull(pending.getRole()))) {
+                throw new ConflictException(INVITATION_ALREADY_PENDING,
+                        "Ese email ya tiene una invitación vigente con el mismo rol. Para reenviarla, "
+                                + "anúlala e invita de nuevo.");
+            }
+            pending.revoke();
+            invitationRepository.save(pending);
         }
 
         UserInvitation invitation = UserInvitation.create(normalizedEmail, companyId, parsedRole.name());
@@ -97,7 +124,7 @@ public class UserInvitationService implements InviteUserUseCase {
 
         Company company = companyService.getCompany(companyId);
         String inviteLink = frontendUrl + "/register?token=" + savedInvitation.getToken();
-        emailService.sendInvitationEmail(normalizedEmail, inviteLink, company, inviterName());
+        emailService.sendInvitationEmail(normalizedEmail, inviteLink, company, inviter);
 
         return savedInvitation;
     }
@@ -170,14 +197,29 @@ public class UserInvitationService implements InviteUserUseCase {
         return new AcceptedInvitation(created, role, false);
     }
 
-    private String inviterName() {
-        var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getPrincipal() instanceof UserId userId) {
-            return userRepository.findById(userId)
-                    .map(u -> u.getFullName() != null ? u.getFullName() : u.getEmail())
-                    .orElse("Un administrador");
+    /**
+     * A42: nombre del usuario de la sesión que invita. Sale de {@code UserContext} si está
+     * enlazado (nombre directo o id); si no, del principal que deja el filtro JWT. Nunca
+     * de la petición. Invitar exige una sesión: sin usuario no se envía nada.
+     */
+    String inviterName() {
+        String contextName = UserContext.getUserName();
+        if (contextName != null && !contextName.isBlank()) {
+            return contextName;
         }
-        return "Un administrador";
+        UserId inviterId = UserContext.getUserId();
+        if (inviterId == null) {
+            var auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.getPrincipal() instanceof UserId principal) {
+                inviterId = principal;
+            }
+        }
+        if (inviterId == null) {
+            throw new IllegalStateException("No hay un usuario autenticado para enviar la invitación.");
+        }
+        return userRepository.findById(inviterId)
+                .map(u -> u.getFullName() != null && !u.getFullName().isBlank() ? u.getFullName() : u.getEmail())
+                .orElseThrow(() -> new IllegalStateException("El usuario de la sesión no existe."));
     }
 
     private UserInvitation usableInvitation(String token) {
@@ -194,6 +236,14 @@ public class UserInvitationService implements InviteUserUseCase {
                     "La invitación ya fue usada o venció. Pide una nueva al administrador.");
         }
         return invitation;
+    }
+
+    private static String parseRoleOrNull(String raw) {
+        try {
+            return parseRole(raw).name();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private static UserRole parseRole(String raw) {

@@ -5,7 +5,8 @@ import { useState } from "react";
 import { useInvoice } from "@/features/invoicing/hooks/useInvoices";
 import { useParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatCLP, formatRut } from "@/lib/formatters";
+import { formatCLP, formatDate, formatRut } from "@/lib/formatters";
+import { dueDateSourceLabel } from "@/lib/status-labels";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import PDFDownloadButton from "@/components/ui/pdf-download-button";
 import { ACTION_ROLES, hasRole } from "@/config/routes";
@@ -15,7 +16,7 @@ import { DTEStatusTracker } from "@/features/invoicing/components/DTEStatusTrack
 import type { InvoiceLine } from "@/features/invoicing/types/invoice.types";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { StatusBadge } from "@/components/shared/StatusBadge";
+import { InvoiceStatusBadges } from "@/components/shared/StatusBadge";
 import { AlertCircle, Calculator, Download, FileText, History, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -92,7 +93,7 @@ export default function InvoiceDetailPage() {
     // el rol puede firmar y enviar DTE (POST /sii/dte/{id}/send: ADMIN y
     // ACCOUNTANT, F19).
     const alreadySent = ["SENT", "ACCEPTED", "ACCEPTED_WITH_OBJECTIONS", "REJECTED", "CANCELLED"].includes(
-        (invoice.displayStatus ?? invoice.status).toUpperCase(),
+        (invoice.displayStatus ?? "").toUpperCase(),
     );
     const canSendToSii = Boolean(invoice.ownEmission) && !alreadySent && hasRole(role, ACTION_ROLES.SII);
 
@@ -130,7 +131,7 @@ export default function InvoiceDetailPage() {
                 <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-3">
                         <h1 className="text-3xl font-bold tracking-tight">Factura #{invoice.folio}</h1>
-                        <StatusBadge status={invoice.displayStatus ?? invoice.status} />
+                        <InvoiceStatusBadges invoice={invoice} />
                     </div>
                     <p className="text-muted-foreground">Vista 360° con trazabilidad completa</p>
                 </div>
@@ -152,7 +153,7 @@ export default function InvoiceDetailPage() {
                 </div>
             </div>
 
-            {["ACCEPTED", "ACCEPTED_WITH_OBJECTIONS"].includes(invoice.status) && (
+            {["ACCEPTED", "ACCEPTED_WITH_OBJECTIONS"].includes(invoice.displayStatus ?? "") && (
                 <Alert>
                     <AlertCircle className="h-4 w-4" />
                     <AlertTitle>Documento aceptado por el SII</AlertTitle>
@@ -163,7 +164,7 @@ export default function InvoiceDetailPage() {
                 </Alert>
             )}
 
-            <DTEStatusTracker invoiceId={id} status={invoice.displayStatus ?? invoice.status} />
+            <DTEStatusTracker invoiceId={id} status={invoice.displayStatus ?? "PENDING"} />
 
             {/* Tabbed Interface */}
             <Tabs defaultValue="general" className="w-full">
@@ -218,6 +219,27 @@ export default function InvoiceDetailPage() {
                             </CardContent>
                         </Card>
                     </div>
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Fechas</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <dl className="grid grid-cols-3 gap-2 text-sm md:max-w-xl" data-testid="fechas-factura">
+                                <dt className="font-medium text-muted-foreground">Emisión:</dt>
+                                <dd className="col-span-2">{invoice.issueDate ? formatDate(invoice.issueDate) : '—'}</dd>
+                                <dt className="font-medium text-muted-foreground">Vencimiento:</dt>
+                                <dd className="col-span-2">
+                                    {invoice.dueDate ? formatDate(invoice.dueDate) : '—'}
+                                    {dueDateSourceLabel(invoice.dueDateSource) ? (
+                                        <span className="ml-2 text-muted-foreground" data-testid="origen-vencimiento">
+                                            ({dueDateSourceLabel(invoice.dueDateSource)})
+                                        </span>
+                                    ) : null}
+                                </dd>
+                            </dl>
+                        </CardContent>
+                    </Card>
 
                     <Card>
                         <CardHeader>

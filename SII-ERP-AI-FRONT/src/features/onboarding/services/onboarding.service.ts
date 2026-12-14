@@ -1,4 +1,5 @@
-import { api } from '@/lib/api';
+import { api, httpStatusOf } from '@/lib/api';
+import { apiErrorCodeOf, apiErrorMessage } from '@/lib/api-errors';
 
 /** Datos fiscales que exige la emisión de DTE. */
 export interface CompanyOnboardingData {
@@ -17,11 +18,27 @@ export interface OnboardingStatus {
     emissionReady: boolean;
 }
 
-/** Datos públicos del certificado cargado (nunca incluye la contraseña). */
+/**
+ * Datos públicos del certificado cargado (nunca incluye la contraseña). El
+ * titular es una persona natural: el representante legal o un firmante
+ * autorizado (D8). `rut` se mantiene por compatibilidad y es igual a `signerRut`.
+ */
 export interface CertificateInfo {
-    rut: string;
+    rut?: string;
+    signerRut?: string | null;
+    signerName?: string | null;
     validUntil: string | null;
+    /** El titular tiene el mismo RUT que la empresa (empresa individual). */
+    signerIsCompany?: boolean | null;
 }
+
+/** Estado del certificado de la empresa (`GET /company/onboarding/certificate`). */
+export interface CertificateStatus extends CertificateInfo {
+    configured: boolean;
+}
+
+/** RUT del firmante del certificado, con o sin el campo nuevo. */
+export const certificateSignerRut = (info: CertificateInfo) => info.signerRut ?? info.rut ?? null;
 
 /** Error de negocio devuelto por el backend (400/422). */
 interface ApiErrorBody {
@@ -30,8 +47,27 @@ interface ApiErrorBody {
 }
 
 function messageFrom(error: unknown): string {
+    const fallback = 'No se pudo completar la operación. Intenta nuevamente.';
+    // Por código estable (CERTIFICATE_*, D8); si no hay, el mensaje del backend.
+    if (apiErrorCodeOf(error)) return apiErrorMessage(error, fallback);
     const body = (error as { response?: { data?: ApiErrorBody } })?.response?.data;
-    return body?.message ?? 'No se pudo completar la operación. Intenta nuevamente.';
+    return body?.message ?? fallback;
+}
+
+/**
+ * Certificado vigente de la empresa de la sesión. `null` si el backend todavía
+ * no expone esta consulta (404/405) o no se pudo leer: la pantalla sigue
+ * funcionando sin ese dato.
+ */
+export async function getCertificateStatus(): Promise<CertificateStatus | null> {
+    try {
+        const { data } = await api.get<CertificateStatus>('/company/onboarding/certificate');
+        return data ?? null;
+    } catch (error) {
+        const status = httpStatusOf(error);
+        if (status === 404 || status === 405 || status === 403) return null;
+        throw new Error(messageFrom(error));
+    }
 }
 
 /**

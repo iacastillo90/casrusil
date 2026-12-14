@@ -29,6 +29,14 @@ export interface AiForecastReport {
     overdueReceivables?: number;
     overduePayables?: number;
     documentsBeyondHorizon?: number;
+    /**
+     * B34 (H1): documentos emitidos sin asiento (p. ej. aún no aceptados por el
+     * SII). Se muestran aparte, "sin contabilizar", y NO se suman al saldo.
+     */
+    unpostedReceivables?: number | null;
+    unpostedPayables?: number | null;
+    /** Cantidad de documentos sin contabilizar (o su lista, según el backend). */
+    unpostedDocuments?: number | unknown[] | null;
 }
 
 export interface CashEntry {

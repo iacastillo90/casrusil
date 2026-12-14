@@ -5,12 +5,17 @@ import com.casrusil.siierpai.modules.accounting.domain.model.F29Report;
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
 import com.casrusil.siierpai.modules.accounting.domain.port.out.AccountingEntryRepository;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntry;
-import java.time.LocalDate;
 import com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceRepository;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import org.springframework.stereotype.Service;
 
+import com.casrusil.siierpai.modules.accounting.domain.model.EntryType;
+import com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType;
+import com.casrusil.siierpai.shared.util.ClpFormat;
+
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Optional;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +50,12 @@ public class AnomalyDetectionService {
     private static final BigDecimal VAT_SPIKE_THRESHOLD_PERCENT = new BigDecimal("1.50"); // 50% increase
     private static final BigDecimal EXPENSE_SPIKE_THRESHOLD = new BigDecimal("2.0"); // 200% of average
     private static final Set<String> VAT_DEBIT_ACCOUNT_CODES = Set.of("210401", "2.1.04.001");
+    /** Meses anteriores que se promedian. */
+    static final int HISTORY_MONTHS = 3;
+    /** Sin historia de IVA débito para comparar: "sin datos suficientes". */
+    public static final String VAT_SPIKE_NO_DATA = "VAT_SPIKE_NO_DATA";
+    /** Sin historia de compras para comparar: "sin datos suficientes". */
+    public static final String EXPENSE_SPIKE_NO_DATA = "EXPENSE_SPIKE_NO_DATA";
 
     private final InvoiceRepository invoiceRepository;
     private final AccountingEntryRepository accountingEntryRepository;
@@ -55,33 +66,47 @@ public class AnomalyDetectionService {
     }
 
     /**
-     * Calcula el promedio real de IVA Débito de los últimos N meses desde la BD.
+     * Promedio de IVA débito de los meses anteriores que tienen asientos.
+     *
+     * <p>B03/F06: antes un error del repositorio se ignoraba y, sin historia, se comparaba
+     * contra un promedio fijo de $500.000. Ahora el error se propaga (lo informa quien
+     * llama) y, si ningún mes anterior tiene asientos, no hay promedio
+     * ({@link Optional#empty()}): la regla avisa "sin datos suficientes".</p>
      */
-    private java.math.BigDecimal calculateRealAverageVatDebit(CompanyId companyId, YearMonth currentPeriod) {
-        java.math.BigDecimal total = java.math.BigDecimal.ZERO;
+    Optional<BigDecimal> averageVatDebit(CompanyId companyId, YearMonth currentPeriod) {
+        BigDecimal total = BigDecimal.ZERO;
         int months = 0;
-        for (int i = 1; i <= 3; i++) {
+        for (int i = 1; i <= HISTORY_MONTHS; i++) {
             YearMonth past = currentPeriod.minusMonths(i);
-            LocalDate start = past.atDay(1);
-            LocalDate end = past.atEndOfMonth();
-            try {
-                var entries = accountingEntryRepository.findByCompanyIdAndEntryDateBetween(companyId, start, end);
-                java.math.BigDecimal monthVat = entries.stream()
+            List<AccountingEntry> entries = accountingEntryRepository
+                    .findByCompanyIdAndEntryDateBetween(companyId, past.atDay(1), past.atEndOfMonth())
+                    .stream()
+                    .filter(e -> e.getType() != EntryType.CLOSING)
+                    .toList();
+            if (entries.isEmpty()) {
+                continue;
+            }
+            BigDecimal monthVat = entries.stream()
                     .flatMap(e -> e.getLines().stream())
                     .filter(l -> VAT_DEBIT_ACCOUNT_CODES.contains(l.accountCode()))
-                    .map(l -> l.credit().subtract(l.debit()))
-                    .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-                total = total.add(monthVat);
-                months++;
-            } catch (Exception ignored) {}
+                    .map(l -> nz(l.credit()).subtract(nz(l.debit())))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            total = total.add(monthVat);
+            months++;
         }
-        return months > 0 ? total.divide(new java.math.BigDecimal(months), 2, java.math.RoundingMode.HALF_UP) : new java.math.BigDecimal("500000");
+        return months > 0
+                ? Optional.of(total.divide(BigDecimal.valueOf(months), 2, RoundingMode.HALF_UP))
+                : Optional.empty();
     }
 
     /**
-     * Detecta anomalías en el reporte F29 actual.
+     * Detecta anomalías en el reporte F29 de la empresa.
+     *
+     * <p>El pico de IVA se compara con el promedio real de los meses anteriores de esa
+     * empresa. Sin historia, se devuelve una advertencia INFO {@value #VAT_SPIKE_NO_DATA}
+     * ("sin datos suficientes") en vez de inventar un promedio.</p>
      */
-    public List<AnomalyWarning> detectAnomalies(F29Report currentReport) {
+    public List<AnomalyWarning> detectAnomalies(CompanyId companyId, F29Report currentReport) {
         List<AnomalyWarning> warnings = new ArrayList<>();
 
         // Rule 1: Negative Margin (VAT Credit > VAT Debit)
@@ -100,13 +125,20 @@ public class AnomalyDetectionService {
                     AnomalyWarning.Severity.INFO));
         }
 
-        // Rule 3: VAT Debit Spike (Real history from DB)
-        // Note: We fall back to a safe default when there's no history yet
-        BigDecimal realAverageVatDebit = new BigDecimal("500000"); // safe default
-        if (currentReport.vatDebit().compareTo(realAverageVatDebit.multiply(VAT_SPIKE_THRESHOLD_PERCENT)) > 0) {
+        // Rule 3: VAT Debit Spike contra la historia real de la empresa.
+        Optional<BigDecimal> average = averageVatDebit(companyId, currentReport.period());
+        if (average.isEmpty()) {
+            warnings.add(new AnomalyWarning(
+                    VAT_SPIKE_NO_DATA,
+                    "Sin datos suficientes para comparar el IVA Débito: no hay asientos en los "
+                            + HISTORY_MONTHS + " meses anteriores a " + currentReport.period() + ".",
+                    AnomalyWarning.Severity.INFO));
+        } else if (average.get().signum() > 0
+                && currentReport.vatDebit().compareTo(average.get().multiply(VAT_SPIKE_THRESHOLD_PERCENT)) > 0) {
             warnings.add(new AnomalyWarning(
                     "VAT_SPIKE",
-                    String.format("El IVA Débito ($%s) es un 50%% mayor al promedio histórico ($%s).", currentReport.vatDebit(), realAverageVatDebit),
+                    String.format("El IVA Débito (%s) supera en más de un 50%% al promedio de los meses anteriores (%s).",
+                            ClpFormat.format(currentReport.vatDebit()), ClpFormat.format(average.get())),
                     AnomalyWarning.Severity.WARNING));
         }
 
@@ -152,24 +184,31 @@ public class AnomalyDetectionService {
      */
     public List<AnomalyWarning> detectUnusualExpenses(CompanyId companyId, YearMonth currentPeriod) {
         List<AnomalyWarning> warnings = new ArrayList<>();
-
-        // Calcular promedio real de gastos de compras de los últimos 3 meses
-        BigDecimal averageExpenses = calculateAverageExpenses(companyId, currentPeriod);
-
-        List<Invoice> currentInvoices = invoiceRepository.findByCompanyId(companyId).stream()
-                .filter(inv -> YearMonth.from(inv.getDate()).equals(currentPeriod))
-                .filter(inv -> inv.getTransactionType().toString().equals("PURCHASE"))
+        List<Invoice> purchases = invoiceRepository.findByCompanyId(companyId).stream()
+                .filter(inv -> inv.getDate() != null && inv.getTransactionType() == TransactionType.PURCHASE)
                 .toList();
 
-        BigDecimal currentExpenses = currentInvoices.stream()
-                .map(Invoice::getNetAmount)
+        Optional<BigDecimal> averageExpenses = averageExpenses(purchases, currentPeriod);
+        if (averageExpenses.isEmpty()) {
+            warnings.add(new AnomalyWarning(
+                    EXPENSE_SPIKE_NO_DATA,
+                    "Sin datos suficientes para comparar los gastos: no hay compras en los "
+                            + HISTORY_MONTHS + " meses anteriores a " + currentPeriod + ".",
+                    AnomalyWarning.Severity.INFO));
+            return warnings;
+        }
+
+        BigDecimal currentExpenses = purchases.stream()
+                .filter(inv -> YearMonth.from(inv.getDate()).equals(currentPeriod))
+                .map(inv -> nz(inv.getNetAmount()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        if (currentExpenses.compareTo(averageExpenses.multiply(EXPENSE_SPIKE_THRESHOLD)) > 0) {
+        if (averageExpenses.get().signum() > 0
+                && currentExpenses.compareTo(averageExpenses.get().multiply(EXPENSE_SPIKE_THRESHOLD)) > 0) {
             warnings.add(new AnomalyWarning(
                     "EXPENSE_SPIKE",
-                    String.format("Gastos del mes ($%s) son 200%% mayores al promedio ($%s). Revisar compras.",
-                            currentExpenses, averageExpenses),
+                    String.format("Los gastos del mes (%s) superan el doble del promedio de los meses anteriores (%s). Revisa las compras.",
+                            ClpFormat.format(currentExpenses), ClpFormat.format(averageExpenses.get())),
                     AnomalyWarning.Severity.WARNING));
         }
 
@@ -188,7 +227,7 @@ public class AnomalyDetectionService {
         List<AnomalyWarning> allWarnings = new ArrayList<>();
 
         // 1. Anomalías del F29
-        allWarnings.addAll(detectAnomalies(f29Report));
+        allWarnings.addAll(detectAnomalies(companyId, f29Report));
 
         // 2. Facturas duplicadas
         List<Invoice> duplicates = detectDuplicateInvoices(companyId, period);
@@ -206,23 +245,30 @@ public class AnomalyDetectionService {
     }
 
     /**
-     * Calcula el promedio real de gastos de los últimos 3 meses desde InvoiceRepository.
+     * Promedio de compras netas de los meses anteriores que tienen compras. Vacío si
+     * ninguno tiene (antes el promedio quedaba en $0 y cualquier compra era un "pico").
      */
-    private BigDecimal calculateAverageExpenses(CompanyId companyId, YearMonth current) {
+    private Optional<BigDecimal> averageExpenses(List<Invoice> purchases, YearMonth current) {
         BigDecimal total = BigDecimal.ZERO;
         int months = 0;
-        for (int i = 1; i <= 3; i++) {
+        for (int i = 1; i <= HISTORY_MONTHS; i++) {
             YearMonth past = current.minusMonths(i);
-            BigDecimal monthExpenses = invoiceRepository.findByCompanyId(companyId).stream()
-                .filter(inv -> YearMonth.from(inv.getDate()).equals(past)
-                    && inv.getTransactionType().toString().equals("PURCHASE"))
-                .map(Invoice::getNetAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-            total = total.add(monthExpenses);
+            List<Invoice> monthPurchases = purchases.stream()
+                    .filter(inv -> YearMonth.from(inv.getDate()).equals(past))
+                    .toList();
+            if (monthPurchases.isEmpty()) {
+                continue;
+            }
+            total = total.add(monthPurchases.stream().map(inv -> nz(inv.getNetAmount()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add));
             months++;
         }
-        return months > 0 ? total.divide(new BigDecimal(months), 2, java.math.RoundingMode.HALF_UP)
-                          : new BigDecimal("5000000");
+        return months > 0
+                ? Optional.of(total.divide(BigDecimal.valueOf(months), 2, RoundingMode.HALF_UP))
+                : Optional.empty();
     }
 
+    private static BigDecimal nz(BigDecimal value) {
+        return value != null ? value : BigDecimal.ZERO;
+    }
 }

@@ -1,11 +1,9 @@
 package com.casrusil.siierpai.modules.compliance.application.service;
 
 import com.casrusil.siierpai.modules.accounting.domain.model.AnomalyWarning;
-import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
+import com.casrusil.siierpai.modules.compliance.application.port.out.ClaimablePurchaseQuery;
+import com.casrusil.siierpai.modules.compliance.application.port.out.ClaimablePurchaseQuery.ClaimablePurchase;
 import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceType;
-import com.casrusil.siierpai.modules.invoicing.domain.model.PaymentStatus;
-import com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType;
-import com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceRepository;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -14,7 +12,6 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
@@ -31,6 +28,10 @@ import java.util.Set;
  * 'Computación Spa'…") guardado en una lista compartida por todas las empresas.
  * Ahora cada alerta sale de una factura de compra real de la empresa consultada;
  * si no hay ninguna en plazo, la lista viene vacía.</p>
+ *
+ * <p>V5-02: antes se leían todas las facturas de la empresa (con sus líneas) y se
+ * filtraban en memoria. Ahora la base devuelve solo las compras reclamables no pagadas
+ * con emisión dentro de la ventana que puede generar una alerta hoy.</p>
  */
 @Service
 public class AcuseReciboAlertService {
@@ -41,7 +42,7 @@ public class AcuseReciboAlertService {
     public static final int WARN_WHEN_DAYS_LEFT = 3;
 
     /** Documentos que admiten reclamo: facturas afectas, exentas, liquidaciones y facturas de compra. */
-    private static final Set<InvoiceType> CLAIMABLE = Set.of(
+    public static final Set<InvoiceType> CLAIMABLE = Set.of(
             InvoiceType.FACTURA_ELECTRONICA,
             InvoiceType.FACTURA_NO_AFECTA_O_EXENTA_ELECTRONICA,
             InvoiceType.LIQUIDACION_FACTURA_ELECTRONICA,
@@ -49,58 +50,50 @@ public class AcuseReciboAlertService {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
-    private final InvoiceRepository invoiceRepository;
+    private final ClaimablePurchaseQuery claimablePurchases;
     private final Clock clock;
 
     @Autowired
-    public AcuseReciboAlertService(InvoiceRepository invoiceRepository) {
-        this(invoiceRepository, Clock.systemDefaultZone());
+    public AcuseReciboAlertService(ClaimablePurchaseQuery claimablePurchases) {
+        this(claimablePurchases, Clock.systemDefaultZone());
     }
 
-    AcuseReciboAlertService(InvoiceRepository invoiceRepository, Clock clock) {
-        this.invoiceRepository = invoiceRepository;
+    AcuseReciboAlertService(ClaimablePurchaseQuery claimablePurchases, Clock clock) {
+        this.claimablePurchases = claimablePurchases;
         this.clock = clock;
     }
 
     /**
      * Alertas de la empresa a hoy, la más urgente primero. Vacía si no hay facturas en plazo.
-     * Recorre todas las facturas de la empresa; si el volumen crece, cambiar por una consulta
-     * de compras emitidas en los últimos {@value #CLAIM_DAYS} días (DEUDA-TECNICA.md, V5-02).
+     *
+     * <p>Una factura da alerta si le quedan entre 0 y {@value #WARN_WHEN_DAYS_LEFT} días de
+     * plazo, es decir si se emitió entre hoy − {@value #CLAIM_DAYS} y
+     * hoy − ({@value #CLAIM_DAYS} − {@value #WARN_WHEN_DAYS_LEFT}) días: solo esa ventana se
+     * lee de la base.</p>
      */
     public List<AnomalyWarning> getPendingAlerts(CompanyId companyId) {
         LocalDate today = LocalDate.now(clock);
-        return invoiceRepository.findByCompanyId(companyId).stream()
-                .filter(AcuseReciboAlertService::isClaimable)
-                .filter(i -> {
-                    long left = daysLeft(i, today);
-                    return left >= 0 && left <= WARN_WHEN_DAYS_LEFT;
-                })
-                .sorted(Comparator.comparing(Invoice::getDate))
-                .map(i -> toWarning(i, today))
+        LocalDate from = today.minusDays(CLAIM_DAYS);
+        LocalDate to = today.minusDays(CLAIM_DAYS - WARN_WHEN_DAYS_LEFT);
+        return claimablePurchases.findUnpaidClaimablePurchases(companyId, from, to).stream()
+                .map(p -> toWarning(p, today))
                 .toList();
     }
 
-    private static boolean isClaimable(Invoice invoice) {
-        return invoice.getTransactionType() == TransactionType.PURCHASE
-                && invoice.getDate() != null
-                && CLAIMABLE.contains(invoice.getType())
-                // Pagada: el receptor ya la aceptó en los hechos.
-                && invoice.getStatus() != PaymentStatus.PAID;
+    private static long daysLeft(LocalDate issued, LocalDate today) {
+        return ChronoUnit.DAYS.between(today, issued.plusDays(CLAIM_DAYS));
     }
 
-    private static long daysLeft(Invoice invoice, LocalDate today) {
-        return ChronoUnit.DAYS.between(today, invoice.getDate().plusDays(CLAIM_DAYS));
-    }
-
-    private static AnomalyWarning toWarning(Invoice invoice, LocalDate today) {
-        long left = daysLeft(invoice, today);
-        LocalDate deadline = invoice.getDate().plusDays(CLAIM_DAYS);
-        String supplier = invoice.getBusinessName() != null && !invoice.getBusinessName().isBlank()
-                ? invoice.getBusinessName() + " (" + invoice.getIssuerRut() + ")"
-                : invoice.getIssuerRut();
+    private static AnomalyWarning toWarning(ClaimablePurchase invoice, LocalDate today) {
+        long left = daysLeft(invoice.date(), today);
+        LocalDate deadline = invoice.date().plusDays(CLAIM_DAYS);
+        String supplier = invoice.businessName() != null && !invoice.businessName().isBlank()
+                ? invoice.businessName() + " (" + invoice.issuerRut() + ")"
+                : invoice.issuerRut();
         String when = left == 0 ? "hoy" : left == 1 ? "mañana" : "en " + left + " días";
-        String message = invoice.getType().getDescription() + " folio " + invoice.getFolio() + " de " + supplier
-                + ", emitida el " + DATE.format(invoice.getDate()) + ": el plazo para reclamarla vence " + when
+        String message = InvoiceType.fromCode(invoice.typeCode()).getDescription() + " folio " + invoice.folio()
+                + " de " + supplier
+                + ", emitida el " + DATE.format(invoice.date()) + ": el plazo para reclamarla vence " + when
                 + " (" + DATE.format(deadline) + "). Después queda aceptada (Ley 19.983).";
         AnomalyWarning.Severity severity = left <= 1 ? AnomalyWarning.Severity.CRITICAL
                 : AnomalyWarning.Severity.WARNING;

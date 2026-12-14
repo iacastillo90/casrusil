@@ -1,6 +1,6 @@
 'use client';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatCLP, formatDate, formatRut } from '@/lib/formatters';
 import { FileText } from 'lucide-react';
@@ -63,7 +63,7 @@ export function FeeTable({ fees, isLoading = false }: FeeTableProps) {
                                 {formatCLP(fee.netAmount)}
                             </TableCell>
                             <TableCell>
-                                <Badge variant="secondary">{fee.status}</Badge>
+                                <StatusBadge status={fee.status} />
                             </TableCell>
                         </TableRow>
                     ))}

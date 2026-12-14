@@ -91,6 +91,13 @@ public class PayrollController {
      *
      * @return empleados con id, nombre, RUT, sueldo base, AFP e Isapre
      */
+    /** Liquidaciones calculadas del período (la última de cada empleado); [] si no hay. */
+    @GetMapping("/payslips")
+    public ResponseEntity<List<PayslipResponse>> getPayslipsForPeriod(@RequestParam int year,
+            @RequestParam int month) {
+        return ResponseEntity.ok(payrollUseCase.getPayslipsForPeriod(year, month, currentCompany()));
+    }
+
     @GetMapping("/employees")
     public ResponseEntity<List<com.casrusil.siierpai.modules.payroll.domain.dto.EmployeeResponse>> getEmployees() {
         var companyId = com.casrusil.siierpai.shared.infrastructure.context.CompanyContext.requireCompanyId();

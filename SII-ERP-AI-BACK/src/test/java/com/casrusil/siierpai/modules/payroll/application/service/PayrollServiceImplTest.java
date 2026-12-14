@@ -299,4 +299,49 @@ class PayrollServiceImplTest {
         // Verificar Evento Contable
         verify(eventPublisher, times(1)).publishEvent(any(PayrollCalculatedEvent.class));
     }
+
+    // ---------------------------------------------------------------- GET /payroll/payslips (H3)
+
+    @Test
+    void getPayslipsForPeriod_devuelveLaUltimaLiquidacionDeCadaEmpleado() {
+        UUID key = UUID.nameUUIDFromBytes("1".getBytes());
+        Payslip first = payslip(10L, key, "900000");
+        Payslip recalculated = payslip(11L, key, "950000");
+        when(periodRepository.findByPeriodAndCompanyId(YearMonth.of(2026, 11), "comp-1"))
+                .thenReturn(Optional.of(testPeriod));
+        when(employeeRepository.findAllByCompanyId("comp-1")).thenReturn(List.of(testEmployee));
+        when(payslipRepository.findByPeriodIdAndCompanyId(1L, "comp-1")).thenReturn(List.of(recalculated, first));
+
+        List<PayslipResponse> result = payrollService.getPayslipsForPeriod(2026, 11, "comp-1");
+
+        assertEquals(1, result.size());
+        assertEquals(11L, result.get(0).getId());
+        assertEquals(new BigDecimal("950000"), result.get(0).getNetSalary());
+        assertEquals("Test Employee", result.get(0).getEmployeeName());
+        assertEquals("2026-11", result.get(0).getPeriod());
+    }
+
+    @Test
+    void getPayslipsForPeriod_sinPeriodo_listaVacia() {
+        when(periodRepository.findByPeriodAndCompanyId(YearMonth.of(2026, 10), "comp-1")).thenReturn(Optional.empty());
+
+        assertEquals(List.of(), payrollService.getPayslipsForPeriod(2026, 10, "comp-1"));
+        verifyNoInteractions(payslipRepository);
+    }
+
+    @Test
+    void getPayslipsForPeriod_mesInvalido_400() {
+        assertThrows(IllegalArgumentException.class, () -> payrollService.getPayslipsForPeriod(2026, 13, "comp-1"));
+    }
+
+    private static Payslip payslip(Long id, UUID employeeKey, String net) {
+        return Payslip.builder()
+                .id(id).companyId("comp-1").employeeId(employeeKey).periodId(1L)
+                .baseSalary(new BigDecimal("1000000")).gratification(BigDecimal.ZERO)
+                .taxableIncome(new BigDecimal("1000000")).nonTaxableIncome(BigDecimal.ZERO)
+                .afpDiscount(BigDecimal.ZERO).healthDiscount(BigDecimal.ZERO)
+                .unemploymentInsurance(BigDecimal.ZERO).singleTax(BigDecimal.ZERO)
+                .totalDiscounts(BigDecimal.ZERO).netSalary(new BigDecimal(net))
+                .build();
+    }
 }

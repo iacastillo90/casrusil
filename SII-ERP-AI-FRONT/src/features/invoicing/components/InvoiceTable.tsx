@@ -3,7 +3,7 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StatusBadge } from "@/components/shared/StatusBadge";
+import { InvoiceStatusBadges } from "@/components/shared/StatusBadge";
 import { formatCLP, formatDate, formatRut } from "@/lib/formatters";
 import { Eye, Send, FileText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -76,7 +76,7 @@ export function InvoiceTable({ invoices, isLoading = false, onView, onSend }: In
                             <TableCell>{formatDate(invoice.issueDate)}</TableCell>
                             <TableCell className="text-right font-semibold">{formatCLP(invoice.totalAmount)}</TableCell>
                             <TableCell className="text-center">
-                                <StatusBadge status={invoice.displayStatus ?? invoice.status} />
+                                <InvoiceStatusBadges invoice={invoice} className="justify-center" />
                             </TableCell>
                             <TableCell className="text-right">
                                 <div className="flex justify-end gap-1">

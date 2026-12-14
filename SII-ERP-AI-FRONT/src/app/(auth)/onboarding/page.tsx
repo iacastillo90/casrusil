@@ -13,11 +13,14 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { api } from "@/lib/api";
+import { formatDate } from "@/lib/formatters";
 import {
     MISSING_FIELD_TO_FORM,
     type CertificateInfo,
     type CompanyOnboardingData,
     type OnboardingStatus,
+    certificateSignerRut,
+    getCertificateStatus,
     saveCompanyData,
     uploadCertificate,
 } from "@/features/onboarding/services/onboarding.service";
@@ -75,6 +78,14 @@ export default function OnboardingPage() {
                 // Sin perfil previo: el formulario arranca vacío.
             })
             .finally(() => setLoadingProfile(false));
+        // Certificado ya cargado (D8): se muestra el firmante al volver.
+        getCertificateStatus()
+            .then((current) => {
+                if (current?.configured) setCertificate(current);
+            })
+            .catch(() => {
+                // Sin el dato la pantalla sigue: se puede cargar uno nuevo.
+            });
     }, []);
 
     const missingByField = useMemo(() => {
@@ -279,12 +290,17 @@ export default function OnboardingPage() {
                                     <CardHeader>
                                         <CardTitle>Certificado digital</CardTitle>
                                         <CardDescription>
-                                            Sube tu certificado .p12. Se guarda cifrado y se valida contra el RUT de la empresa.
+                                            Certificado digital del representante legal o de un firmante autorizado
+                                            (persona natural), en formato .p12 o .pfx. El SII verifica que el firmante
+                                            esté autorizado para la empresa.
                                         </CardDescription>
                                     </CardHeader>
                                     <CardContent className="space-y-4">
+                                        {certificate && <CertificateSummary certificate={certificate} current />}
                                         <div className="space-y-2">
-                                            <Label htmlFor="sii-cert">Certificado (.p12)</Label>
+                                            <Label htmlFor="sii-cert">
+                                                {certificate ? "Reemplazar certificado (.p12 o .pfx)" : "Certificado del firmante (.p12 o .pfx)"}
+                                            </Label>
                                             <Input
                                                 id="sii-cert"
                                                 type="file"
@@ -364,17 +380,7 @@ export default function OnboardingPage() {
                                             </Alert>
                                         )}
 
-                                        {certificate && (
-                                            <div className="rounded-lg border p-4 text-sm">
-                                                <p className="font-medium">Certificado cargado</p>
-                                                <p className="text-muted-foreground">
-                                                    RUT {certificate.rut}
-                                                    {certificate.validUntil
-                                                        ? ` · válido hasta ${certificate.validUntil}`
-                                                        : ""}
-                                                </p>
-                                            </div>
-                                        )}
+                                        {certificate && <CertificateSummary certificate={certificate} />}
                                     </CardContent>
                                     <CardFooter className="flex justify-between">
                                         <Button variant="outline" onClick={() => setStep(2)}>
@@ -390,6 +396,26 @@ export default function OnboardingPage() {
                     </motion.div>
                 </AnimatePresence>
             </div>
+        </div>
+    );
+}
+
+/** Firmante del certificado cargado: nombre, RUT y vencimiento (D8). */
+function CertificateSummary({ certificate, current = false }: { certificate: CertificateInfo; current?: boolean }) {
+    const rut = certificateSignerRut(certificate);
+    return (
+        <div className="rounded-lg border p-4 text-sm" data-testid="certificado-firmante">
+            <p className="font-medium">{current ? "Certificado vigente" : "Certificado cargado"}</p>
+            <p className="text-muted-foreground">
+                Firmante: {certificate.signerName || "sin nombre en el certificado"}
+                {rut ? ` — RUT ${rut}` : ""}
+                {certificate.validUntil ? ` — vence ${formatDate(certificate.validUntil)}` : ""}
+            </p>
+            {certificate.signerIsCompany ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                    Empresa individual: el titular tiene el mismo RUT que la empresa.
+                </p>
+            ) : null}
         </div>
     );
 }

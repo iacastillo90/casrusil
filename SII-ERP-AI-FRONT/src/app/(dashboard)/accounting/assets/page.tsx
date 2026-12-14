@@ -1,6 +1,7 @@
 'use client';
 
-import { Calculator, Cog, Monitor, Truck } from 'lucide-react';
+import { useState } from 'react';
+import { Calculator, Cog, Monitor, Plus, Truck } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,14 +11,11 @@ import { PageHeader } from '@/features/accounting/components/PageHeader';
 import { EmptyState, ErrorState, TableSkeleton } from '@/features/accounting/components/DataStates';
 import { useFixedAssets, useRunDepreciation } from '@/features/accounting/hooks/useAccounting';
 import { formatCLP, formatDate } from '@/lib/formatters';
+import { apiErrorMessage } from '@/lib/api-errors';
+import { RegisterAssetDialog, assetCategoryLabel } from '@/features/accounting/components/RegisterAssetDialog';
 
-const methodLabel: Record<string, string> = {
-    LINEAL: 'Lineal',
-    DECILONAL: 'Decilonal',
-};
-
-const methodIcon = (method: string) => {
-    switch (method) {
+const categoryIcon = (category: string) => {
+    switch (category) {
         case 'VEHICLE':
             return Truck;
         case 'IT':
@@ -30,13 +28,14 @@ const methodIcon = (method: string) => {
 export default function FixedAssetsPage() {
     const assets = useFixedAssets();
     const runDepreciation = useRunDepreciation();
+    const [registering, setRegistering] = useState(false);
 
     const handleRunDepreciation = () => {
         runDepreciation.mutate(undefined, {
             onSuccess: () => toast.success('Depreciación mensual calculada y guardada.'),
             onError: (error) =>
                 toast.error('No se pudo ejecutar la depreciación', {
-                    description: error instanceof Error ? error.message : undefined,
+                    description: apiErrorMessage(error),
                 }),
         });
     };
@@ -47,25 +46,28 @@ export default function FixedAssetsPage() {
                 title="Activos fijos y depreciación"
                 description="Ciclo de vida, valor residual y depreciación acumulada de los activos de la empresa."
                 actions={
-                    <Button
-                        onClick={handleRunDepreciation}
-                        loading={runDepreciation.isPending}
-                    >
-                        {!runDepreciation.isPending && (
-                            <Calculator aria-hidden="true" className="mr-2 h-4 w-4" />
-                        )}
-                        Ejecutar depreciación mensual
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button variant="outline" onClick={() => setRegistering(true)}>
+                            <Plus aria-hidden="true" className="mr-2 h-4 w-4" />
+                            Nuevo activo
+                        </Button>
+                        <Button
+                            onClick={handleRunDepreciation}
+                            loading={runDepreciation.isPending}
+                            disabled={!assets.data || assets.data.length === 0}
+                        >
+                            {!runDepreciation.isPending && (
+                                <Calculator aria-hidden="true" className="mr-2 h-4 w-4" />
+                            )}
+                            Ejecutar depreciación mensual
+                        </Button>
+                    </div>
                 }
             />
 
             {assets.error ? (
                 <ErrorState
-                    message={
-                        assets.error instanceof Error
-                            ? assets.error.message
-                            : 'Error desconocido'
-                    }
+                    message={apiErrorMessage(assets.error)}
                     onRetry={() => assets.refetch()}
                     retrying={assets.isFetching}
                 />
@@ -75,11 +77,17 @@ export default function FixedAssetsPage() {
                 <EmptyState
                     title="No hay activos registrados"
                     description="Cuando registres un activo fijo podrás ver acá su vida útil, depreciación acumulada y valor residual."
+                    action={
+                        <Button onClick={() => setRegistering(true)}>
+                            <Plus aria-hidden="true" className="mr-2 h-4 w-4" />
+                            Registrar el primer activo
+                        </Button>
+                    }
                 />
             ) : (
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                     {assets.data.map((asset) => {
-                        const Icon = methodIcon(asset.depreciationMethod);
+                        const Icon = categoryIcon(asset.category);
                         const remainingRatio =
                             asset.initialValue > 0
                                 ? Math.min(
@@ -88,7 +96,7 @@ export default function FixedAssetsPage() {
                                   )
                                 : 0;
                         return (
-                            <Card key={asset.id}>
+                            <Card key={asset.id} data-testid="activo-fijo">
                                 <CardHeader className="flex flex-row items-start justify-between gap-3 pb-2">
                                     <div className="flex items-center gap-2">
                                         <Icon
@@ -99,12 +107,13 @@ export default function FixedAssetsPage() {
                                             {asset.name}
                                         </CardTitle>
                                     </div>
-                                    <Badge variant="outline">
-                                        {methodLabel[asset.depreciationMethod] ??
-                                            asset.depreciationMethod}
-                                    </Badge>
+                                    <Badge variant="outline">{assetCategoryLabel(asset.category)}</Badge>
                                 </CardHeader>
                                 <CardContent className="space-y-3 text-sm">
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-muted-foreground">Vida útil</span>
+                                        <span>{asset.usefulLifeMonths} meses · lineal</span>
+                                    </div>
                                     <div className="flex justify-between gap-4">
                                         <span className="text-muted-foreground">Adquisición</span>
                                         <span>{formatDate(asset.acquisitionDate)}</span>
@@ -143,6 +152,8 @@ export default function FixedAssetsPage() {
                     })}
                 </div>
             )}
+
+            <RegisterAssetDialog open={registering} onClose={() => setRegistering(false)} />
         </div>
     );
 }

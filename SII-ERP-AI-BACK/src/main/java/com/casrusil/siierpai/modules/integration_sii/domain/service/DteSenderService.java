@@ -7,13 +7,15 @@ import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiCertificate
 import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiToken;
 import com.casrusil.siierpai.modules.integration_sii.domain.port.out.SiiTokenRepository;
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.adapter.out.rest.SiiUploadClient;
-import com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.Pkcs12Handler;
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.XmlDsigSigner;
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.xml.DteXmlBuilder;
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.xml.EnvioDteBuilder;
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
-import com.casrusil.siierpai.modules.sso.application.service.CompanyCertificateService;
-import com.casrusil.siierpai.modules.sso.domain.exception.CertificateNotFoundException;
+import com.casrusil.siierpai.modules.integration_sii.application.service.SiiCertificateProvider;
+import com.casrusil.siierpai.modules.integration_sii.domain.exception.CertificateValidationException;
+import com.casrusil.siierpai.modules.integration_sii.domain.model.ChileanRut;
+import com.casrusil.siierpai.shared.domain.exception.DomainException;
+import com.casrusil.siierpai.shared.domain.exception.ErrorCodes;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,7 +25,6 @@ import org.springframework.stereotype.Service;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Envía un DTE al SII: firma el XML ya timbrado, lo empaqueta en el sobre del
@@ -50,18 +51,11 @@ public class DteSenderService {
 
     private final XmlDsigSigner xmlDsigSigner;
     private final SiiTokenRepository tokenRepository;
-    private final Pkcs12Handler pkcs12Handler;
     private final EnvioDteBuilder envioDteBuilder;
     private final SiiUploadClient siiUploadClient;
     private final DteEmissionValidator dteEmissionValidator;
-    private final CompanyCertificateService companyCertificateService;
+    private final SiiCertificateProvider certificateProvider;
     private final DteDocumentService dteDocumentService;
-
-    @Value("${sii.certificate.path:}")
-    private String defaultCertPath;
-
-    @Value("${sii.certificate.password:}")
-    private String defaultCertPassword;
 
     /** Fecha de la resolución SII del emisor (AAAA-MM-DD). En certificación, la de la autorización de pruebas. */
     @Value("${sii.resolucion.fecha:}")
@@ -74,19 +68,17 @@ public class DteSenderService {
     public DteSenderService(
             XmlDsigSigner xmlDsigSigner,
             SiiTokenRepository tokenRepository,
-            Pkcs12Handler pkcs12Handler,
             EnvioDteBuilder envioDteBuilder,
             SiiUploadClient siiUploadClient,
             DteEmissionValidator dteEmissionValidator,
-            CompanyCertificateService companyCertificateService,
+            SiiCertificateProvider certificateProvider,
             DteDocumentService dteDocumentService) {
         this.xmlDsigSigner = xmlDsigSigner;
         this.tokenRepository = tokenRepository;
-        this.pkcs12Handler = pkcs12Handler;
         this.envioDteBuilder = envioDteBuilder;
         this.siiUploadClient = siiUploadClient;
         this.dteEmissionValidator = dteEmissionValidator;
-        this.companyCertificateService = companyCertificateService;
+        this.certificateProvider = certificateProvider;
         this.dteDocumentService = dteDocumentService;
     }
 
@@ -115,12 +107,12 @@ public class DteSenderService {
         try {
             DteEmission document = dteDocumentService.ensureDocument(invoice);
 
-            SiiCertificate certificate = loadCertificateForCompany(companyId);
+            SiiCertificate certificate = certificateProvider.require(companyId);
+            String rutEnvia = signerRut(certificate);
             String signedDte = xmlDsigSigner.signXml(document.dteXml(), DteXmlBuilder.documentId(invoice),
                     certificate);
 
             String rutEmisor = invoice.getIssuerRut();
-            String rutEnvia = certificate.rut() != null && !certificate.rut().isBlank() ? certificate.rut() : rutEmisor;
             EnvioDteBuilder.Caratula caratula = new EnvioDteBuilder.Caratula(rutEmisor, rutEnvia,
                     resolucionFecha(), resolucionNumero());
             String envioXml = envioDteBuilder.wrap(
@@ -141,7 +133,9 @@ public class DteSenderService {
         } catch (Exception e) {
             logger.error("Failed to send DTE #{} to SII: {}", invoice.getFolio(), e.getMessage(), e);
             String detail = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-            return new DteSendResult(false, null, "No se pudo enviar el DTE " + invoice.getFolio() + ": " + detail);
+            String code = e instanceof DomainException de ? de.getErrorCode() : null;
+            return new DteSendResult(false, null, "No se pudo enviar el DTE " + invoice.getFolio() + ": " + detail,
+                    code);
         }
     }
 
@@ -167,15 +161,17 @@ public class DteSenderService {
         }
     }
 
-    private SiiCertificate loadCertificateForCompany(CompanyId companyId) {
-        Optional<SiiCertificate> stored = companyCertificateService.load(companyId);
-        if (stored.isPresent()) {
-            return stored.get();
+    /**
+     * RutEnvia de la carátula: el RUT del firmante (persona natural titular del
+     * certificado), que puede ser distinto del RUT de la empresa emisora. Si el SII no
+     * lo reconoce como autorizado, rechaza el upload (STATUS 1) y el mensaje llega al
+     * usuario con el código {@code SII_SENDER_NOT_AUTHORIZED}.
+     */
+    private static String signerRut(SiiCertificate certificate) {
+        if (certificate.rut() == null || !ChileanRut.isValid(certificate.rut())) {
+            throw new CertificateValidationException(ErrorCodes.CERTIFICATE_RUT_UNREADABLE,
+                    "El certificado no tiene un RUT de firmante legible; vuelve a subirlo en Onboarding.");
         }
-        if (defaultCertPath != null && !defaultCertPath.isEmpty()) {
-            logger.warn("Using default fallback certificate for company {} (Not configured in DB)", companyId);
-            return pkcs12Handler.loadCertificate(defaultCertPath, defaultCertPassword);
-        }
-        throw new CertificateNotFoundException("No SII certificate found for company " + companyId);
+        return ChileanRut.normalize(certificate.rut());
     }
 }
