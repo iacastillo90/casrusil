@@ -1,8 +1,9 @@
 package com.casrusil.siierpai.modules.invoicing.infrastructure.adapter.in.rest;
 
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
-import com.casrusil.siierpai.modules.invoicing.domain.model.PaymentStatus;
 import com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType;
+import com.casrusil.siierpai.modules.treasury.domain.port.in.OpenDocumentsUseCase;
+import com.casrusil.siierpai.modules.treasury.domain.port.in.OpenDocumentsUseCase.ReceivablesSummary;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -25,9 +26,19 @@ public record DashboardMetricsDto(
         int pendingCount,
         double pendingTotal,
         double averageTicket,
-        List<MonthlySalesPoint> monthlySales
+        List<MonthlySalesPoint> monthlySales,
+        /** B34: ventas abiertas sin asiento (p. ej. folios que el SII aún no acepta); no van en pendingCount. */
+        int unpostedCount,
+        /** B34: saldo de esas ventas sin asiento; no va en pendingTotal. */
+        double unpostedTotal
 ) {
-    public static DashboardMetricsDto from(List<Invoice> invoices) {
+    /**
+     * @param invoices    documentos de la empresa (ventas del mes, del mes anterior y gráfico)
+     * @param receivables "Facturas pendientes" con el criterio de la tesorería
+     *                    ({@link OpenDocumentsUseCase#receivables}): solo ventas con asiento y por su
+     *                    saldo pendiente, como la proyección de /treasury
+     */
+    public static DashboardMetricsDto from(List<Invoice> invoices, ReceivablesSummary receivables) {
         LocalDate now = LocalDate.now();
         YearMonth currentMonth = YearMonth.from(now);
         YearMonth previousMonth = currentMonth.minusMonths(1);
@@ -69,16 +80,10 @@ public record DashboardMetricsDto(
                         .doubleValue()
                 : null;
 
-        // Facturas pendientes de cobro: solo ventas (B8). Antes sumaba también las
-        // compras, que son cuentas por pagar y no "facturas pendientes" del panel.
-        List<Invoice> pending = sales.stream()
-                .filter(i -> i.getStatus() == PaymentStatus.PENDING || i.getStatus() == PaymentStatus.OVERDUE)
-                .collect(Collectors.toList());
-
-        int pendingCount = pending.size();
-        BigDecimal pendingTotal = pending.stream()
-                .map(Invoice::getTotalAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // Facturas pendientes de cobro (B8: solo ventas; H6/B34: solo con asiento y por su saldo
+        // pendiente). El criterio es el de la tesorería: no se repite aquí.
+        int pendingCount = receivables.count();
+        BigDecimal pendingTotal = receivables.total();
 
         // Average ticket
         BigDecimal averageTicket = currentMonthCount > 0
@@ -97,7 +102,9 @@ public record DashboardMetricsDto(
                 pendingCount,
                 pendingTotal.doubleValue(),
                 averageTicket.doubleValue(),
-                monthlySales
+                monthlySales,
+                receivables.unpostedCount(),
+                receivables.unpostedTotal().doubleValue()
         );
     }
 

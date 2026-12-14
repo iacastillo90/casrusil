@@ -2,6 +2,8 @@ package com.casrusil.siierpai.modules.invoicing.infrastructure.adapter.in.rest;
 
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
 import com.casrusil.siierpai.modules.invoicing.domain.port.in.SearchInvoicesUseCase;
+import com.casrusil.siierpai.modules.treasury.domain.port.in.OpenDocumentsUseCase;
+import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -35,6 +37,7 @@ public class FinanceDashboardController {
     private static final Logger logger = LoggerFactory.getLogger(FinanceDashboardController.class);
 
     private final SearchInvoicesUseCase searchInvoicesUseCase;
+    private final OpenDocumentsUseCase openDocuments;
 
     @GetMapping("/metrics")
     @Operation(summary = "Get dashboard metrics", 
@@ -42,11 +45,10 @@ public class FinanceDashboardController {
     public ResponseEntity<DashboardMetricsDto> getDashboardMetrics() {
         logger.info("Fetching dashboard metrics");
 
-        String companyId = CompanyContext.requireCompanyId().getValue().toString();
-        List<Invoice> invoices = searchInvoicesUseCase.getInvoicesByCompany(
-                com.casrusil.siierpai.shared.domain.valueobject.CompanyId.fromString(companyId));
-        
-        DashboardMetricsDto metrics = DashboardMetricsDto.from(invoices);
+        CompanyId companyId = CompanyContext.requireCompanyId();
+        List<Invoice> invoices = searchInvoicesUseCase.getInvoicesByCompany(companyId);
+
+        DashboardMetricsDto metrics = DashboardMetricsDto.from(invoices, openDocuments.receivables(companyId));
         
         return ResponseEntity.ok(metrics);
     }
