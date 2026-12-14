@@ -3,15 +3,17 @@
 Archivo de estado de la ronda v6 → v7. Se actualiza cada vez que se integra un PR en `integracion`.
 Nadie toca `main`.
 
-## Medición vigente (auditoría v6, `coordinacion/AUDITORIA-FRONT-6.md`)
+## Medición vigente (auditoría v7, `coordinacion/AUDITORIA-FRONT-7.md`)
 
-| Rol | ✅ | 🟡 | ❌ | ❔ |
-|---|---|---|---|---|
-| ADMIN (43 páginas) | 35 (81,4%) | 4 | 0 | 4 |
-| ACCOUNTANT, su menú (20) | 14 (70,0%) | 4 | 0 | 2 |
-| SALES, su menú (7) | 6 (85,7%) | 1 | 0 | 0 |
+Medida sobre `integracion` en `3100917` (después de D12).
 
-Meta: el 100% de lo verificable, medido en la auditoría v7 (H5).
+| Rol | ✅ | 🟡 | ❌ | ❔ | v6 (✅) |
+|---|---|---|---|---|---|
+| ADMIN (43 páginas) | 39 (90,7%) | 1 | 0 | 3 | 35 (81,4%) |
+| ACCOUNTANT, su menú (20) | 18 (90,0%) | 1 | 0 | 1 | 14 (70,0%) |
+| SALES, su menú (7) | 6 (85,7%) | 1 | 0 | 0 | 6 (85,7%) |
+
+Sobre lo verificable (sin las 3 páginas que necesitan certificado y token SII reales): ADMIN 39 de 40 (97,5%), ACCOUNTANT 18 de 19 (94,7%), SALES 6 de 7 (85,7%). Lo que falta en los tres roles es el panel, por un defecto menor del front (F44). Fugas entre empresas: ninguna en 44 pruebas.
 
 ## PR integrados en esta ronda
 
@@ -35,6 +37,7 @@ Meta: el 100% de lo verificable, medido en la auditoría v7 (H5).
 | 2026-12-14 | [#100](https://github.com/iacastillo90/casrusil/pull/100) | D10 | `pendiente.md`: cada valor de clave reemplazado por un texto de redacción, dejando el nombre de la variable (5 valores). Sin código. CI OK y gitleaks en verde sobre `643a45f`. Merge `c187659`; CI de `integracion` en verde con backend, front y E2E (run 49259166260). |
 | 2026-12-14 | [#101](https://github.com/iacastillo90/casrusil/pull/101) `fix/quitar-claves-pendiente` | S1 | `.gitleaks.toml` con la regla `env-secret-assignment` (variables con PASSWORD, SECRET, API_KEY o TOKEN escritas en claro, también en `.md`) y `.gitleaksignore` con las huellas históricas aceptadas (sin valores). Actualizado con `integracion` tras el PR 100; CI OK y gitleaks en verde sobre `e329aa1`. Merge `d496d63`; CI y Security Scan de `integracion` en verde (runs 49260200192 y 49260200179). |
 | 2026-12-14 | [#102](https://github.com/iacastillo90/casrusil/pull/102) `feat/factura-desde-cotizacion` | D12 | Factura desde cotización como BORRADOR (no emite), con precios netos heredados y DTE 33 o 34 según ítems y régimen; la emisión pasa por "Revisar y emitir". Simulador CORFO "no disponible" en `/sustainability`. Migración `V25__borradores_factura_desde_cotizacion.sql`; `MATRIZ-PERMISOS.md` con los endpoints nuevos. CI OK, Backend, Frontend y E2E 41/41 sobre `49cd7b0`. Merge `3100917`; CI de `integracion` en verde con backend, front y E2E (run 49262860383). |
+| 2026-12-14 | [#105](https://github.com/iacastillo90/casrusil/pull/105) `docs/auditoria-front-7` | H5 | Auditoría v7 (solo docs, capturas y scripts; los scripts leen las claves de un archivo fuera del repo). CI OK sobre `53dc901`. Merge `58168f8`; CI de `integracion` en verde con backend, front y E2E (run 49269262760). |
 
 ## Decisiones del dueño (Iván)
 
@@ -86,5 +89,5 @@ Issues #39, #40, #41 y #42: corregidos en `integracion` (d30bb87 por el PR #53; 
 | D11 | PR 91 | ✅ integrado (merge `42dc4b8`) | Mocks y TODOs reales: quitar `create_mocks.py`, TODOs de contabilidad y SII, módulo de energía oculto de la navegación y documentado como deuda, B18 con "sin datos". Sin migración salvo aviso. |
 | D7 | — | después | Rendimiento de tesorería (V5-01). |
 | H4 | `test/evals-ia` | ❔ sin clave | El dueño agrega `GEMINI_API_KEY` al entorno si decide correr las evals; mientras no esté, queda "IA ❔ sin clave" y no bloquea nada. |
-| H5 | `docs/auditoria-front-7` | medición final en curso sobre `3100917`: cola de PR vacía, `integracion` en verde con migraciones V1 a V25 | Auditoría v7 con los esperados de arriba; MinIO en contenedor para `/documents`. |
+| H5 | `docs/auditoria-front-7` (PR 105) | ✅ integrado (merge `58168f8`); medido sobre `3100917` | Auditoría v7 con los esperados de arriba; MinIO en contenedor para `/documents`. |
 | — | — | abierto | B18: simulador CORFO con parámetros reales del programa (decisión del dueño con fuente) y estado "sin datos". |
