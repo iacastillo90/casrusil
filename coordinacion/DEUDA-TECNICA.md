@@ -32,8 +32,8 @@ Archivos bloqueados (presentes en PRs abiertos #32, #33, #34, #35 y #36 al empez
 | A10 | `accounting/domain/service/F29SenderService.java:41` | a) TODO/stub | Envío de F29 al SII simulado: respondía SUBMITTED con folio inventado | alto | S | corregida |
 | A11 | `accounting/infrastructure/web/AuditController.java:97` | a) TODO/stub | @PreAuthorize AUDIT_READ comentado; hoy rige el del controlador | medio | S | requiere decisión |
 | A12 | `accounting/infrastructure/web/ReportingController.java:81` | a) TODO/stub | Email del reporte semanal no sale del usuario autenticado | bajo | S | pendiente |
-| A13 | `ai_assistant/application/tools/GridStatusTool.java:118` | a) TODO/stub | TODO: Implementación real | bajo | L | pendiente |
-| A14 | `ai_assistant/application/tools/GridStatusTool.java:132` | a) TODO/stub | TODO: Implementación real | bajo | L | pendiente |
+| A13 | `ai_assistant/application/tools/GridStatusTool.java:118` | a) TODO/stub | TODO: Implementación real | bajo | L | corregida (D11: GridStatusTool eliminada) |
+| A14 | `ai_assistant/application/tools/GridStatusTool.java:132` | a) TODO/stub | TODO: Implementación real | bajo | L | corregida (D11: GridStatusTool eliminada) |
 | A15 | `crm/application/service/CrmServiceImpl.java:64` | a) TODO/stub | Cerrar oportunidad no emite evento hacia facturación | medio | M | corregida en parte (D11: emite `QuoteAcceptedEvent`; quién genera la factura requiere decisión) |
 | A16 | `energy/application/listener/OcppStatusEventListener.java:31` | a) TODO/stub | TODO: Persistir en tabla ocpp_diagnostics_audit cuando esté el repositorio JPA. | bajo | L | pendiente |
 | A17 | `energy/application/listener/OcppStatusEventListener.java:49` | a) TODO/stub | TODO: Persistir firmwareVersion en la entidad ChargingStation via repositorio JPA. | bajo | L | pendiente |
@@ -230,5 +230,5 @@ Decisión del dueño (2026-12-14): el módulo de energía no es contabilidad y e
 | `EnergyReportingController` (reportes programados) | Endpoint sin implementación (A26). |
 | `PdfExportService` | El TODO (A23) está desactualizado: ya genera el PDF con OpenPDF. No verificado con datos reales. |
 | `EnergyReportService` | Análisis por hora y por estación sin implementar (A21, A22). |
-| `GridStatusTool` (IA) | Herramienta de la IA sobre la red eléctrica sin implementación real (A13, A14). Sigue registrada en el asistente: conviene retirarla antes de la demo (fuera del alcance de D11). |
+| `GridStatusTool` (IA) | **Retirada (D11).** Era un `@Component` con `@Tool` de langchain4j que inventaba el consumo de la red (A13, A14). No estaba en `AssistantToolRegistry` (el asistente solo usa las herramientas de dominio) ni la recogía ninguna autoconfiguración (`langchain4j-spring` 0.35 sin `@AiService`), así que el asistente nunca la llamaba; se borró para que nadie la registre por error. |
 | `/fleet` | Depende de los eventos de carga para el consumo por vehículo (A33–A35); queda en el menú porque la decisión nombra solo energía. |
