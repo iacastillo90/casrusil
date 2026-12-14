@@ -146,6 +146,13 @@ public interface AccountingEntryRepository {
                 return balance;
         }
 
+        /** Asientos de la empresa con al menos una línea en la cuenta indicada. */
+        default List<AccountingEntry> findByAccountCode(CompanyId companyId, String accountCode) {
+                return findByCompanyId(companyId).stream()
+                                .filter(e -> e.getLines().stream().anyMatch(l -> accountCode.equals(l.accountCode())))
+                                .toList();
+        }
+
         default boolean existsBySourceDocument(CompanyId companyId, java.util.UUID sourceDocumentId) {
                 return !findBySourceDocument(companyId, sourceDocumentId).isEmpty();
         }

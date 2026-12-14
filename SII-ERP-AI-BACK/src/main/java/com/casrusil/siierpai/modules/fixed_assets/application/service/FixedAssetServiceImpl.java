@@ -25,6 +25,22 @@ public class FixedAssetServiceImpl {
     }
 
     public FixedAsset registerAsset(CompanyId companyId, String name, String category, BigDecimal purchaseValue, LocalDate purchaseDate) {
+        // Sin esto, un alta incompleta llegaba a la base (500) o rompía la depreciación
+        // mensual más tarde (categoría nula → NullPointerException en runMonthlyDepreciation).
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("El nombre del activo es obligatorio.");
+        }
+        if (category == null || category.isBlank()) {
+            throw new IllegalArgumentException("La categoría del activo es obligatoria.");
+        }
+        if (purchaseValue == null || purchaseValue.signum() <= 0) {
+            throw new IllegalArgumentException("El valor de compra debe ser mayor que cero.");
+        }
+        if (purchaseDate == null) {
+            throw new IllegalArgumentException("La fecha de compra es obligatoria.");
+        }
+        name = name.trim();
+        category = category.trim().toUpperCase();
         FixedAssetEntity e = new FixedAssetEntity();
         e.setId(UUID.randomUUID());
         e.setCompanyId(companyId.value().toString());
