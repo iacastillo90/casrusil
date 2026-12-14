@@ -18,29 +18,72 @@ concurrency:
 jobs:
   changes:
     name: Detectar cambios
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
-      backend: ${{ steps.filter.outputs.backend }}
-      frontend: ${{ steps.filter.outputs.frontend }}
+      backend: ${{ steps.decision.outputs.backend }}
+      frontend: ${{ steps.decision.outputs.frontend }}
+      e2e: ${{ steps.decision.outputs.e2e }}
     steps:
       - name: Checkout
+        if: github.event_name == 'pull_request'
         uses: actions/checkout@v4
 
+      # En un PR se miran los archivos cambiados. Un cambio en este workflow corre todo,
+      # para que una modificación del CI se pruebe completa en el mismo PR.
       - name: Filtrar paths
         id: filter
+        if: github.event_name == 'pull_request'
         uses: dorny/paths-filter@v3
         with:
           filters: |
+            ci:
+              - '.github/workflows/ci.yml'
             backend:
               - 'SII-ERP-AI-BACK/**'
             frontend:
               - 'SII-ERP-AI-FRONT/**'
+            e2e:
+              - 'e2e/**'
+
+      # push a integracion y workflow_dispatch: siempre todo (es el estado que se integra).
+      # PR: backend y frontend según sus carpetas; la E2E si cambia el backend, el front o e2e/.
+      - name: Decidir qué corre
+        id: decision
+        env:
+          EVENT: ${{ github.event_name }}
+          F_CI: ${{ steps.filter.outputs.ci }}
+          F_BACK: ${{ steps.filter.outputs.backend }}
+          F_FRONT: ${{ steps.filter.outputs.frontend }}
+          F_E2E: ${{ steps.filter.outputs.e2e }}
+        run: |
+          if [ "$EVENT" != "pull_request" ] || [ "$F_CI" = "true" ]; then
+            back=true; front=true; e2e=true
+          else
+            back=${F_BACK:-false}; front=${F_FRONT:-false}
+            if [ "$back" = "true" ] || [ "$front" = "true" ] || [ "$F_E2E" = "true" ]; then
+              e2e=true
+            else
+              e2e=false
+            fi
+          fi
+          {
+            echo "backend=$back"
+            echo "frontend=$front"
+            echo "e2e=$e2e"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Jobs requeridos ($EVENT)"
+            echo "| Job | Corre |"
+            echo "|---|---|"
+            echo "| Backend | $back |"
+            echo "| Frontend | $front |"
+            echo "| E2E | $e2e |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   backend:
     name: Backend (JDK 21 + Testcontainers)
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.backend == 'true'
     # ubuntu-latest apunta a 26.04 (sin Docker disponible al 2026-11); 24.04 sí lo trae.
     runs-on: ubuntu-24.04
     defaults:
@@ -83,7 +126,7 @@ jobs:
   frontend:
     name: Frontend (Node LTS + tsc + lint + build)
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true'
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -116,8 +159,10 @@ jobs:
 
   e2e:
     name: E2E (API + Playwright)
-    # Pesado (Postgres + backend + front + navegador): no corre en PR.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/integracion')
+    # Corre en PR si cambia el backend, el front o e2e/ (antes se saltaba en todo PR),
+    # y siempre en push a integracion y en workflow_dispatch.
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -299,3 +344,53 @@ jobs:
         run: |
           echo '--- backend ---'; tail -200 /tmp/backend-e2e.log || true
           echo '--- frontend ---'; tail -200 /tmp/frontend-e2e.log || true
+
+  # Check único para la protección de rama: "CI OK".
+  # Un job requerido que quedó saltado, cancelado o en falla deja este check en rojo, así que
+  # un "skipped" ya no se puede leer como verde. Los jobs no requeridos (por ejemplo, el backend
+  # en un PR que solo toca el front) se informan como "no requerido".
+  ci-ok:
+    name: CI OK
+    needs: [changes, backend, frontend, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar resultados
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          REQ_BACK: ${{ needs.changes.outputs.backend }}
+          REQ_FRONT: ${{ needs.changes.outputs.frontend }}
+          REQ_E2E: ${{ needs.changes.outputs.e2e }}
+          RES_BACK: ${{ needs.backend.result }}
+          RES_FRONT: ${{ needs.frontend.result }}
+          RES_E2E: ${{ needs.e2e.result }}
+        run: |
+          fail=0
+          {
+            echo "### Resultado del CI"
+            echo "| Job | Requerido | Resultado |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$CHANGES" != "success" ]; then
+            echo "::error::La detección de cambios terminó en '$CHANGES'"
+            echo "| Detectar cambios | true | $CHANGES |" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          check() {
+            local name="$1" req="$2" res="$3"
+            if [ "$req" = "true" ]; then
+              echo "| $name | true | $res |" >> "$GITHUB_STEP_SUMMARY"
+              if [ "$res" != "success" ]; then
+                echo "::error::$name era requerido y terminó en '$res'"
+                fail=1
+              fi
+            else
+              echo "| $name | false | no requerido ($res) |" >> "$GITHUB_STEP_SUMMARY"
+              # Un job no requerido nunca debería haber corrido y fallado.
+              if [ "$res" = "failure" ]; then fail=1; fi
+            fi
+          }
+          check "Backend" "$REQ_BACK" "$RES_BACK"
+          check "Frontend" "$REQ_FRONT" "$RES_FRONT"
+          check "E2E" "$REQ_E2E" "$RES_E2E"
+          exit $fail
