@@ -207,6 +207,49 @@ class MultiCompanyMembershipIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void invitacionNoSeRepite_yElInvitadorSaleDeLaSesion() throws Exception {
+        // D3 (A41 + A42).
+        String stamp = UUID.randomUUID().toString().substring(0, 8);
+        Session admin = register(rut(10, stamp), "Repite " + stamp, "repite-" + stamp + "@example.com");
+        Session otraAdmin = register(rut(11, stamp), "Otra Repite " + stamp, "otra-rep-" + stamp + "@example.com");
+        String email = "nuevo-" + stamp + "@example.com";
+
+        org.mockito.Mockito.clearInvocations(emailService);
+        invite(admin, email, "SALES");
+        String first = pendingToken(email, admin.companyId);
+
+        // A42: el invitador del correo es el usuario de la sesión (no un texto fijo ni otro usuario).
+        Map<String, Object> adminRow = jdbc.queryForMap("select full_name, email from sso.users where id = ?",
+                admin.userId);
+        Object fullName = adminRow.get("full_name");
+        String expectedInviter = fullName != null && !fullName.toString().isBlank()
+                ? fullName.toString() : adminRow.get("email").toString();
+        org.mockito.Mockito.verify(emailService).sendInvitationEmail(
+                org.mockito.ArgumentMatchers.eq(email), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(expectedInviter));
+
+        // A41: la misma invitación (mismo email, mismo rol) no se repite ni manda otro correo.
+        org.mockito.Mockito.clearInvocations(emailService);
+        JsonNode repeated = json(perform(auth(post("/api/v1/sso/users/invite").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", email.toUpperCase(), "role", "SALES"))),
+                admin), 409));
+        assertEquals("INVITATION_ALREADY_PENDING", repeated.get("errorCode").asText(), repeated.toString());
+        org.mockito.Mockito.verifyNoInteractions(emailService);
+        assertEquals(first, pendingToken(email, admin.companyId), "la invitación vigente sigue siendo la misma");
+
+        // Otra empresa sí puede invitar al mismo email.
+        invite(otraAdmin, email, "SALES");
+
+        // Ya miembro activo: 409 con código estable.
+        perform(post("/api/v1/auth/invitations/accept").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("token", first, "fullName", "Nuevo",
+                        "password", PASSWORD))), 200);
+        JsonNode member = json(perform(auth(post("/api/v1/sso/users/invite").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", email, "role", "ACCOUNTANT"))), admin), 409));
+        assertEquals("INVITATION_ALREADY_MEMBER", member.get("errorCode").asText(), member.toString());
+    }
+
+    @Test
     void elRolSeCambiaPorEmpresa_yLaEmpresaNoQuedaSinAdmin() throws Exception {
         String stamp = UUID.randomUUID().toString().substring(0, 8);
         Session adminA = register(rut(8, stamp), "Rol A " + stamp, "rol-a-" + stamp + "@example.com");

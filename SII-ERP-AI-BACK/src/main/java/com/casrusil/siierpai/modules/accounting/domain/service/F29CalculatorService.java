@@ -300,32 +300,10 @@ public class F29CalculatorService {
      */
     public DraftF29 calculateDraftF29(CompanyId companyId, YearMonth period) {
         F29Report report = calculateF29(companyId, period);
-        List<AnomalyWarning> warnings = anomalyDetectionService.detectAnomalies(report);
+        List<AnomalyWarning> warnings = anomalyDetectionService.detectAnomalies(companyId, report);
 
         boolean isSafe = warnings.stream().noneMatch(w -> w.severity() == AnomalyWarning.Severity.CRITICAL);
 
         return new DraftF29(report, warnings, isSafe);
-    }
-
-    /**
-     * Legacy method for backward compatibility.
-     * 
-     * @deprecated Use calculateF29() which returns F29Report instead.
-     */
-    @Deprecated
-    public F29Summary calculateF29Legacy(CompanyId companyId, YearMonth period) {
-        F29Report report = calculateF29(companyId, period);
-        return new F29Summary(
-                report.period(),
-                report.vatDebit(),
-                report.vatCredit(),
-                report.vatPayable());
-    }
-
-    /**
-     * @deprecated Use F29Report instead
-     */
-    @Deprecated
-    public record F29Summary(YearMonth period, BigDecimal vatDebit, BigDecimal vatCredit, BigDecimal vatPayable) {
     }
 }
