@@ -22,6 +22,7 @@ Meta: el 100% de lo verificable, medido en la auditoría v7 (H5).
 | 2026-12-13 | [#73](https://github.com/iacastillo90/casrusil/pull/73) `fix/proyeccion-ia` | H6 | `CashFlowProjectionService.projectCashFlow` usa la proyección de `/treasury` (regla de B34), sin duplicar la lógica (nuevo `OpenDocumentsUseCase`); el contexto de la IA dice "sin datos suficientes" en vez de inventar montos; "Facturas pendientes" del panel con el criterio de tesorería (`pendingCount`, `pendingTotal`, `unpostedCount`, `unpostedTotal`). Rama actualizada con `integracion` tras D1; CI OK y E2E en verde sobre `722cfb1`. Merge `5165d34`; CI de `integracion` en verde con backend, front y E2E (run 49197291884). |
 | 2026-12-13 | [#70](https://github.com/iacastillo90/casrusil/pull/70) `fix/v6-front` | H2 | F31, F32, F34 a F43 y lo que dejó H1: traducción de los códigos de error, documentos "sin contabilizar" en `/treasury`, widget del Escudo con `INSUFFICIENT_DATA`, `dueDateSource`, tarjeta "Facturas pendientes" con el dato de H6. Rebaseado sobre `5165d34` y probado contra el backend con H1 y H6 (E2E local 29/29). CI OK y E2E en verde sobre `9947ff4`. Merge `82c3e88`; CI de `integracion` en verde (run 49198697135). |
 | 2026-12-13 | [#81](https://github.com/iacastillo90/casrusil/pull/81) `perf/consultas-compliance` | D4 | V5-02: alertas de acuse de recibo con una consulta de compras de los últimos 8 días e índice (`V20__indice_compras_acuse_recibo.sql`). CI OK y E2E en verde sobre `a2cb1cd`. Merge `f01501a`; CI de `integracion` en verde con backend, front y E2E (run 49199958147). |
+| 2026-12-14 | [#77](https://github.com/iacastillo90/casrusil/pull/77) `fix/errores-silenciosos` | D3 | B03 + F06, B06 + B07, F07, F08, A41 + A42, E02: errores de procesamiento de facturas registrados (`V21__errores_procesamiento_facturas.sql`) y RUT propio en importaciones (`V22__rut_propio_importaciones.sql`). Rebaseado sobre `d13c591` y renumerado a V21-V22; CI OK y E2E en verde sobre `f8a7a8d`. Merge `b98f864`; CI de `integracion` en verde con backend, front y E2E (run 49201832720 seguridad, 49201832745 CI). |
 
 ## Decisiones del dueño (Iván)
 
@@ -36,7 +37,7 @@ Meta: el 100% de lo verificable, medido en la auditoría v7 (H5).
 
 ## Numeración de migraciones Flyway
 
-Por orden de merge, para que Flyway nunca vea una versión menor que la última aplicada: **D4 → V20** (integrada), **D3 → V21 y V22**, **D9 → V23** y **D8 → V24**. Antes de cada merge, el hilo dueño renumera a la siguiente libre, rebasea y repite CI y E2E. El integrador revisa la numeración en cada merge.
+Por orden de merge, para que Flyway nunca vea una versión menor que la última aplicada: **D4 → V20** (integrada), **D3 → V21 y V22** (integrada), **D9 → V23** y **D8 → V24**. Antes de cada merge, el hilo dueño renumera a la siguiente libre, rebasea y repite CI y E2E. El integrador revisa la numeración en cada merge.
 
 ## Esperados nuevos para la auditoría v7 (H5)
 
@@ -49,15 +50,15 @@ Por orden de merge, para que Flyway nunca vea una versión menor que la última 
 
 ## Pendientes y orden de integración
 
-Orden (actualizado por Iván, 2026-12-13): PR 69 (H1) ✅ → PR 72 (D1) ✅ → PR 73 (H6) ✅ → PR 70 (H2) ✅ → PR 81 (D4) ✅ → D3 (PR 77) → D9 → PR 74 (H3 backend) → H3 front → PR 82 (D6) → PR 75 (D2, aprobado por el dueño) → D8 (PR 79) → D5 → H5 (auditoría v7). De a un PR y con la E2E de `integracion` en verde entre cada uno.
+Orden (actualizado por Iván, 2026-12-13): PR 69 (H1) ✅ → PR 72 (D1) ✅ → PR 73 (H6) ✅ → PR 70 (H2) ✅ → PR 81 (D4) ✅ → PR 77 (D3) ✅ → D9 → PR 74 (H3 backend) → H3 front → PR 82 (D6) → PR 75 (D2, aprobado por el dueño) → D8 (PR 79) → D5 → H5 (auditoría v7). De a un PR y con la E2E de `integracion` en verde entre cada uno.
 
 | Hilo | Rama | Estado | Qué |
 |---|---|---|---|
 | H2 | `fix/v6-front` | ✅ integrado | F31, F32, F34 a F43, más lo que dejó H1: traducir `PAYMENT_*`, `INSUFFICIENT_DATA`, `SII_TOKEN_MISSING` y `RATE_LIMITED`; mostrar "sin contabilizar" en `/treasury`; la tarjeta "Facturas pendientes" del panel pasó a H6 (H2 usará el dato del backend cuando H6 lo exponga); campos nuevos del Escudo y `dueDateSource`. |
 | H3 | `feat/v6-pantallas-faltantes` (PR 74 backend) | en curso | Backend: reclasificación de 4299/5299. Front (después de H2): alta de empleados (F39, solo ADMIN y HR), alta de activos fijos y pantalla de reclasificación. |
 | D2 | `fix/dependencias-seguridad-back` (PR 75) | aprobado por el dueño, espera su turno | H08 opción (b): Tika 3.2.2+ por constraint; H09: bcprov 1.78.1; C06. La opción (a), subir langchain4j, queda como deuda (H08-a en `DEUDA-TECNICA.md`). |
-| D3 | `fix/errores-silenciosos` (PR 77) | en revisión | B03 + F06, B06 + B07, F07, F08, A41 + A42, E02. |
-| D9 | por definir | se lanza cuando D3 esté integrado | Las ventas sincronizadas del RCV se clasifican como compras (lo anotó D3): error contable que afecta el F29 y los libros. Zona `invoicing/listeners`; tests de venta y compra sincronizadas y corrección de los datos ya mal clasificados. |
+| D3 | `fix/errores-silenciosos` (PR 77) | ✅ integrado (merge `b98f864`) | B03 + F06, B06 + B07, F07, F08, A41 + A42, E02. |
+| D9 | por definir | en curso (D3 integrado; migración V23) | Las ventas sincronizadas del RCV se clasifican como compras (lo anotó D3): error contable que afecta el F29 y los libros. Zona `invoicing/listeners`; tests de venta y compra sincronizadas y corrección de los datos ya mal clasificados. |
 | D8 | `fix/onboarding-certificado-firmante` | por lanzar | El certificado es de una persona natural (representante o firmante), no de la sociedad: aceptar un .p12 de persona con RUT distinto al de la empresa, extraer el RUT del titular (A-8) y usarlo en RutEnvia; rechazos con código estable; revisar A36 (certificado global). Entra después de D2 y antes de D5. |
 | D5 | `docs/staging-100` | por lanzar | Pila de staging reproducible y `coordinacion/STAGING.md`. |
 | D6 | PR 82 | en cola | Dependencias mayores del front (H03, H04, H05). Entra justo después de H3 front, con rebase y E2E. |
