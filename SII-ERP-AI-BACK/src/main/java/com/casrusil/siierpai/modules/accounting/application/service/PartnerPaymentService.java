@@ -14,7 +14,9 @@ import com.casrusil.siierpai.modules.invoicing.domain.model.PaymentStatus;
 import com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType;
 import com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceRepository;
 import com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException;
+import com.casrusil.siierpai.shared.domain.exception.ErrorCodes;
 import com.casrusil.siierpai.shared.domain.exception.UnprocessableEntityException;
+import com.casrusil.siierpai.shared.util.ClpFormat;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -75,7 +77,8 @@ public class PartnerPaymentService {
         }
         BigDecimal amount = request.monto() == null ? null : request.monto().setScale(0, RoundingMode.HALF_UP);
         if (amount == null || amount.signum() <= 0) {
-            throw new UnprocessableEntityException("El monto del pago debe ser mayor que cero.");
+            throw new UnprocessableEntityException("El monto del pago debe ser mayor que cero.")
+                    .withErrorCode(ErrorCodes.PAYMENT_INVALID_AMOUNT);
         }
         int type = invoice.getType() != null ? invoice.getType().getCode() : -1;
         if (CREDIT_NOTES.contains(type)) {
@@ -83,19 +86,23 @@ public class PartnerPaymentService {
         }
         if (periodClosingService.isPeriodClosed(companyId, YearMonth.from(request.fecha()))) {
             throw new UnprocessableEntityException("El período " + YearMonth.from(request.fecha())
-                    + " está cerrado: registra el pago con una fecha de un período abierto.");
+                    + " está cerrado: registra el pago con una fecha de un período abierto.")
+                    .withErrorCode(ErrorCodes.PAYMENT_PERIOD_CLOSED);
         }
         if (!entryRepository.existsBySourceDocument(companyId, invoice.getId())) {
             throw new UnprocessableEntityException("La factura todavía no tiene asiento contable (p. ej. una "
-                    + "factura emitida que el SII aún no acepta): no se puede registrar su pago.");
+                    + "factura emitida que el SII aún no acepta): no se puede registrar su pago.")
+                    .withErrorCode(ErrorCodes.PAYMENT_INVOICE_NOT_POSTED);
         }
 
         boolean sale = invoice.getTransactionType() == TransactionType.SALE;
         BigDecimal paid = paidSoFar(companyId, invoice, sale);
         BigDecimal balance = invoice.getTotalAmount().subtract(paid).max(BigDecimal.ZERO);
         if (amount.compareTo(balance) > 0) {
-            throw new UnprocessableEntityException("El monto " + amount.toPlainString()
-                    + " supera el saldo pendiente de la factura (" + balance.toPlainString() + ").");
+            // B32: montos en CLP y código estable para que el front lo traduzca.
+            throw new UnprocessableEntityException("El monto " + ClpFormat.format(amount)
+                    + " supera el saldo pendiente de la factura (" + ClpFormat.format(balance) + ").")
+                    .withErrorCode(ErrorCodes.PAYMENT_EXCEEDS_BALANCE);
         }
 
         String counterpartRut = sale ? invoice.getReceiverRut() : invoice.getIssuerRut();

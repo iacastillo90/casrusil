@@ -113,7 +113,11 @@ class RegistroPagosIntegrationTest extends BaseIntegrationTest {
         Invoice sale = sale(company, 502, today, 100_000, 19_000, 119_000);
         pay(sale.getId(), today, 100_000, "BANCO", status().isCreated());
 
-        pay(sale.getId(), today, 19_001, "BANCO", status().isUnprocessableEntity());
+        JsonNode error = pay(sale.getId(), today, 19_001, "BANCO", status().isUnprocessableEntity());
+        // B32: código estable y montos en CLP.
+        assertThat(error.get("errorCode").asText()).isEqualTo("PAYMENT_EXCEEDS_BALANCE");
+        assertThat(error.get("message").asText())
+                .isEqualTo("El monto $19.001 supera el saldo pendiente de la factura ($19.000).");
 
         assertThat(customer().totalDebt()).isEqualByComparingTo("19000");
         assertThat(entryRepository.findByReference(company, "PAYMENT", sale.getId().toString())).hasSize(1);
@@ -136,7 +140,8 @@ class RegistroPagosIntegrationTest extends BaseIntegrationTest {
         Invoice sale = sale(company, 504, past.atDay(10), 10_000, 1_900, 11_900);
         periodClosingService.closePeriod(company, past, UserId.random());
 
-        pay(sale.getId(), past.atDay(20), 1_000, "BANCO", status().isUnprocessableEntity());
+        JsonNode error = pay(sale.getId(), past.atDay(20), 1_000, "BANCO", status().isUnprocessableEntity());
+        assertThat(error.get("errorCode").asText()).isEqualTo("PAYMENT_PERIOD_CLOSED");
         // En un período abierto, el mismo pago sí se registra.
         pay(sale.getId(), today, 1_000, "BANCO", status().isCreated());
     }
