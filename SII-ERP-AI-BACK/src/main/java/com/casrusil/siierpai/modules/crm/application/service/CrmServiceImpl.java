@@ -8,7 +8,9 @@ import com.casrusil.siierpai.modules.crm.domain.model.QuoteLine;
 import com.casrusil.siierpai.modules.crm.domain.port.in.CrmUseCase;
 import com.casrusil.siierpai.modules.crm.domain.port.out.LeadRepository;
 import com.casrusil.siierpai.modules.crm.domain.port.out.QuoteRepository;
+import com.casrusil.siierpai.modules.crm.domain.event.QuoteAcceptedEvent;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,10 +23,13 @@ public class CrmServiceImpl implements CrmUseCase {
 
     private final LeadRepository leadRepository;
     private final QuoteRepository quoteRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public CrmServiceImpl(LeadRepository leadRepository, QuoteRepository quoteRepository) {
+    public CrmServiceImpl(LeadRepository leadRepository, QuoteRepository quoteRepository,
+            ApplicationEventPublisher eventPublisher) {
         this.leadRepository = leadRepository;
         this.quoteRepository = quoteRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -62,11 +67,18 @@ public class CrmServiceImpl implements CrmUseCase {
     @Transactional
     public Quote acceptQuote(UUID quoteId) {
         Quote quote = TenantGuard.requireOwned(quoteRepository.findById(quoteId), Quote::getCompanyId, "Cotización");
+        if ("ACCEPTED".equals(quote.getStatus())) {
+            // Idempotente: aceptar dos veces no vuelve a publicar el evento (no duplica la factura).
+            return quote;
+        }
         quote.markAsAccepted();
-        
-        // TODO: In a real system, emit an event here to trigger the Invoice Generation in Invoicing Module
-        
-        return quoteRepository.save(quote);
+        Quote saved = quoteRepository.save(quote);
+
+        // D11: la cotización aceptada se publica para que facturación la tome. Quién la
+        // consume (borrador de factura, tipo de DTE, neto o bruto) es decisión del dueño:
+        // ver coordinacion/DEUDA-TECNICA.md, sección D11.
+        eventPublisher.publishEvent(new QuoteAcceptedEvent(this, saved));
+        return saved;
     }
 
     @Override

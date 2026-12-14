@@ -252,7 +252,6 @@ export const NAV_GROUPS: NavGroup[] = [
             { label: 'Bodega (WMS)', href: APP_ROUTES.PROTECTED.MODULES.WMS, roles: ADMIN_OPERATIONS },
             { label: 'Producción (MRP)', href: APP_ROUTES.PROTECTED.MODULES.MRP, roles: ADMIN_OPERATIONS },
             { label: 'Flota', href: APP_ROUTES.PROTECTED.MODULES.FLEET, roles: ADMIN_OPERATIONS },
-            { label: 'Energía', href: APP_ROUTES.PROTECTED.MODULES.ENERGY, roles: ADMIN_OPERATIONS_AUDITOR },
             { label: 'Sostenibilidad', href: APP_ROUTES.PROTECTED.MODULES.SUSTAINABILITY, roles: ADMIN_OPERATIONS_AUDITOR },
         ],
     },
@@ -278,6 +277,10 @@ const EXTRA_ROUTE_ROLES: NavItem[] = [
     { label: 'Mi ficha de empleado', href: '/employee', roles: ADMIN_HR_USER },
     // CustomerOrderController: ADMIN y B2B_CLIENT (este último no existe en UserRole).
     { label: 'Portal B2B', href: APP_ROUTES.PROTECTED.PORTAL, roles: ADMIN },
+    // D11: el módulo de energía (OCPP, alertas, reportes) está simulado y fuera de la
+    // demo: no va en el menú. Mantiene su regla de rol para que abrirlo por URL siga
+    // restringido. Ver coordinacion/DEUDA-TECNICA.md (sección D11).
+    { label: 'Energía', href: APP_ROUTES.PROTECTED.MODULES.ENERGY, roles: ADMIN_OPERATIONS_AUDITOR },
 ];
 
 const ROUTE_RULES: NavItem[] = [

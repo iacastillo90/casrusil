@@ -1,7 +1,6 @@
 package com.casrusil.siierpai.modules.accounting.application.listener;
 
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountConstants;
-import com.casrusil.siierpai.modules.accounting.domain.model.AccountConstants;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntry;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import com.casrusil.siierpai.modules.accounting.domain.model.EntryType;
@@ -56,12 +55,14 @@ public class ChargingEventListener {
         @Value("${ocpp.integration.accounting.energy-cost-account:5.1.02.001}")
         private String energyCostAccount;
 
-        // Precio por kWh (fallback si no hay pricing dinámico)
-        @Value("${ocpp.pricing.price-per-kwh:150.0}")
+        // D11: sin valores por omisión. El precio de venta sale de las reglas de
+        // DynamicPricingService o de esta propiedad; el costo, del contrato con el
+        // proveedor eléctrico. Si falta alguno, no se inventa: el evento va a la DLQ
+        // con el motivo, para contabilizarlo cuando el dato exista.
+        @Value("${ocpp.pricing.price-per-kwh:#{null}}")
         private BigDecimal pricePerKwh;
 
-        // Costo de energía por kWh (TODO: obtener de contrato con proveedor)
-        @Value("${ocpp.pricing.cost-per-kwh:80.0}")
+        @Value("${ocpp.pricing.cost-per-kwh:#{null}}")
         private BigDecimal costPerKwh;
 
         public ChargingEventListener(
@@ -156,6 +157,12 @@ public class ChargingEventListener {
 
                 BigDecimal totalEnergyKwh = event.getTotalEnergyKwh();
 
+                if (costPerKwh == null) {
+                        throw new IllegalStateException(
+                                        "Falta el costo del kWh del contrato con el proveedor eléctrico "
+                                                        + "(ocpp.pricing.cost-per-kwh); la carga no se contabiliza");
+                }
+
                 // Calculate revenue using dynamic pricing
                 BigDecimal totalRevenue;
                 try {
@@ -166,9 +173,15 @@ public class ChargingEventListener {
                                         event.getUserId());
                         logger.info("Dynamic pricing calculated: ${} for {} kWh", totalRevenue, totalEnergyKwh);
                 } catch (Exception e) {
-                        // Fallback to fixed pricing if dynamic pricing fails
+                        if (pricePerKwh == null) {
+                                throw new IllegalStateException(
+                                                "Sin precio del kWh: no hay regla de precio aplicable ni "
+                                                                + "ocpp.pricing.price-per-kwh; la carga no se contabiliza",
+                                                e);
+                        }
                         totalRevenue = totalEnergyKwh.multiply(pricePerKwh);
-                        logger.warn("Dynamic pricing failed, using fixed price: ${}/kWh", pricePerKwh, e);
+                        logger.warn("Precio dinámico no disponible; se usa ocpp.pricing.price-per-kwh = {}/kWh",
+                                        pricePerKwh, e);
                 }
 
                 BigDecimal totalCost = totalEnergyKwh.multiply(costPerKwh);

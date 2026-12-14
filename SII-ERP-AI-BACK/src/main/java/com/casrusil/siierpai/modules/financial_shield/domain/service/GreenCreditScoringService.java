@@ -7,15 +7,20 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Calcula el "Score de Crédito Verde" basado en datos reales del SII.
- * Esta es la pieza clave para la postulación al Clúster 6.
+ * "Score de Crédito Verde" de la empresa.
+ *
+ * <p>Sin huella registrada devuelve {@code SIN_DATOS}; con huella pero sin
+ * metodología oficial, {@code SIN_PARAMETROS}. Nunca un puntaje ni beneficios
+ * inventados.</p>
  */
 @Service
 public class GreenCreditScoringService {
+
+    public static final String SIN_DATOS = "SIN_DATOS";
+    public static final String SIN_PARAMETROS = "SIN_PARAMETROS";
 
     private final SustainabilityRecordRepository sustainabilityRepository;
 
@@ -32,32 +37,14 @@ public class GreenCreditScoringService {
         // B30/B18: sin registros de huella no hay base para un puntaje. Antes el nulo pasaba
         // a 0 kg y daba 85 puntos ("Crédito Verde Pre-Aprobado") a una empresa sin datos.
         if (totalFootprint == null) {
-            return new GreenScore(0, "SIN_DATOS", List.of());
+            return new GreenScore(0, SIN_DATOS, List.of(), null);
         }
 
-        // 2. Algoritmo de Scoring (Heurística MVP para Demo)
-        // Menos emisiones = Mayor puntaje
-        int baseScore = 60;
-
-        // Si la huella es baja (ej: < 500kg en 6 meses), bonificar
-        if (totalFootprint.doubleValue() < 500.0) {
-            baseScore += 25;
-        }
-
-        // TODO: En el futuro, cruzar con facturas de "Energía Renovable" para sumar más
-        // puntos
-
-        List<String> benefits = new ArrayList<>();
-        String level = "EN_TRANSICION";
-
-        if (baseScore >= 70) {
-            level = "PYME_SOSTENIBLE";
-            benefits.add("Acceso a Crédito Verde CORFO");
-            benefits.add("Tasa Preferencial (0.6%)");
-        } else {
-            benefits.add("Acceso a Factoring Estándar");
-        }
-
-        return new GreenScore(baseScore, level, benefits);
+        // D11: aquí había una heurística de demo (base 60, +25 bajo 500 kg) y beneficios
+        // inventados ("Acceso a Crédito Verde CORFO", "Tasa Preferencial (0.6%)"). Ningún
+        // puntaje ni beneficio tiene fuente: hasta que el dueño entregue la metodología
+        // oficial (umbrales, cruce con facturas de energía renovable y beneficios con su
+        // fuente) se informa que hay huella medida pero no parámetros para puntuarla.
+        return new GreenScore(0, SIN_PARAMETROS, List.of(), totalFootprint);
     }
 }

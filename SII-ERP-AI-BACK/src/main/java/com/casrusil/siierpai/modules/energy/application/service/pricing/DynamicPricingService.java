@@ -32,7 +32,8 @@ public class DynamicPricingService {
 
     private final PricingRuleRepository pricingRuleRepository;
 
-    @Value("${ocpp.pricing.price-per-kwh:150.0}")
+    /** D11: sin valor por omisión; si no hay regla ni propiedad, no hay precio. */
+    @Value("${ocpp.pricing.price-per-kwh:#{null}}")
     private BigDecimal defaultPricePerKwh;
 
     public DynamicPricingService(PricingRuleRepository pricingRuleRepository) {
@@ -71,9 +72,11 @@ public class DynamicPricingService {
             pricePerKwh = applicableRule.calculatePrice(timestamp);
             logger.info("Using pricing rule '{}' for session {}: ${}/kWh",
                     applicableRule.getName(), sessionId, pricePerKwh);
-        } else {
+        } else if (defaultPricePerKwh != null) {
             pricePerKwh = defaultPricePerKwh;
             logger.debug("Using default price for session {}: ${}/kWh", sessionId, pricePerKwh);
+        } else {
+            throw new IllegalStateException("No hay regla de precio activa ni ocpp.pricing.price-per-kwh configurado");
         }
 
         return energyConsumed.multiply(pricePerKwh);
@@ -89,7 +92,9 @@ public class DynamicPricingService {
                 .filter(rule -> rule.appliesAt(timestamp))
                 .max(Comparator.comparing(this::getRulePriority))
                 .map(rule -> rule.calculatePrice(timestamp))
-                .orElse(defaultPricePerKwh);
+                .or(() -> java.util.Optional.ofNullable(defaultPricePerKwh))
+                .orElseThrow(() -> new IllegalStateException(
+                        "No hay regla de precio activa ni ocpp.pricing.price-per-kwh configurado"));
     }
 
     /**

@@ -70,6 +70,48 @@ class ChargingEventListenerCompanyTest {
         verify(dlq).save(any(FailedChargingEventEntity.class));
     }
 
+    /** D11: sin costo del kWh del contrato no se inventa uno; el evento va a la DLQ. */
+    @Test
+    void sinCostoDelKwh_noSeContabilizaYVaALaDlq() {
+        ReflectionTestUtils.setField(listener, "costPerKwh", null);
+
+        listener.handleChargingSessionCompleted(event(UUID.randomUUID()));
+
+        verify(accountingEntryService, never()).recordEntry(any());
+        ArgumentCaptor<FailedChargingEventEntity> failed = ArgumentCaptor.forClass(FailedChargingEventEntity.class);
+        verify(dlq).save(failed.capture());
+    }
+
+    /** D11: si el precio dinámico falla y no hay precio configurado, no se usa uno fijo. */
+    @Test
+    void sinPrecioDinamicoNiConfigurado_noSeContabilizaYVaALaDlq() {
+        ReflectionTestUtils.setField(listener, "pricePerKwh", null);
+        when(pricingService.calculatePrice(any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("sin regla"));
+
+        listener.handleChargingSessionCompleted(event(UUID.randomUUID()));
+
+        verify(accountingEntryService, never()).recordEntry(any());
+        verify(dlq).save(any(FailedChargingEventEntity.class));
+    }
+
+    /** Con precio configurado y sin regla dinámica, el ingreso usa ese precio y el costo el del contrato. */
+    @Test
+    void precioConfigurado_seUsaComoRespaldo() {
+        when(pricingService.calculatePrice(any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("sin regla"));
+
+        listener.handleChargingSessionCompleted(event(UUID.randomUUID()));
+
+        ArgumentCaptor<AccountingEntry> entry = ArgumentCaptor.forClass(AccountingEntry.class);
+        verify(accountingEntryService).recordEntry(entry.capture());
+        // 10 kWh × 150 = 1.500 de ingreso; 10 kWh × 80 = 800 de costo: debe = haber = 2.300.
+        BigDecimal debit = entry.getValue().getLines().stream()
+                .map(l -> l.debit()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, new BigDecimal("2300").compareTo(debit));
+        verify(dlq, never()).save(any());
+    }
+
     private static ChargingSessionCompletedEvent event(UUID company) {
         LocalDateTime start = LocalDateTime.now().minusHours(1);
         return new ChargingSessionCompletedEvent(SessionId.generate(), StationId.generate(),
