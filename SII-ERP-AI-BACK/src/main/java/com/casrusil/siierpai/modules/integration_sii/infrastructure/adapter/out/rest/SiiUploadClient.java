@@ -1,5 +1,7 @@
 package com.casrusil.siierpai.modules.integration_sii.infrastructure.adapter.out.rest;
 
+import com.casrusil.siierpai.modules.integration_sii.domain.exception.SiiUploadRejectedException;
+import com.casrusil.siierpai.shared.domain.exception.ErrorCodes;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -49,6 +51,8 @@ public class SiiUploadClient {
             // Parsear respuesta para obtener el Track ID
             return extractTrackId(response.body());
 
+        } catch (SiiUploadRejectedException e) {
+            throw e;
         } catch (Exception e) {
             throw new RuntimeException("Error subiendo DTE al SII", e);
         }
@@ -90,22 +94,60 @@ public class SiiUploadClient {
         return sb.toString();
     }
 
-    private String extractTrackId(String responseBody) {
-        // SII Response format:
-        // <RECEPCIONDTE>
-        // <STATUS>0</STATUS>
-        // <TRACKID>1234567890</TRACKID>
-        // </RECEPCIONDTE>
-
-        try {
-            int start = responseBody.indexOf("<TRACKID>");
-            int end = responseBody.indexOf("</TRACKID>");
-            if (start != -1 && end != -1) {
-                return responseBody.substring(start + 9, end);
-            }
-            throw new RuntimeException("TrackID not found in response: " + responseBody);
-        } catch (Exception e) {
-            throw new RuntimeException("Error parsing TrackID", e);
+    /**
+     * Lee la respuesta {@code RECEPCIONDTE}. Códigos de STATUS según el manual del SII
+     * "Envío de DTE (upload)", sección 2.1 (https://www.sii.cl/factura_electronica/envio.pdf):
+     * 0 Upload OK; 1 el Sender no tiene permiso para enviar; 2 error en tamaño del
+     * archivo; 3 archivo cortado; 5 no está autenticado; 6 empresa no autorizada a
+     * enviar archivos; 7 esquema inválido; 8 firma del documento; 9 sistema bloqueado;
+     * otro: error interno.
+     */
+    static String extractTrackId(String responseBody) {
+        String body = responseBody == null ? "" : responseBody;
+        String status = tag(body, "STATUS");
+        if (status != null && !"0".equals(status)) {
+            throw rejection(status);
         }
+        String trackId = tag(body, "TRACKID");
+        if (trackId == null || trackId.isBlank()) {
+            throw new SiiUploadRejectedException(ErrorCodes.SII_UPLOAD_REJECTED, status,
+                    "El SII no devolvió un número de seguimiento (Track ID) para el envío.");
+        }
+        return trackId;
+    }
+
+    public static SiiUploadRejectedException rejection(String status) {
+        return switch (status) {
+            case "1" -> new SiiUploadRejectedException(ErrorCodes.SII_SENDER_NOT_AUTHORIZED, status,
+                    "El SII rechazó el envío: el firmante del certificado no está autorizado para enviar "
+                            + "documentos de esta empresa. El representante legal debe autorizar a esa persona "
+                            + "como usuario autorizado de facturación electrónica en sii.cl, o se debe usar el certificado de un usuario ya autorizado.");
+            case "6" -> new SiiUploadRejectedException(ErrorCodes.SII_COMPANY_NOT_AUTHORIZED, status,
+                    "El SII rechazó el envío: la empresa no está autorizada para enviar documentos "
+                            + "electrónicos en este ambiente.");
+            case "5" -> new SiiUploadRejectedException(ErrorCodes.SII_UPLOAD_REJECTED, status,
+                    "El SII rechazó el envío porque la sesión no está autenticada. Se renovará el token; "
+                            + "vuelve a intentarlo.");
+            case "2" -> uploadRejected(status, "el tamaño del archivo no es válido");
+            case "3" -> uploadRejected(status, "el archivo llegó cortado");
+            case "7" -> uploadRejected(status, "el XML no cumple el esquema");
+            case "8" -> uploadRejected(status, "la firma del documento no es válida");
+            case "9" -> uploadRejected(status, "el sistema del SII está bloqueado; intenta más tarde");
+            default -> uploadRejected(status, "error interno del SII");
+        };
+    }
+
+    private static SiiUploadRejectedException uploadRejected(String status, String reason) {
+        return new SiiUploadRejectedException(ErrorCodes.SII_UPLOAD_REJECTED, status,
+                "El SII rechazó el envío (STATUS " + status + "): " + reason + ".");
+    }
+
+    private static String tag(String body, String name) {
+        int start = body.indexOf("<" + name + ">");
+        int end = body.indexOf("</" + name + ">");
+        if (start == -1 || end == -1 || end < start) {
+            return null;
+        }
+        return body.substring(start + name.length() + 2, end).trim();
     }
 }

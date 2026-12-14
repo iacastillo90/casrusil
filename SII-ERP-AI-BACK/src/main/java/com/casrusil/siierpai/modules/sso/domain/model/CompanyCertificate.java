@@ -26,6 +26,18 @@ public class CompanyCertificate {
     @Column(name = "valid_until")
     private LocalDate validUntil;
 
+    /**
+     * RUT del titular del certificado: la persona natural que firma (representante
+     * legal o firmante autorizado). Es el RutEnvia de la carátula del EnvioDTE. Puede
+     * ser distinto del RUT de la empresa.
+     */
+    @Column(name = "signer_rut", length = 12)
+    private String signerRut;
+
+    /** Nombre del titular (CN del certificado), solo para mostrar. */
+    @Column(name = "signer_name")
+    private String signerName;
+
     public CompanyCertificate() {
     }
 
@@ -35,6 +47,13 @@ public class CompanyCertificate {
         this.certificateData = certificateData;
         this.password = password;
         this.validUntil = validUntil;
+    }
+
+    public CompanyCertificate(UUID id, UUID companyId, byte[] certificateData, String password, LocalDate validUntil,
+            String signerRut, String signerName) {
+        this(id, companyId, certificateData, password, validUntil);
+        this.signerRut = signerRut;
+        this.signerName = signerName;
     }
 
     public UUID getId() {
@@ -57,5 +76,13 @@ public class CompanyCertificate {
 
     public LocalDate getValidUntil() {
         return validUntil;
+    }
+
+    public String getSignerRut() {
+        return signerRut;
+    }
+
+    public String getSignerName() {
+        return signerName;
     }
 }

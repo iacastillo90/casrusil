@@ -4,13 +4,12 @@ import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiCertificate
 import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiToken;
 import com.casrusil.siierpai.modules.integration_sii.domain.port.in.AuthenticateSiiUseCase;
 import com.casrusil.siierpai.modules.integration_sii.domain.port.out.SiiTokenRepository;
-import com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.Pkcs12Handler;
+import com.casrusil.siierpai.modules.integration_sii.application.service.SiiCertificateProvider;
 import com.casrusil.siierpai.modules.sso.domain.model.Company;
 import com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -21,6 +20,10 @@ import java.util.Optional;
  * Scheduled task to refresh SII authentication tokens for all active companies.
  * Runs every 55 minutes to ensure tokens are refreshed before 1-hour
  * expiration.
+ *
+ * <p>A36: cada empresa se autentica con SU certificado (el del firmante que subió en
+ * Onboarding), vía {@link SiiCertificateProvider}. Una empresa sin certificado se
+ * omite sin registrar un error.</p>
  */
 @Component
 public class TokenRefreshScheduler {
@@ -30,23 +33,17 @@ public class TokenRefreshScheduler {
     private final AuthenticateSiiUseCase authenticateSiiUseCase;
     private final SiiTokenRepository tokenRepository;
     private final CompanyRepository companyRepository;
-    private final Pkcs12Handler pkcs12Handler;
-
-    @Value("${sii.certificate.path:}")
-    private String defaultCertPath;
-
-    @Value("${sii.certificate.password:}")
-    private String defaultCertPassword;
+    private final SiiCertificateProvider certificateProvider;
 
     public TokenRefreshScheduler(
             AuthenticateSiiUseCase authenticateSiiUseCase,
             SiiTokenRepository tokenRepository,
             CompanyRepository companyRepository,
-            Pkcs12Handler pkcs12Handler) {
+            SiiCertificateProvider certificateProvider) {
         this.authenticateSiiUseCase = authenticateSiiUseCase;
         this.tokenRepository = tokenRepository;
         this.companyRepository = companyRepository;
-        this.pkcs12Handler = pkcs12Handler;
+        this.certificateProvider = certificateProvider;
     }
 
     /**
@@ -63,6 +60,7 @@ public class TokenRefreshScheduler {
 
             int successCount = 0;
             int failureCount = 0;
+            int skippedCount = 0;
 
             for (Company company : activeCompanies) {
                 if (!company.isActive()) {
@@ -71,8 +69,11 @@ public class TokenRefreshScheduler {
                 }
 
                 try {
-                    refreshTokenForCompany(company.getId());
-                    successCount++;
+                    if (refreshTokenForCompany(company.getId())) {
+                        successCount++;
+                    } else {
+                        skippedCount++;
+                    }
                 } catch (Exception e) {
                     logger.error("Failed to refresh token for company {}: {}",
                             company.getId(), e.getMessage(), e);
@@ -80,8 +81,8 @@ public class TokenRefreshScheduler {
                 }
             }
 
-            logger.info("Token refresh completed. Success: {}, Failures: {}",
-                    successCount, failureCount);
+            logger.info("Token refresh completed. Success: {}, Failures: {}, Skipped (no certificate): {}",
+                    successCount, failureCount, skippedCount);
 
         } catch (Exception e) {
             logger.error("Error during token refresh scheduler execution: {}",
@@ -90,45 +91,29 @@ public class TokenRefreshScheduler {
     }
 
     /**
-     * Refresh token for a specific company.
+     * Refresh token for a specific company with that company's own certificate.
+     *
+     * @return false si la empresa no tiene certificado (se omite)
      */
-    private void refreshTokenForCompany(CompanyId companyId) {
+    private boolean refreshTokenForCompany(CompanyId companyId) {
         // Check if token exists and is still valid
         Optional<SiiToken> existingToken = tokenRepository.findByCompanyId(companyId);
         if (existingToken.isPresent() && existingToken.get().isValid()) {
             logger.debug("Token for company {} is still valid, skipping refresh", companyId);
-            return;
+            return true;
+        }
+
+        Optional<SiiCertificate> certificate = certificateProvider.find(companyId);
+        if (certificate.isEmpty()) {
+            logger.debug("Company {} has no SII certificate; token refresh skipped", companyId);
+            return false;
         }
 
         logger.info("Refreshing token for company: {}", companyId);
-
-        // Load certificate for company
-        // For MVP, using default certificate. In production, each company would have
-        // their own.
-        SiiCertificate certificate = loadCertificateForCompany(companyId);
-
-        // Authenticate and get new token
-        SiiToken newToken = authenticateSiiUseCase.authenticate(certificate);
-
-        // Store token
+        SiiToken newToken = authenticateSiiUseCase.authenticate(certificate.get());
         tokenRepository.save(companyId, newToken);
-
         logger.info("Token refreshed successfully for company: {}", companyId);
-    }
-
-    /**
-     * Load SII certificate for a company.
-     * For MVP, uses default certificate. In production, load company-specific cert.
-     */
-    private SiiCertificate loadCertificateForCompany(CompanyId companyId) {
-        // TODO: In production, load company-specific certificate from database or
-        // secure storage
-        if (defaultCertPath == null || defaultCertPath.isEmpty()) {
-            throw new IllegalStateException(
-                    "No SII certificate configured. Set sii.certificate.path in application.properties");
-        }
-
-        return pkcs12Handler.loadCertificate(defaultCertPath, defaultCertPassword);
+        return true;
     }
 
     /**

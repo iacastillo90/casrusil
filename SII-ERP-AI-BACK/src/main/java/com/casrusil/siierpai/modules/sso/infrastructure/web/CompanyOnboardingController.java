@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -65,6 +66,38 @@ public class CompanyOnboardingController {
             @RequestParam("password") String password) throws IOException {
         var companyId = CompanyContext.requireCompanyId();
         return ResponseEntity.ok(certificateService.upload(companyId, file.getBytes(), password));
+    }
+
+    /**
+     * Certificado del firmante cargado para la empresa de la sesión, sin datos
+     * secretos. {@code configured=false} si todavía no se sube.
+     */
+    @GetMapping("/certificate")
+    public ResponseEntity<CertificateStatus> getCertificate() {
+        var companyId = CompanyContext.requireCompanyId();
+        return ResponseEntity.ok(certificateService.info(companyId)
+                .map(CertificateStatus::from)
+                .orElse(CertificateStatus.NONE));
+    }
+
+    /**
+     * Estado público del certificado.
+     *
+     * @param configured      true si la empresa tiene certificado cargado
+     * @param signerRut       RUT del firmante (persona natural titular del certificado)
+     * @param signerName      nombre del titular
+     * @param validUntil      vencimiento
+     * @param signerIsCompany true si el firmante tiene el mismo RUT de la empresa (empresa individual)
+     */
+    public record CertificateStatus(boolean configured, String signerRut, String signerName, LocalDate validUntil,
+            boolean signerIsCompany) {
+
+        static final CertificateStatus NONE = new CertificateStatus(false, null, null, null, false);
+
+        static CertificateStatus from(CertificateInfo info) {
+            return new CertificateStatus(true, info.signerRut(), info.signerName(), info.validUntil(),
+                    info.signerIsCompany());
+        }
     }
 
     public record OnboardingRequest(
