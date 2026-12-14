@@ -13,18 +13,51 @@ import {
 import type { AuditAlert } from '../components/AuditAlertsList';
 import { useAuthStore } from '@/features/auth/stores/auth.store';
 
-interface FixedAsset {
+/** Activo fijo tal como lo devuelve `GET /fixed-assets` (FixedAsset del backend). */
+interface FixedAssetApi {
     id: string;
     name: string;
-    code: string;
+    category: string | null;
+    purchaseValue: number | null;
+    purchaseDate: string | null;
+    currentResidualValue: number | null;
+}
+
+/** Activo fijo para la pantalla, con la depreciación acumulada derivada del valor residual. */
+export interface FixedAsset {
+    id: string;
+    name: string;
+    category: string;
     initialValue: number;
     accumulatedDepreciation: number;
     currentValue: number;
+    /** Vida útil que aplica el backend (FixedAssetServiceImpl): 84 meses vehículos, 120 el resto. */
     usefulLifeMonths: number;
-    depreciationMethod: 'LINEAL' | 'DECILONAL';
-    acquisitionDate: string;
-    status: 'ACTIVE' | 'DEPRECIATED' | 'DISPOSED';
-    monthlyDepreciation: number;
+    acquisitionDate: string | null;
+}
+
+/** Alta de activo fijo (`POST /fixed-assets`, RegisterAssetReq). */
+export interface RegisterFixedAssetInput {
+    name: string;
+    category: string;
+    purchaseValue: number;
+    purchaseDate: string;
+}
+
+export function toFixedAsset(api: FixedAssetApi): FixedAsset {
+    const initialValue = Number(api.purchaseValue ?? 0);
+    const currentValue = Number(api.currentResidualValue ?? initialValue);
+    const category = (api.category ?? 'OTHER').toUpperCase();
+    return {
+        id: api.id,
+        name: api.name,
+        category,
+        initialValue,
+        currentValue,
+        accumulatedDepreciation: Math.max(0, initialValue - currentValue),
+        usefulLifeMonths: category === 'VEHICLE' ? 84 : 120,
+        acquisitionDate: api.purchaseDate,
+    };
 }
 
 interface DepreciationCalculation {
@@ -132,9 +165,21 @@ export const useFixedAssets = () => {
     return useQuery<FixedAsset[]>({
         queryKey: ['fixed-assets'],
         queryFn: async () => {
-            const { data } = await api.get<FixedAsset[]>('/fixed-assets');
-            return data ?? [];
+            const { data } = await api.get<FixedAssetApi[]>('/fixed-assets');
+            return (data ?? []).map(toFixedAsset);
         },
+    });
+};
+
+/** Alta de un activo fijo (ADMIN y ACCOUNTANT). */
+export const useRegisterFixedAsset = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (input: RegisterFixedAssetInput) => {
+            const { data } = await api.post<FixedAssetApi>('/fixed-assets', input);
+            return toFixedAsset(data);
+        },
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['fixed-assets'] }),
     });
 };
 

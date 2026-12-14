@@ -22,6 +22,15 @@ describe('rolesForPath / canAccessPath (F24)', () => {
         expect(canAccessPath('/accounting/tax-profile', 'ACCOUNTANT')).toBe(true);
     });
 
+    it('H3: reclasificación para ADMIN y ACCOUNTANT; remuneraciones solo ADMIN y HR', () => {
+        expect(canAccessPath('/accounting/reclassification', 'ACCOUNTANT')).toBe(true);
+        expect(canAccessPath('/accounting/reclassification', 'ADMIN')).toBe(true);
+        expect(canAccessPath('/accounting/reclassification', 'SALES')).toBe(false);
+        expect(canAccessPath('/payroll', 'HR')).toBe(true);
+        expect(canAccessPath('/payroll', 'ACCOUNTANT')).toBe(false);
+        expect(pageTitleFor('/accounting/reclassification')).toBe('Reclasificación');
+    });
+
     it('sin rol no hay acceso a rutas restringidas; rutas sin regla quedan abiertas', () => {
         expect(canAccessPath('/accounting/ledger', undefined)).toBe(false);
         expect(rolesForPath('/ruta-sin-regla')).toBeNull();
