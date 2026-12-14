@@ -1,6 +1,7 @@
 package com.casrusil.siierpai.modules.invoicing.integration;
 
 import com.casrusil.siierpai.modules.integration_sii.domain.event.DtesDownloadedEvent;
+import com.casrusil.siierpai.modules.integration_sii.domain.model.RcvBookType;
 import com.casrusil.siierpai.modules.integration_sii.domain.model.RcvData;
 import com.casrusil.siierpai.modules.invoicing.application.listener.DtesDownloadedListener;
 import com.casrusil.siierpai.modules.sso.domain.model.Company;
@@ -68,7 +69,7 @@ class ErroresSilenciososIntegrationTest extends BaseIntegrationTest {
         RcvData ok = rcv(33, 501L);
         RcvData broken = rcv(999, 502L); // tipo de documento que no existe
 
-        listener.handle(new DtesDownloadedEvent(companyA, List.of(ok, broken)));
+        listener.handle(new DtesDownloadedEvent(companyA, RcvBookType.COMPRA, List.of(ok, broken)));
         JsonNode errors = waitForErrors(adminA, 1);
 
         JsonNode error = errors.get(0);
@@ -98,9 +99,9 @@ class ErroresSilenciososIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void volverASincronizarFoliosYaRegistradosNoEsError() throws Exception {
-        listener.handle(new DtesDownloadedEvent(companyA, List.of(rcv(33, 601L))));
+        listener.handle(new DtesDownloadedEvent(companyA, RcvBookType.COMPRA, List.of(rcv(33, 601L))));
         waitForInvoices(1);
-        listener.handle(new DtesDownloadedEvent(companyA, List.of(rcv(33, 601L), rcv(999, 602L))));
+        listener.handle(new DtesDownloadedEvent(companyA, RcvBookType.COMPRA, List.of(rcv(33, 601L), rcv(999, 602L))));
 
         JsonNode errors = waitForErrors(adminA, 1);
         assertEquals("Tipo 999 folio 602 de 76123456-7", errors.get(0).get("reference").asText());
