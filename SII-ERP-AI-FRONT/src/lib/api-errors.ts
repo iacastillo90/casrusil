@@ -9,13 +9,16 @@ import { HttpError } from '@/lib/axios';
  * genérico.
  */
 export const API_ERROR_MESSAGES: Record<string, string> = {
-    // B32 (H1): sobrepago en POST /accounting/ledger/partners/payments
+    // Pagos (H1, POST /accounting/ledger/partners/payments)
     PAYMENT_EXCEEDS_BALANCE: 'El monto supera el saldo pendiente de la factura.',
-    // F35-back (H1): sin token del SII
+    PAYMENT_PERIOD_CLOSED: 'El período contable de esa fecha está cerrado: elige una fecha de un período abierto.',
+    PAYMENT_INVOICE_NOT_POSTED: 'La factura todavía no tiene asiento contable: no se le puede registrar un pago.',
+    PAYMENT_INVALID_AMOUNT: 'El monto del pago debe ser mayor que cero.',
+    // SII (F35-back)
     SII_TOKEN_MISSING: 'Falta conectar la empresa con el SII (certificado o token). Configúralo antes de continuar.',
-    SII_TOKEN_NOT_FOUND: 'Falta conectar la empresa con el SII (certificado o token). Configúralo antes de continuar.',
-    SII_NOT_AUTHENTICATED: 'Falta conectar la empresa con el SII (certificado o token). Configúralo antes de continuar.',
-    PERIOD_CLOSED: 'El período contable está cerrado: no se pueden registrar movimientos en esa fecha.',
+    // Generales
+    RATE_LIMITED: 'Demasiadas solicitudes seguidas. Espera un momento e inténtalo de nuevo.',
+    INSUFFICIENT_DATA: 'No hay datos suficientes para calcular este resultado.',
 };
 
 /**

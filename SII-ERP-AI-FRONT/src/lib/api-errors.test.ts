@@ -25,3 +25,15 @@ describe('F43 / F35: errores de la API por código', () => {
         expect(apiErrorMessage(null, 'respaldo')).toBe('respaldo');
     });
 });
+
+describe('códigos confirmados por el backend (H1)', () => {
+    it.each([
+        ['PAYMENT_PERIOD_CLOSED', 'período contable'],
+        ['PAYMENT_INVOICE_NOT_POSTED', 'asiento contable'],
+        ['PAYMENT_INVALID_AMOUNT', 'mayor que cero'],
+        ['SII_TOKEN_MISSING', 'SII'],
+        ['RATE_LIMITED', 'Demasiadas solicitudes'],
+    ])('%s se traduce', (code, text) => {
+        expect(apiErrorMessage(new HttpError('raw', 422, { errorCode: code }))).toContain(text);
+    });
+});
