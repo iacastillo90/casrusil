@@ -1,0 +1,56 @@
+import { HttpError } from '@/lib/axios';
+
+/**
+ * Códigos de error estables del backend (`ErrorResponse.errorCode`) y su texto
+ * en español. El front traduce por código, no por el mensaje, para no depender
+ * del idioma ni del formato del backend (F35, F43).
+ *
+ * Si un código no está aquí se usa el mensaje del backend y, si no hay, uno
+ * genérico.
+ */
+export const API_ERROR_MESSAGES: Record<string, string> = {
+    // B32 (H1): sobrepago en POST /accounting/ledger/partners/payments
+    PAYMENT_EXCEEDS_BALANCE: 'El monto supera el saldo pendiente de la factura.',
+    // F35-back (H1): sin token del SII
+    SII_TOKEN_MISSING: 'Falta conectar la empresa con el SII (certificado o token). Configúralo antes de continuar.',
+    SII_TOKEN_NOT_FOUND: 'Falta conectar la empresa con el SII (certificado o token). Configúralo antes de continuar.',
+    SII_NOT_AUTHENTICATED: 'Falta conectar la empresa con el SII (certificado o token). Configúralo antes de continuar.',
+    PERIOD_CLOSED: 'El período contable está cerrado: no se pueden registrar movimientos en esa fecha.',
+};
+
+/**
+ * Mensajes crudos en inglés que el backend todavía puede devolver sin código
+ * (F35). Se dejan de usar cuando el backend entregue su código estable.
+ */
+const LEGACY_MESSAGES: { pattern: RegExp; message: string }[] = [
+    {
+        pattern: /SII Token not found/i,
+        message: 'Falta conectar la empresa con el SII (certificado o token). Configúralo antes de continuar.',
+    },
+];
+
+/** Código de error estable de la respuesta (`errorCode` o `code`), si viene. */
+export function apiErrorCodeOf(error: unknown): string | undefined {
+    const data =
+        error instanceof HttpError
+            ? error.data
+            : (error as { response?: { data?: unknown } } | null)?.response?.data;
+    if (!data || typeof data !== 'object') return undefined;
+    const { errorCode, code } = data as { errorCode?: unknown; code?: unknown };
+    const value = typeof errorCode === 'string' ? errorCode : typeof code === 'string' ? code : undefined;
+    return value?.trim() || undefined;
+}
+
+/**
+ * Mensaje para mostrar de un error de la API: el texto del código si se
+ * conoce; si no, el mensaje del backend; si no, `fallback`.
+ */
+export function apiErrorMessage(error: unknown, fallback = 'Ocurrió un error inesperado. Inténtalo nuevamente.'): string {
+    const code = apiErrorCodeOf(error);
+    if (code && API_ERROR_MESSAGES[code]) return API_ERROR_MESSAGES[code];
+    if (error instanceof Error && error.message) {
+        const legacy = LEGACY_MESSAGES.find(({ pattern }) => pattern.test(error.message));
+        return legacy ? legacy.message : error.message;
+    }
+    return fallback;
+}

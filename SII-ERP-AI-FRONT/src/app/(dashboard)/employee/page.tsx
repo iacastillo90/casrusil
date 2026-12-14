@@ -10,6 +10,13 @@ import { Payslip } from '@/features/employee/services/employee.service';
 import { EmptyState, ErrorState } from '@/features/accounting/components/DataStates';
 import { httpStatusOf } from '@/lib/api';
 
+/** "2026-12" → "diciembre de 2026" (F35: antes decía "Período ID 1"). */
+function payslipPeriodLabel(period?: string | null): string {
+    const [year, month] = (period ?? '').split('-').map(Number);
+    if (!year || !month) return 'período sin fecha';
+    return new Intl.DateTimeFormat('es-CL', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1));
+}
+
 export default function EmployeePortalPage() {
     const { data: payslips, isLoading, error, refetch, isFetching } = useMyPayslips();
     // 404 = el usuario no tiene ficha de empleado vinculada
@@ -65,7 +72,7 @@ export default function EmployeePortalPage() {
                             {payslips.map((payslip: Payslip) => (
                                 <div key={payslip.id} className="flex justify-between items-center p-4 border rounded-lg hover:bg-gray-50">
                                     <div>
-                                        <div className="font-semibold">Liquidación - Período ID {payslip.id}</div>
+                                        <div className="font-semibold">Liquidación de {payslipPeriodLabel(payslip.period)}</div>
                                         <div className="text-sm text-gray-500">
                                             Sueldo Líquido: <span className="font-medium text-gray-900">${payslip.netSalary.toLocaleString('es-CL')}</span>
                                         </div>

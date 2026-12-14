@@ -11,8 +11,9 @@ export interface InvoiceLine {
 export interface Invoice {
     id: string;
     folio: number;
+    /** Estado de pago del backend (`PaymentStatus`): PENDING, PAID u OVERDUE. */
     status: string;
-    /** Estado para mostrar (ver `displayStatusOf`): IMPORTED_SII, IMPORTED, SENT, PENDING… */
+    /** Estado SII para mostrar (`siiStatusOf` en lib/status-labels): IMPORTED_SII, IMPORTED, SENT, PENDING… */
     displayStatus?: string;
     /** SII_SYNC, MANUAL_IMPORT o DTE_EMISSION. */
     origin?: string;

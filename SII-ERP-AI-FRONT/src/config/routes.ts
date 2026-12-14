@@ -327,3 +327,28 @@ export const ACTION_ROLES = {
 export function hasRole(role: NavRole | null | undefined, roles: readonly NavRole[]): boolean {
     return role ? roles.includes(role) : false;
 }
+
+/**
+ * Títulos que no salen del menú o que son más específicos que su entrada
+ * (F34): el encabezado y la pestaña del navegador dicen en qué página se está.
+ */
+const PAGE_TITLES: { href: string; title: string }[] = [
+    { href: '/invoices/new', title: 'Nueva factura' },
+    { href: '/settings/company', title: 'Perfil de la empresa' },
+    { href: '/onboarding', title: 'Configuración inicial' },
+    { href: '/login', title: 'Iniciar sesión' },
+    { href: '/register', title: 'Crear cuenta' },
+];
+
+const TITLE_RULES: { href: string; title: string }[] = [
+    ...PAGE_TITLES,
+    ...ROUTE_RULES.map((item) => ({ href: item.href, title: item.label })),
+].sort((a, b) => b.href.length - a.href.length);
+
+/** Título de la página para una ruta; `null` si no se conoce. */
+export function pageTitleFor(pathname: string): string | null {
+    const path = pathname.split('?')[0].replace(/\/+$/, '') || '/';
+    if (/^\/invoices\/[^/]+$/.test(path) && path !== '/invoices/new') return 'Detalle de factura';
+    const rule = TITLE_RULES.find((item) => path === item.href || path.startsWith(`${item.href}/`));
+    return rule ? rule.title : null;
+}

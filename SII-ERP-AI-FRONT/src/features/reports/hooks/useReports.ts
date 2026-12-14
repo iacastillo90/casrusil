@@ -1,6 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import api from '@/lib/axios';
 import { accountingService } from '@/features/accounting/services/accounting.service';
+import { useAuthStore } from '@/features/auth/stores/auth.store';
+import { saleCounterpartyName } from '@/features/invoicing/services/invoice.service';
 
 export interface ReportItem {
     date: string;
@@ -15,23 +17,43 @@ export interface InvoiceApiResponse {
     date?: string;
     issuerRut?: string;
     receiverRut?: string;
-    /** Razón social de la contraparte (la del proveedor en una compra, la del cliente en una venta). */
+    /**
+     * Cambia según el origen (B11): en un documento emitido aquí es la razón
+     * social del EMISOR (la propia empresa); en uno importado, la contraparte.
+     */
     businessName?: string;
+    /** Razón social del receptor: el cliente de una venta emitida aquí. */
+    receiverName?: string | null;
+    origin?: string | null;
+    ownEmission?: boolean;
     totalAmount?: number;
     transactionType?: 'SALE' | 'PURCHASE';
 }
 
+/** Razón social de la empresa de la sesión (para no mostrarla como contraparte). */
+const ownCompanyName = (): string => {
+    const { companyId, companies } = useAuthStore.getState();
+    const company = companies.find((item) => item.id === companyId) ?? companies[0];
+    return company?.razonSocial ?? '';
+};
+
 /**
- * RUT y nombre de la contraparte del libro. En una compra la contraparte es el
- * emisor (el proveedor); en una venta, el receptor. Antes el libro de compras
- * mostraba `receiverRut`, que en una compra es la propia empresa (F30).
+ * RUT y nombre de la contraparte del libro.
+ * <ul>
+ * <li>Compra: el emisor (el proveedor): `issuerRut` y `businessName` (F30).</li>
+ * <li>Venta: el receptor (el cliente): `receiverRut` y `receiverName`; en un
+ * documento importado, `businessName` (F41). Antes los emitidos aquí mostraban
+ * la razón social de la propia empresa.</li>
+ * </ul>
  */
-export function counterpartOf(invoice: InvoiceApiResponse): { rut: string; name: string } {
-    const purchase = invoice.transactionType === 'PURCHASE';
-    return {
-        rut: (purchase ? invoice.issuerRut : invoice.receiverRut) ?? '',
-        name: invoice.businessName?.trim() ?? '',
-    };
+export function counterpartOf(
+    invoice: InvoiceApiResponse,
+    ownName: string = ownCompanyName(),
+): { rut: string; name: string } {
+    if (invoice.transactionType === 'PURCHASE') {
+        return { rut: invoice.issuerRut ?? '', name: invoice.businessName?.trim() ?? '' };
+    }
+    return { rut: invoice.receiverRut ?? '', name: saleCounterpartyName(invoice, ownName) };
 }
 
 export function toReportItem(invoice: InvoiceApiResponse): ReportItem {
