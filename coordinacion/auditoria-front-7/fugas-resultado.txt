@@ -1,0 +1,45 @@
+ok    404  Factura 101 de A (detalle) | GET /invoices/<id> | {"timestamp":"2026-12-14T10:46:53.997684196Z","status":404,"error":"Not Found","message":"No se encontró el recurso solicitado.","path":"/api/v1/invoices/c12112
+ok    404  Asiento de la factura 101 de A | GET /accounting/entries/by-invoice/<id> | {"timestamp":"2026-12-14T10:46:54.008289964Z","status":404,"error":"Not Found","message":"No se encontró el recurso solicitado.","path":"/api/v1/accounting/entr
+ok    404  Historial de la factura 101 de A | GET /invoices/<id>/audit-trail | {"timestamp":"2026-12-14T10:46:54.020579175Z","status":404,"error":"Not Found","message":"No se encontró el recurso solicitado.","path":"/api/v1/invoices/c12112
+ok    404  Pagar factura 102 de A (pendiente) por BANCO | POST /accounting/ledger/partners/payments | {"timestamp":"2026-12-14T10:46:54.035027230Z","status":404,"error":"Not Found","message":"La factura no existe en tu empresa.","path":"/api/v1/accounting/ledger
+ok    404  Pagar factura 101 de A (pagada) por CAJA | POST /accounting/ledger/partners/payments | {"timestamp":"2026-12-14T10:46:54.047964052Z","status":404,"error":"Not Found","message":"La factura no existe en tu empresa.","path":"/api/v1/accounting/ledger
+ok    200  Movimientos de Cliente Uno (RUT de A) | GET /accounting/ledger/partners/78333333-3/movements | []
+ok    200  Proyección de tesorería de B (ai-forecast) | GET /treasury/ai-forecast?days=30 | {"currentLiquidity":0,"predictedLiquidity":11898810.00,"trend":"POSITIVE","riskAlerts":["No hay movimientos en Caja ni en Banco: el saldo inicial se toma como $
+ok    200  Cuentas corrientes de B | GET /accounting/ledger/partners | [{"rut":"78999999-0","name":"SECRETO DE B Cliente","totalDebt":11898810.00,"overdueDebt":0,"pendingInvoices":1,"lastMovement":"2026-12-04","partnerType":"CUSTOM
+ok    404  Enviar al SII el DTE 201 de A | POST /sii/dte/<id>/send | {"timestamp":"2026-12-14T10:46:54.134759327Z","status":404,"error":"Not Found","message":"No se encontró el recurso solicitado.","path":"/api/v1/sii/dte/a69d4f0
+ok    404  Orden de compra de A | GET /procurement/orders/<id> | {"timestamp":"2026-12-14T10:46:54.146914309Z","status":404,"error":"Not Found","message":"Orden de compra no encontrado","path":"/api/v1/procurement/orders/b2df
+ok    404  Recibir OC de A | POST /procurement/orders/<id>/received | {"timestamp":"2026-12-14T10:46:54.160353425Z","status":404,"error":"Not Found","message":"Orden de compra no encontrado","path":"/api/v1/procurement/orders/b2df
+ok    404  Sugerencias de un movimiento bancario de A | GET /banking/transactions/<id>/matches | {"timestamp":"2026-12-14T10:46:54.180720783Z","status":404,"error":"Not Found","message":"Movimiento bancario no encontrado","path":"/api/v1/banking/transaction
+ok    404  Ignorar movimiento bancario de A | POST /banking/transactions/<id>/ignore | {"timestamp":"2026-12-14T10:46:54.192208233Z","status":404,"error":"Not Found","message":"Movimiento bancario no encontrado","path":"/api/v1/banking/transaction
+ok    404  Conciliar movimiento bancario de A | POST /banking/transactions/<id>/reconcile | {"timestamp":"2026-12-14T10:46:54.230839745Z","status":404,"error":"Not Found","message":"Movimiento bancario no encontrado","path":"/api/v1/banking/transaction
+ok    404  Empleado 1 de A | GET /payroll/employees/1 | {"timestamp":"2026-12-14T10:46:54.247588248Z","status":404,"error":"Not Found","message":"Empleado no encontrado","path":"/api/v1/payroll/employees/1","errorCod
+ok    404  Editar empleado 1 de A | PUT /payroll/employees/1 | {"timestamp":"2026-12-14T10:46:54.260962193Z","status":404,"error":"Not Found","message":"Empleado no encontrado","path":"/api/v1/payroll/employees/1","errorCod
+ok    404  Vincular empleado 1 de A a un usuario | PUT /payroll/employees/1/user | {"timestamp":"2026-12-14T10:46:54.273908904Z","status":404,"error":"Not Found","message":"Empleado no encontrado","path":"/api/v1/payroll/employees/1/user","err
+ok    200  Liquidaciones de diciembre de B | GET /payroll/payslips?year=2026&month=12 | []
+ok    200  Empleados de B | GET /payroll/employees | []
+ok    200  Reclasificaciones pendientes de B | GET /accounting/reclassifications/pending | [{"accountCode":"4299","accountName":"Ingresos por Clasificar","balance":0,"pendingTotal":0,"items":[]},{"accountCode":"5299","accountName":"Gastos por Clasific
+ok    404  Reclasificar un movimiento 4299/5299 de A | POST /accounting/reclassifications | {"timestamp":"2026-12-14T10:46:54.315498561Z","status":404,"error":"Not Found","message":"El asiento <id> no existe en la empres
+ok    404  Revertir una reclasificación usando un asiento de A | POST /accounting/reclassifications/<id>/reverse | {"timestamp":"2026-12-14T10:46:54.325738827Z","status":404,"error":"Not Found","message":"El asiento <id> no existe en la empres
+ok    404  Activo fijo de A | GET /fixed-assets/<id> | {"timestamp":"2026-12-14T10:46:54.334359718Z","status":404,"error":"Not Found","message":"Activo fijo no encontrado: <id>","path
+ok    200  Activos fijos de B | GET /fixed-assets | []
+ok    200  Documentos de B (/dms) | GET /dms | []
+ok    404  Analizar documento de A | POST /dms/<id>/analyze | {"timestamp":"2026-12-14T10:46:54.356274818Z","status":404,"error":"Not Found","message":"Documento no encontrado","path":"/api/v1/dms/d30515cd-8fca-4ceb-b9ca-4
+ok    404  Borrador de factura de A (D12) | GET /invoices/drafts/<id> | {"timestamp":"2026-12-14T10:46:54.364802124Z","status":404,"error":"Not Found","message":"Borrador de factura no encontrado","path":"/api/v1/invoices/drafts/ab9
+ok    404  Descartar borrador de A | POST /invoices/drafts/<id>/discard | {"timestamp":"2026-12-14T10:46:54.373326839Z","status":404,"error":"Not Found","message":"Borrador de factura no encontrado","path":"/api/v1/invoices/drafts/ab9
+ok    200  Borradores de B | GET /invoices/drafts | []
+ok    404  Aceptar cotización de A | POST /crm/quotes/<id>/accept | {"timestamp":"2026-12-14T10:46:54.390954582Z","status":404,"error":"Not Found","message":"Cotización no encontrado","path":"/api/v1/crm/quotes/72a3763a-572d-420
+ok    404  POS: SKU-001 de A | GET /pos/products/search?query=SKU-001 | 
+ok    200  Inventario de B | GET /inventory/products | []
+ok    200  CAF de B | GET /sii/caf | []
+ok    200  Caja de B | GET /treasury/cash-entries | []
+ok    200  Facturas pendientes del panel de B (sin folios de A) | GET /dashboard/finance/metrics | {"currentMonthSales":1.189881E7,"currentMonthVat":1899810.0,"currentMonthCount":1,"previousMonthSales":0.0,"salesDeltaPct":null,"pendingCount":1,"pendingTotal":
+ok    200  Facturas de B | GET /invoices | [{"id":"<id>","companyId":{"value":"<id>"},"type":"FACTURA_ELECTRONICA","folio":101,"issuerRut":
+ok    200  Libro diario de B | GET /accounting/entries | [{"id":"<id>","companyId":{"value":"<id>"},"entryDate":"2026-12-04","description":"Venta Factura
+ok    404  Perfil tributario de B | GET /annual-close/tax-profile | {"timestamp":"2026-12-14T10:46:54.452671616Z","status":404,"error":"Not Found","message":"La empresa no tiene perfil tributario","path":"/api/v1/annual-close/ta
+ok    200  Usuarios de B | GET /company/users | [{"id":"<id>","email":"admin.b@audit7.test","fullName":"Administrador","role":"ADMIN","active":true}]
+ok    200  Cotizaciones de B | GET /crm/quotes | []
+ok    200  Leads de B | GET /crm/leads | []
+ok    200  Movimientos bancarios de B | GET /banking/transactions | []
+ok    200  Panel de B | GET /dashboard/finance/metrics | {"currentMonthSales":1.189881E7,"currentMonthVat":1899810.0,"currentMonthCount":1,"previousMonthSales":0.0,"salesDeltaPct":null,"pendingCount":1,"pendingTotal":
+ok    200  Escudo de B | GET /financial-shield/health | {"status":"HEALTHY","projectedBalance30Days":11898810.00,"runwayEnd":null,"riskFactors":[],"greenScore":{"score":0,"level":"SIN_DATOS","benefits":[],"carbonFoot
+{"ids":{"f101":true,"f102":true,"f201":true,"oc":true,"tx":true,"src":true,"asset":true,"doc":true,"entry":true,"draft":true,"quote":true}}

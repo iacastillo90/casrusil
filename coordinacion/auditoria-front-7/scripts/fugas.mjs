@@ -25,6 +25,8 @@ const assets = arr((await call(A, 'GET', '/fixed-assets')).j); const asset = ass
 const docs = arr((await call(A, 'GET', '/dms')).j); const doc = docs[0]?.id;
 const ledger = arr((await call(A, 'GET', '/accounting/entries')).j);
 const anyEntry = ledger[0]?.id;
+const draft = arr((await call(A, 'GET', '/invoices/drafts')).j)[0]?.id;
+const quote = arr((await call(A, 'GET', '/crm/quotes')).j)[0]?.id;
 const rows = [];
 const t = async (name, method, path, body, check) => {
   const r = await call(B, method, path, body);
@@ -58,6 +60,10 @@ await t('Activo fijo de A', 'GET', `/fixed-assets/${asset}`);
 await t('Activos fijos de B', 'GET', '/fixed-assets', null, noA);
 await t('Documentos de B (/dms)', 'GET', '/dms', null, noA);
 await t('Analizar documento de A', 'POST', `/dms/${doc}/analyze`);
+await t('Borrador de factura de A (D12)', 'GET', `/invoices/drafts/${draft}`);
+await t('Descartar borrador de A', 'POST', `/invoices/drafts/${draft}/discard`);
+await t('Borradores de B', 'GET', '/invoices/drafts', null, (r) => /Cliente Tres/.test(r.t));
+await t('Aceptar cotización de A', 'POST', `/crm/quotes/${quote}/accept`);
 await t('POS: SKU-001 de A', 'GET', '/pos/products/search?query=SKU-001');
 await t('Inventario de B', 'GET', '/inventory/products', null, noA);
 await t('CAF de B', 'GET', '/sii/caf', null, (r) => /"20[1-9]"|201/.test(r.t));
@@ -73,4 +79,4 @@ await t('Movimientos bancarios de B', 'GET', '/banking/transactions', null, noA)
 await t('Panel de B', 'GET', '/dashboard/finance/metrics', null, noA);
 await t('Escudo de B', 'GET', '/financial-shield/health', null, noA);
 for (const r of rows) console.log(`${r.leak ? 'FUGA ' : 'ok   '} ${String(r.status).padEnd(4)} ${r.name} | ${r.method} ${r.path.replace(/[0-9a-f-]{36}/g, '<id>')} | ${r.body}`);
-console.log(JSON.stringify({ ids: { f101: !!id(101), f102: !!id(102), f201: !!id(201), oc: !!oc, tx: !!tx, src: !!src, asset: !!asset, doc: !!doc, entry: !!anyEntry } }));
+console.log(JSON.stringify({ ids: { f101: !!id(101), f102: !!id(102), f201: !!id(201), oc: !!oc, tx: !!tx, src: !!src, asset: !!asset, doc: !!doc, entry: !!anyEntry, draft: !!draft, quote: !!quote } }));

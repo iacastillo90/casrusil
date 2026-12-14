@@ -49,6 +49,7 @@ for (const [i, route] of list.entries()) {
     await page.waitForTimeout(2500);
   } catch (e) { current.navError = e.message.slice(0, 200); }
   current.finalUrl = page.url().replace(BASE, '');
+  current.title = await page.title().catch(() => null);
   current.h1 = await page.locator('main h1').first().innerText({ timeout: 2000 }).catch(() => null);
   current.text = (await page.locator('main').first().innerText({ timeout: 2000 }).catch(() => null))
     ?? (await page.locator('body').innerText().catch(() => ''));
@@ -58,7 +59,7 @@ for (const [i, route] of list.entries()) {
   await page.screenshot({ path: path.join(outDir, `${name}.png`), fullPage: true }).catch(() => {});
   current.shot = `${name}.png`;
   results.push(current);
-  console.log(`${role} ${route} -> ${current.finalUrl} | h1=${current.h1} | api=${current.api.map((a) => a.s).join(',')} | cons=${current.console.length}`);
+  console.log(`${role} ${route} -> ${current.finalUrl} | title=${current.title} | h1=${current.h1} | api=${current.api.map((a) => a.s).join(',')} | cons=${current.console.length}`);
   await page.waitForTimeout(700);
 }
 writeFileSync(path.join(outDir, `walk-${role}.json`), JSON.stringify(results, null, 2));
