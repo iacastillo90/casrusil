@@ -43,6 +43,10 @@ Meta: el 100% de lo verificable, medido en la auditoría v7 (H5).
 - **2026-12-13 — Permisos de `/payroll`:** el alta y edición de empleados queda para ADMIN y HR. El contador (ACCOUNTANT) no maneja remuneraciones y sigue sin acceso a ninguna parte de `/payroll`. `MATRIZ-PERMISOS.md` no cambia.
 - **2026-12-13 — D9:** las ventas del RCV clasificadas como compras son un error contable serio; se corrige en un hilo propio después de D3.
 - **2026-12-13 — V19:** el +30 de la migración es fijo, porque una migración no lee `app.cuentas.plazo-pago-dias`. Una factura antigua al contado con vencimiento igual a la emisión pasa a emisión + 30, porque con los datos antiguos no se distingue del valor por defecto.
+- **2026-12-14 — Seguridad (S1):** el dueño revoca y rota las claves de Google y pasa el repo a privado. Un PR corto (`fix/quitar-claves-pendiente`) reemplaza cada valor versionado por `<redactada>` dejando el nombre de la variable, sin reescribir el historial (las claves quedan revocadas), y ajusta `.gitleaks.toml` si gitleaks no las detectaba. Va primero en la cola.
+- **2026-12-14 — Issues #39 a #42:** se cierran con evidencia. #39 queda por confirmar con un CAF real en staging.
+- **2026-12-14 — Factura desde cotización (D12):** crea un BORRADOR, no emite. Los precios NETOS se heredan de la cotización sin reconvertir. El tipo de DTE se deduce de los ítems y del régimen: 33 por omisión, 34 si todo es exento. La emisión pasa por "Revisar y emitir".
+- **2026-12-14 — CORFO (D12):** no hay fuente oficial. El simulador se oculta o queda como "no disponible" en `/sustainability`, sin umbrales ni porcentajes inventados; se retoma cuando el dueño entregue el documento del programa.
 
 ## Numeración de migraciones Flyway
 
@@ -59,9 +63,9 @@ Por orden de merge, para que Flyway nunca vea una versión menor que la última 
 
 ## Pendientes y orden de integración
 
-Orden (actualizado el 2026-12-14): PR 69 (H1) ✅ → PR 72 (D1) ✅ → PR 73 (H6) ✅ → PR 70 (H2) ✅ → PR 81 (D4) ✅ → PR 77 (D3) ✅ → PR 85 (D9) ✅ → PR 74 (H3 backend) ✅ → PR 84 (H3 front) ✅ → PR 82 (D6) ✅ → PR 90 (D10) ✅ (secretos y seguridad; trae un test que exige que `MATRIZ-PERMISOS.md` coincida con `@PreAuthorize`) → PR 79 (D8, V24) ✅ → PR 76 (D5) ✅ → PR 91 (D11) ✅ → H5 (auditoría v7). De a un PR y con la E2E de `integracion` en verde entre cada uno.
+Orden (actualizado el 2026-12-14): PR 69 (H1) ✅ → PR 72 (D1) ✅ → PR 73 (H6) ✅ → PR 70 (H2) ✅ → PR 81 (D4) ✅ → PR 77 (D3) ✅ → PR 85 (D9) ✅ → PR 74 (H3 backend) ✅ → PR 84 (H3 front) ✅ → PR 82 (D6) ✅ → PR 90 (D10) ✅ (secretos y seguridad; trae un test que exige que `MATRIZ-PERMISOS.md` coincida con `@PreAuthorize`) → PR 79 (D8, V24) ✅ → PR 76 (D5) ✅ → PR 91 (D11) ✅ → S1 (quitar claves versionadas) → D12 (factura desde cotización y CORFO no disponible) → H5 (auditoría v7). De a un PR y con la E2E de `integracion` en verde entre cada uno.
 
-Issues #39, #40, #41 y #42: corregidos en `integracion` (d30bb87 por el PR #53; 70bb7c8 y 0c0bfde por el PR #49) y verificados con la E2E sobre `8baba81` (run 49203009744). Comentado el commit en cada issue; siguen abiertos hasta la decisión del dueño.
+Issues #39, #40, #41 y #42: corregidos en `integracion` (d30bb87 por el PR #53; 70bb7c8 y 0c0bfde por el PR #49), verificados con la E2E y cerrados el 2026-12-14 por decisión del dueño, con un comentario de evidencia en cada uno. #39 queda por confirmar con un CAF real en staging.
 
 | Hilo | Rama | Estado | Qué |
 |---|---|---|---|
@@ -74,8 +78,10 @@ Issues #39, #40, #41 y #42: corregidos en `integracion` (d30bb87 por el PR #53; 
 | D5 | `docs/staging-100` (PR 76) | ✅ integrado (merge `a7d463a`) | Pila de staging reproducible y `coordinacion/STAGING.md` (con `SII_CERTIFICATE_GLOBAL_FALLBACK=false` y el certificado del representante de D8). |
 | D6 | `chore/front-deps-mayores` (PR 82) | ✅ integrado (merge `15ef84e`) | Dependencias mayores del front (H03, H04, H05); quita `ai@3` y `src/app/actions.tsx`. Entra justo después de H3 front, con rebase y E2E. |
 | D10 | PR 90 | ✅ integrado (merge `6ee0689`) | Secretos y seguridad: redactar los valores de `pendiente.md`, listar dónde siguen en el historial y proponer la limpieza (sin ejecutarla); verificar C-3, C-4, C-6, A-1 a A-3; test que exige que `MATRIZ-PERMISOS.md` coincida con `@PreAuthorize`. Revocar y rotar las claves y pasar el repo a privado es tarea solo del dueño. Pendiente fuera de PR: `pendiente.md` sigue con valores de claves en `integracion`, `main` y el historial. No se redacta en un PR a propósito (su diff mostraría las claves): se limpia con `git filter-repo` cuando el dueño revoque y rote las claves. |
+| S1 | `fix/quitar-claves-pendiente` | primero en la cola | Reemplazar por `<redactada>` cada valor de clave versionado (`pendiente.md` y cualquier otro), sin reescribir el historial; `.gitleaks.toml` si no las detecta. |
+| D12 | por definir | después de S1 | Factura desde cotización como borrador (precios netos heredados, DTE 33 o 34 según ítems y régimen, emisión por "Revisar y emitir") y simulador CORFO "no disponible". |
 | D11 | PR 91 | ✅ integrado (merge `42dc4b8`) | Mocks y TODOs reales: quitar `create_mocks.py`, TODOs de contabilidad y SII, módulo de energía oculto de la navegación y documentado como deuda, B18 con "sin datos". Sin migración salvo aviso. |
 | D7 | — | después | Rendimiento de tesorería (V5-01). |
 | H4 | `test/evals-ia` | ❔ sin clave | El dueño agrega `GEMINI_API_KEY` al entorno si decide correr las evals; mientras no esté, queda "IA ❔ sin clave" y no bloquea nada. |
-| H5 | `docs/auditoria-front-7` | es el siguiente: la cola de PR quedó vacía y `integracion` en verde con migraciones V1 a V24 | Auditoría v7 con los esperados de arriba; MinIO en contenedor para `/documents`. |
+| H5 | `docs/auditoria-front-7` | después de S1 y D12; `integracion` en verde con migraciones V1 a V24 | Auditoría v7 con los esperados de arriba; MinIO en contenedor para `/documents`. |
 | — | — | abierto | B18: simulador CORFO con parámetros reales del programa (decisión del dueño con fuente) y estado "sin datos". |
