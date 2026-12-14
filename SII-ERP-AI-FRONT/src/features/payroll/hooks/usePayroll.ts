@@ -11,7 +11,42 @@ export interface Employee {
     isapre: string;
 }
 
-/** Liquidación devuelta por `POST /payroll/calculate` (PayslipResponse). */
+/** Ficha completa del empleado (`GET/POST/PUT /payroll/employees/{id}`, EmployeeDetailResponse). */
+export interface EmployeeDetail {
+    id: number;
+    rut: string;
+    fullName: string;
+    baseSalary: number;
+    afp: string;
+    healthSystem: string;
+    isaprePlanUf: number | null;
+    familyLoads: number | null;
+    contractType: string | null;
+    hireDate: string | null;
+    gender: string | null;
+    weeklyHours: number | null;
+    mealAllowance: number | null;
+    transportAllowance: number | null;
+}
+
+/** Cuerpo de alta y edición (EmployeeRequest). Sin `userId`: el vínculo con un usuario va aparte. */
+export interface EmployeeInput {
+    rut: string;
+    fullName: string;
+    baseSalary: number;
+    afp: string;
+    healthSystem: string;
+    isaprePlanUf?: number | null;
+    familyLoads?: number | null;
+    contractType?: string | null;
+    hireDate?: string | null;
+    gender?: string | null;
+    weeklyHours?: number | null;
+    mealAllowance?: number | null;
+    transportAllowance?: number | null;
+}
+
+/** Liquidación devuelta por `POST /payroll/calculate` y `GET /payroll/payslips` (PayslipResponse). */
 export interface Payslip {
     id: number;
     employeeName: string;
@@ -58,6 +93,27 @@ export const usePayroll = () => {
         },
     });
 
+    /** Alta de empleado (ADMIN y HR). */
+    const createEmployee = useMutation({
+        mutationFn: async (input: EmployeeInput) => {
+            const { data } = await api.post<EmployeeDetail>('/payroll/employees', input);
+            return data;
+        },
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['payroll', 'employees'] }),
+    });
+
+    /** Edición de empleado (ADMIN y HR). */
+    const updateEmployee = useMutation({
+        mutationFn: async ({ id, input }: { id: number; input: EmployeeInput }) => {
+            const { data } = await api.put<EmployeeDetail>(`/payroll/employees/${id}`, input);
+            return data;
+        },
+        onSuccess: (_data, { id }) => {
+            void queryClient.invalidateQueries({ queryKey: ['payroll', 'employees'] });
+            void queryClient.invalidateQueries({ queryKey: ['payroll', 'employee', id] });
+        },
+    });
+
     /** Calcula la nómina del período: crea/actualiza las liquidaciones. */
     const calculatePayroll = useMutation({
         mutationFn: async (period: PayrollPeriod) => {
@@ -94,23 +150,43 @@ export const usePayroll = () => {
         openPeriod,
         calculatePayroll,
         exportPrevired,
+        createEmployee,
+        updateEmployee,
     };
 };
 
+/** Ficha completa de un empleado para editarla (null = no se carga). */
+export const useEmployeeDetail = (id: number | null) =>
+    useQuery({
+        queryKey: ['payroll', 'employee', id],
+        enabled: id != null,
+        staleTime: 0,
+        queryFn: async () => {
+            const { data } = await api.get<EmployeeDetail>(`/payroll/employees/${id}`);
+            return data;
+        },
+    });
+
 /**
- * F36: la última nómina calculada de cada período queda guardada en la sesión
- * del navegador, para mostrarla al volver a /payroll. El backend no tiene
- * todavía un GET de liquidaciones por período (pendiente: ver informe H2); si
- * lo tuviera, esto se reemplaza por esa consulta.
+ * F36: liquidaciones ya calculadas del período (`GET /payroll/payslips`), la
+ * última de cada empleado. Lista vacía si el período no existe o no se calculó.
+ */
+export const usePayslips = (year: number, month: number) =>
+    useQuery({
+        queryKey: ['payroll', 'payslips', year, month],
+        enabled: Number.isInteger(year) && Number.isInteger(month) && month >= 1 && month <= 12,
+        queryFn: async () => {
+            const { data } = await api.get<Payslip[]>('/payroll/payslips', { params: { year, month } });
+            return data ?? [];
+        },
+    });
+
+/**
+ * Último período trabajado en /payroll, guardado en la sesión del navegador para
+ * volver a él. Las liquidaciones se leen del backend (`usePayslips`).
  */
 const payrollKey = (companyId: string | null | undefined, suffix: string) =>
     `sii-erp:payroll:${companyId ?? 'sin-empresa'}:${suffix}`;
-
-export interface StoredPayroll {
-    period: string;
-    calculatedAt: string;
-    payslips: Payslip[];
-}
 
 const storage = (): Storage | null => {
     try {
@@ -120,22 +196,8 @@ const storage = (): Storage | null => {
     }
 };
 
-export function loadStoredPayroll(companyId: string | null | undefined, period: string): StoredPayroll | null {
-    const raw = storage()?.getItem(payrollKey(companyId, period));
-    if (!raw) return null;
-    try {
-        const parsed = JSON.parse(raw) as StoredPayroll;
-        return Array.isArray(parsed?.payslips) ? parsed : null;
-    } catch {
-        return null;
-    }
-}
-
-export function saveStoredPayroll(companyId: string | null | undefined, period: string, payslips: Payslip[]): StoredPayroll {
-    const record: StoredPayroll = { period, calculatedAt: new Date().toISOString(), payslips };
-    storage()?.setItem(payrollKey(companyId, period), JSON.stringify(record));
+export function saveLastPayrollPeriod(companyId: string | null | undefined, period: string): void {
     storage()?.setItem(payrollKey(companyId, 'ultimo-periodo'), period);
-    return record;
 }
 
 export function loadLastPayrollPeriod(companyId: string | null | undefined): string | null {

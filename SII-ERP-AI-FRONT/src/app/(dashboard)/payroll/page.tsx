@@ -6,7 +6,9 @@ import {
     CalendarPlus,
     Download,
     Lock,
+    Pencil,
     Receipt,
+    UserPlus,
     Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -20,13 +22,14 @@ import { EmptyState, ErrorState, TableSkeleton } from '@/features/accounting/com
 import { formatCLP } from '@/lib/formatters';
 import {
     loadLastPayrollPeriod,
-    loadStoredPayroll,
-    saveStoredPayroll,
+    saveLastPayrollPeriod,
     usePayroll,
+    usePayslips,
     type PayrollPeriodRecord,
-    type Payslip,
 } from '@/features/payroll/hooks/usePayroll';
+import { EmployeeFormDialog } from '@/features/payroll/components/EmployeeFormDialog';
 import { useAuthStore } from '@/features/auth/stores/auth.store';
+import { apiErrorMessage } from '@/lib/api-errors';
 
 const currentPeriod = () => {
     const now = new Date();
@@ -43,21 +46,16 @@ const periodLabel = (period: string) => {
 
 export default function PayrollPage() {
     const [period, setPeriod] = useState(currentPeriod);
-    const [payslips, setPayslips] = useState<Payslip[] | null>(null);
-    const [calculatedAt, setCalculatedAt] = useState<string | null>(null);
     const companyId = useAuthStore((state) => state.companyId);
+    // F39: null = cerrado, 'new' = alta, número = edición de ese empleado.
+    const [employeeDialog, setEmployeeDialog] = useState<number | 'new' | null>(null);
 
-    // F36: al volver se muestra el último período trabajado y su nómina calculada.
+    // F36: al volver se muestra el último período trabajado y, desde el backend
+    // (GET /payroll/payslips), su nómina calculada.
     useEffect(() => {
         const last = loadLastPayrollPeriod(companyId);
         if (last) setPeriod(last);
     }, [companyId]);
-
-    useEffect(() => {
-        const stored = loadStoredPayroll(companyId, period);
-        setPayslips(stored?.payslips ?? null);
-        setCalculatedAt(stored?.calculatedAt ?? null);
-    }, [companyId, period]);
     const [openedPeriod, setOpenedPeriod] = useState<PayrollPeriodRecord | null>(null);
     const [periodError, setPeriodError] = useState<string | null>(null);
 
@@ -72,6 +70,8 @@ export default function PayrollPage() {
         calculatePayroll,
         exportPrevired,
     } = usePayroll();
+    const payslipsQuery = usePayslips(year, month);
+    const payslips = payslipsQuery.data && payslipsQuery.data.length > 0 ? payslipsQuery.data : null;
 
     const totalBase = useMemo(
         () => employees.reduce((sum, employee) => sum + Number(employee.base ?? 0), 0),
@@ -120,16 +120,13 @@ export default function PayrollPage() {
     const handleCalculate = async () => {
         try {
             const result = await calculatePayroll.mutateAsync({ year, month });
-            const stored = saveStoredPayroll(companyId, period, result);
-            setPayslips(result);
-            setCalculatedAt(stored.calculatedAt);
+            saveLastPayrollPeriod(companyId, period);
             toast.success(`Nómina de ${periodLabel(period)} calculada`, {
                 description: result.length === 1 ? '1 liquidación generada.' : `${result.length} liquidaciones generadas.`,
             });
         } catch (mutationError) {
             toast.error('No se pudo calcular la nómina', {
-                description:
-                    mutationError instanceof Error ? mutationError.message : undefined,
+                description: apiErrorMessage(mutationError),
             });
         }
     };
@@ -163,6 +160,7 @@ export default function PayrollPage() {
                             value={period}
                             onChange={(event) => {
                                 setPeriod(event.target.value);
+                                if (event.target.value) saveLastPayrollPeriod(companyId, event.target.value);
                                 setOpenedPeriod(null);
                                 setPeriodError(null);
                             }}
@@ -318,14 +316,24 @@ export default function PayrollPage() {
                         <EmptyState
                             icon={Users}
                             title="No hay empleados registrados"
-                            description="Cuando la empresa tenga empleados con contrato vigente aparecerán acá con su AFP y sistema de salud."
+                            description="Registra a los trabajadores con su sueldo base, AFP y sistema de salud para calcular la nómina."
+                            action={
+                                <Button onClick={() => setEmployeeDialog('new')}>
+                                    <UserPlus aria-hidden="true" className="mr-2 h-4 w-4" />
+                                    Registrar el primer empleado
+                                </Button>
+                            }
                         />
                     ) : (
                         <Card>
-                            <CardHeader>
+                            <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
                                 <CardTitle className="text-base font-semibold">
-                                    Detalle de nómina — {periodLabel(period)}
+                                    Empleados — {periodLabel(period)}
                                 </CardTitle>
+                                <Button size="sm" variant="outline" onClick={() => setEmployeeDialog('new')}>
+                                    <UserPlus aria-hidden="true" className="mr-2 h-4 w-4" />
+                                    Nuevo empleado
+                                </Button>
                             </CardHeader>
                             <CardContent className="p-0">
                                 <div className="overflow-x-auto">
@@ -336,6 +344,9 @@ export default function PayrollPage() {
                                                 <TableHead>RUT</TableHead>
                                                 <TableHead>Instituciones</TableHead>
                                                 <TableHead className="text-right">Sueldo base</TableHead>
+                                                <TableHead className="w-12">
+                                                    <span className="sr-only">Acciones</span>
+                                                </TableHead>
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
@@ -356,6 +367,16 @@ export default function PayrollPage() {
                                                     <TableCell className="text-right font-mono tabular-nums">
                                                         {formatCLP(Number(employee.base ?? 0))}
                                                     </TableCell>
+                                                    <TableCell>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            aria-label={`Editar a ${employee.name}`}
+                                                            onClick={() => setEmployeeDialog(employee.id)}
+                                                        >
+                                                            <Pencil aria-hidden="true" className="h-4 w-4" />
+                                                        </Button>
+                                                    </TableCell>
                                                 </TableRow>
                                             ))}
                                         </TableBody>
@@ -366,21 +387,15 @@ export default function PayrollPage() {
                     )}
 
                     {payslips && payslips.length > 0 ? (
-                        <Card>
+                        <Card data-testid="liquidaciones-calculadas">
                             <CardHeader>
                                 <CardTitle className="text-base font-semibold">
                                     Liquidaciones calculadas — {periodLabel(period)}
                                 </CardTitle>
-                                {calculatedAt ? (
-                                    <p className="text-xs text-muted-foreground" data-testid="nomina-calculada-el">
-                                        Calculada el{' '}
-                                        {new Intl.DateTimeFormat('es-CL', {
-                                            dateStyle: 'short',
-                                            timeStyle: 'short',
-                                        }).format(new Date(calculatedAt))}{' '}
-                                        · Vuelve a calcular si cambiaron los empleados o sus sueldos.
-                                    </p>
-                                ) : null}
+                                <p className="text-xs text-muted-foreground" data-testid="nomina-calculada">
+                                    Última liquidación guardada de cada empleado · Vuelve a calcular si
+                                    cambiaron los empleados o sus sueldos.
+                                </p>
                             </CardHeader>
                             <CardContent className="p-0">
                                 <div className="overflow-x-auto">
@@ -422,7 +437,13 @@ export default function PayrollPage() {
                         </Card>
                     ) : null}
 
-                    {!payslips ? (
+                    {payslipsQuery.error ? (
+                        <ErrorState
+                            message={apiErrorMessage(payslipsQuery.error)}
+                            onRetry={() => payslipsQuery.refetch()}
+                            retrying={payslipsQuery.isFetching}
+                        />
+                    ) : !payslips && !payslipsQuery.isLoading ? (
                         <div className="flex items-start gap-2 rounded-lg border border-warning-subtle-foreground/30 bg-warning-subtle p-3 text-sm text-warning-subtle-foreground">
                             <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
                             <p>
@@ -433,6 +454,12 @@ export default function PayrollPage() {
                     ) : null}
                 </>
             )}
+
+            <EmployeeFormDialog
+                open={employeeDialog !== null}
+                employeeId={typeof employeeDialog === 'number' ? employeeDialog : null}
+                onClose={() => setEmployeeDialog(null)}
+            />
         </div>
     );
 }

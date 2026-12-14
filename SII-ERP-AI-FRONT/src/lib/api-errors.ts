@@ -16,6 +16,26 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
     PAYMENT_INVALID_AMOUNT: 'El monto del pago debe ser mayor que cero.',
     // SII (F35-back)
     SII_TOKEN_MISSING: 'Falta conectar la empresa con el SII (certificado o token). Configúralo antes de continuar.',
+    // Reclasificación de 4299/5299 (H3, /accounting/reclassifications)
+    RECLASSIFICATION_PERIOD_CLOSED: 'El período contable de esa fecha está cerrado: elige una fecha de un período abierto.',
+    RECLASSIFICATION_EXCEEDS_PENDING: 'El monto supera lo pendiente de reclasificar de ese movimiento.',
+    RECLASSIFICATION_INVALID_AMOUNT: 'El monto a reclasificar debe ser mayor que cero.',
+    RECLASSIFICATION_INVALID_TARGET: 'Elige una cuenta destino activa del plan de cuentas (no otra cuenta por clasificar).',
+    RECLASSIFICATION_NOT_PENDING: 'Ese movimiento ya no tiene saldo pendiente de reclasificar.',
+    RECLASSIFICATION_NOT_REVERSIBLE: 'Ese asiento no es una reclasificación vigente: no se puede reversar.',
+    // Certificado digital y envío al SII (D8, /onboarding)
+    CERTIFICATE_INVALID_FILE: 'El archivo no es un certificado .p12 o .pfx válido.',
+    CERTIFICATE_PASSWORD_REQUIRED: 'Ingresa la contraseña del certificado.',
+    CERTIFICATE_WRONG_PASSWORD: 'La contraseña del certificado es incorrecta.',
+    CERTIFICATE_EXPIRED: 'El certificado está vencido: renuévalo con tu proveedor y vuelve a cargarlo.',
+    CERTIFICATE_NOT_YET_VALID: 'El certificado todavía no está vigente.',
+    CERTIFICATE_RUT_UNREADABLE: 'No se pudo leer el RUT del titular en el certificado.',
+    CERTIFICATE_HOLDER_NOT_NATURAL_PERSON: 'El certificado debe ser de una persona natural (representante legal o firmante autorizado), no de otra empresa.',
+    CERTIFICATE_NOT_FOUND: 'La empresa todavía no tiene un certificado digital cargado.',
+    CERTIFICATE_STORED_UNREADABLE: 'No se pudo abrir el certificado guardado: vuelve a cargarlo.',
+    SII_SENDER_NOT_AUTHORIZED: 'El SII rechazó el envío: el firmante del certificado no está autorizado para enviar documentos de esta empresa.',
+    SII_COMPANY_NOT_AUTHORIZED: 'El SII rechazó el envío: la empresa no está autorizada para emitir documentos electrónicos.',
+    SII_UPLOAD_REJECTED: 'El SII rechazó el envío del documento.',
     // Generales
     RATE_LIMITED: 'Demasiadas solicitudes seguidas. Espera un momento e inténtalo de nuevo.',
     INSUFFICIENT_DATA: 'No hay datos suficientes para calcular este resultado.',
