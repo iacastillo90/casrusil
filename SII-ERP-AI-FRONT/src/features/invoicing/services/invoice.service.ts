@@ -1,6 +1,7 @@
 import api from '@/lib/axios';
 import { useAuthStore } from '@/features/auth/stores/auth.store';
 import type { Invoice } from '../types/invoice.types';
+import { siiStatusOf } from '@/lib/status-labels';
 
 export interface InvoiceListParams {
     page?: number;
@@ -25,6 +26,8 @@ interface InvoiceApiDto {
     businessName: string;
     date: string;
     dueDate?: string;
+    /** CONTADO, DOCUMENTO o PLAZO_LEGAL_30_DIAS (B33, H1). */
+    dueDateSource?: string | null;
     netAmount: number;
     taxAmount: number;
     totalAmount: number;
@@ -37,21 +40,6 @@ interface InvoiceApiDto {
     /** PENDIENTE / ENVIADO / … (ciclo del DTE propio). */
     dteStatus?: string | null;
 }
-
-/**
- * Estado que se muestra del documento (F18): un documento importado del RCV
- * ya está en el SII y no está "pendiente de envío".
- */
-const displayStatusOf = (dto: InvoiceApiDto, ownEmission: boolean): string => {
-    if (!ownEmission) {
-        return dto.origin === 'MANUAL_IMPORT' ? 'IMPORTED' : 'IMPORTED_SII';
-    }
-    const dte = (dto.dteStatus ?? '').toUpperCase();
-    if (dte === 'ENVIADO' || dte === 'SENT') return 'SENT';
-    if (dte === 'ACEPTADO' || dte === 'ACCEPTED') return 'ACCEPTED';
-    if (dte === 'RECHAZADO' || dte === 'REJECTED') return 'REJECTED';
-    return dto.status;
-};
 
 interface InvoiceLineApiDto {
     lineNumber?: number;
@@ -238,9 +226,31 @@ const ownRutOr = (rut: string | null | undefined, own: OwnCompany): string =>
  * empresa.</li>
  * </ul>
  */
+export interface SaleCounterpartySource {
+    businessName?: string | null;
+    receiverName?: string | null;
+    origin?: string | null;
+    ownEmission?: boolean;
+}
+
+/**
+ * Razón social del cliente de una venta (F41). En un documento emitido aquí
+ * `businessName` es la propia empresa y el cliente viene en `receiverName`; en
+ * uno importado del RCV `businessName` es el cliente. Nunca devuelve la razón
+ * social de la empresa de la sesión.
+ */
+export const saleCounterpartyName = (dto: SaleCounterpartySource, ownName = ''): string => {
+    const receiverName = (dto.receiverName ?? '').trim();
+    if (receiverName) return receiverName;
+    const businessName = (dto.businessName ?? '').trim();
+    const ownEmission = dto.ownEmission ?? dto.origin === 'DTE_EMISSION';
+    if (!businessName || ownEmission) return '';
+    if (ownName && businessName.toLowerCase() === ownName.trim().toLowerCase()) return '';
+    return businessName;
+};
+
 const resolveParties = (dto: InvoiceApiDto, own: OwnCompany) => {
     const businessName = (dto.businessName ?? '').trim();
-    const receiverName = (dto.receiverName ?? '').trim();
 
     if (dto.transactionType === 'PURCHASE') {
         const issuerRut = dto.issuerRut === RUT_PROPIO_PLACEHOLDER ? '' : dto.issuerRut;
@@ -254,12 +264,10 @@ const resolveParties = (dto: InvoiceApiDto, own: OwnCompany) => {
         };
     }
 
-    const recipientName =
-        receiverName ||
-        (businessName && businessName.toLowerCase() !== own.name.toLowerCase() ? businessName : '');
+    const recipientName = saleCounterpartyName(dto, own.name);
     return {
         issuerRut: ownRutOr(dto.issuerRut, own),
-        issuerName: own.name || (receiverName ? businessName : ''),
+        issuerName: own.name || ((dto.receiverName ?? '').trim() ? businessName : ''),
         recipientRut: dto.receiverRut === RUT_PROPIO_PLACEHOLDER ? '' : dto.receiverRut,
         recipientName,
         counterpartyRut: dto.receiverRut === RUT_PROPIO_PLACEHOLDER ? '' : dto.receiverRut,
@@ -273,7 +281,7 @@ const mapInvoice = (dto: InvoiceApiDto, own: OwnCompany = getOwnCompany()): Invo
     id: dto.id,
     folio: dto.folio,
     status: dto.status,
-    displayStatus: displayStatusOf(dto, ownEmission),
+    displayStatus: siiStatusOf({ origin: dto.origin, dteStatus: dto.dteStatus, ownEmission }),
     origin: dto.origin ?? undefined,
     ownEmission,
     dteStatus: dto.dteStatus ?? undefined,
@@ -290,6 +298,7 @@ const mapInvoice = (dto: InvoiceApiDto, own: OwnCompany = getOwnCompany()): Invo
     totalAmount: dto.totalAmount,
     issueDate: dto.date,
     dueDate: dto.dueDate,
+    dueDateSource: dto.dueDateSource ?? undefined,
     transactionType: dto.transactionType,
     };
 };

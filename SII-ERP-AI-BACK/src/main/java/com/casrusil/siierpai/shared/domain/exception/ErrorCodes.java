@@ -37,6 +37,20 @@ public final class ErrorCodes {
     /** La empresa no tiene sesión (token) con el SII: falta autenticarse con el certificado. */
     public static final String SII_TOKEN_MISSING = "SII_TOKEN_MISSING";
 
+    // Reclasificación de 4299 Ingresos por clasificar / 5299 Gastos por clasificar (H3)
+    /** La fecha del asiento de reclasificación cae en un período cerrado. */
+    public static final String RECLASSIFICATION_PERIOD_CLOSED = "RECLASSIFICATION_PERIOD_CLOSED";
+    /** El monto a reclasificar supera lo pendiente del movimiento. */
+    public static final String RECLASSIFICATION_EXCEEDS_PENDING = "RECLASSIFICATION_EXCEEDS_PENDING";
+    /** Monto nulo, cero o negativo. */
+    public static final String RECLASSIFICATION_INVALID_AMOUNT = "RECLASSIFICATION_INVALID_AMOUNT";
+    /** La cuenta destino no existe en la empresa, está inactiva o es una cuenta "por clasificar". */
+    public static final String RECLASSIFICATION_INVALID_TARGET = "RECLASSIFICATION_INVALID_TARGET";
+    /** El asiento no tiene saldo pendiente en 4299/5299 (o ya se reclasificó entero). */
+    public static final String RECLASSIFICATION_NOT_PENDING = "RECLASSIFICATION_NOT_PENDING";
+    /** Se pidió reversar algo que no es una reclasificación vigente. */
+    public static final String RECLASSIFICATION_NOT_REVERSIBLE = "RECLASSIFICATION_NOT_REVERSIBLE";
+
     // Empresa
     public static final String COMPANY_NOT_FOUND = "COMPANY_NOT_FOUND";
 

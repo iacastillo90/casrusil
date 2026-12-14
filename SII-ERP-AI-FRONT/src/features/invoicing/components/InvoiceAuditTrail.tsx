@@ -3,6 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { History, User } from "lucide-react";
 import { formatDate } from "@/lib/formatters";
 import type { AuditTrailEntry } from "@/features/accounting/services/accounting.service";
+import { auditActionLabel, auditDetailLabel } from "@/lib/status-labels";
 
 interface InvoiceAuditTrailProps {
     auditTrail?: AuditTrailEntry[];
@@ -35,8 +36,8 @@ export function InvoiceAuditTrail({ auditTrail, isLoading }: InvoiceAuditTrailPr
                             <span className="absolute -left-[31px] flex h-6 w-6 items-center justify-center rounded-full bg-indigo-100 text-indigo-600">
                                 <History className="h-3.5 w-3.5" />
                             </span>
-                            <p className="font-medium">{event.action}</p>
-                            {event.detail && <p className="text-sm text-muted-foreground">{event.detail}</p>}
+                            <p className="font-medium">{auditActionLabel(event.action)}</p>
+                            {event.detail && <p className="text-sm text-muted-foreground">{auditDetailLabel(event.detail)}</p>}
                             <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
                                 <span className="flex items-center gap-1">
                                     <User className="h-3 w-3" /> {event.user}

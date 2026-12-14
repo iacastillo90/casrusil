@@ -1,5 +1,6 @@
 'use client';
 
+import { apiErrorMessage } from '@/lib/api-errors';
 import { CheckCircle2, AlertTriangle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -29,7 +30,7 @@ export function SiiMirrorTable({
     isRetrying = false,
 }: SiiMirrorTableProps) {
     if (error) {
-        return <ErrorState message={error.message} onRetry={onRetry} retrying={isRetrying} />;
+        return <ErrorState message={apiErrorMessage(error)} onRetry={onRetry} retrying={isRetrying} />;
     }
 
     if (isLoading) {

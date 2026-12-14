@@ -1,0 +1,56 @@
+# Dependabot: escaneo y actualización semanal de dependencias (H10 de coordinacion/DEUDA-TECNICA.md).
+# Los PR de versión apuntan a integracion (nadie toca main). Las actualizaciones menores y de
+# parche van agrupadas en un solo PR por ecosistema; las mayores, en otro grupo aparte, porque
+# suelen pedir cambios de código (ver D6).
+# Nota: los PR de *seguridad* de Dependabot (alertas de CVE) siempre se abren contra la rama
+# por omisión del repo; target-branch solo aplica a las actualizaciones de versión.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /SII-ERP-AI-BACK
+    target-branch: integracion
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Santiago
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps-back)"
+    groups:
+      back-menores:
+        update-types: [minor, patch]
+      back-mayores:
+        update-types: [major]
+
+  - package-ecosystem: npm
+    directory: /SII-ERP-AI-FRONT
+    target-branch: integracion
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Santiago
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps-front)"
+    groups:
+      front-menores:
+        update-types: [minor, patch]
+      front-mayores:
+        update-types: [major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: integracion
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Santiago
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps-ci)"
+    groups:
+      actions:
+        patterns: ["*"]

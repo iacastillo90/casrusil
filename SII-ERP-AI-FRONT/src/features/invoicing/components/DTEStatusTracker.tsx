@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { DTE_STATUS } from '@/lib/constants';
 import { formatDate } from '@/lib/formatters';
+import { auditActionLabel, auditDetailLabel, statusLabel } from '@/lib/status-labels';
 import { History, CheckCircle, Clock, XCircle, Send, FileText } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { accountingService } from '@/features/accounting/services/accounting.service';
@@ -119,9 +120,9 @@ const TimelineItem: React.FC<TimelineItemProps> = ({ entry, isLast = false }) =>
                 
                 {/* Content */}
                 <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm">{entry.action}</p>
+                    <p className="font-medium text-sm">{auditActionLabel(entry.action)}</p>
                     {entry.detail && (
-                        <p className="text-sm text-muted-foreground mt-1">{entry.detail}</p>
+                        <p className="text-sm text-muted-foreground mt-1">{auditDetailLabel(entry.detail)}</p>
                     )}
                     <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
                         <span className="flex items-center gap-1">
@@ -169,7 +170,7 @@ export const DTEStatusTracker: React.FC<DTEStatusTrackerProps> = ({ invoiceId, s
                             borderColor: `${config.color}40`,
                         }}
                     >
-                        {config.label}
+                        {statusLabel(status) || config.label}
                     </Badge>
                     
                     <p className="text-sm text-muted-foreground">

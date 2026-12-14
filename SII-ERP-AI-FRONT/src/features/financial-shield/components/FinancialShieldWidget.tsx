@@ -11,6 +11,15 @@ const statusConfig: Record<HealthStatus, { label: string; className: string; Ico
     HEALTHY: { label: 'Saludable', className: 'text-green-600', Icon: ShieldCheck },
     WARNING: { label: 'En Observación', className: 'text-amber-600', Icon: ShieldAlert },
     CRITICAL: { label: 'Crítico', className: 'text-red-600', Icon: ShieldX },
+    INSUFFICIENT_DATA: { label: 'Sin datos suficientes', className: 'text-muted-foreground', Icon: ShieldAlert },
+};
+
+/** F35: severidad del riesgo en español. */
+const SEVERITY_LABELS: Record<string, string> = {
+    LOW: 'Baja',
+    MEDIUM: 'Media',
+    HIGH: 'Alta',
+    CRITICAL: 'Crítica',
 };
 
 export const FinancialShieldWidget = () => {
@@ -38,6 +47,27 @@ export const FinancialShieldWidget = () => {
                 <CardContent>
                     <p className="text-sm text-muted-foreground">
                         No se pudo calcular la salud financiera en este momento. Inténtalo de nuevo en unos minutos.
+                    </p>
+                </CardContent>
+            </Card>
+        );
+    }
+
+    // B30: sin datos suficientes no se muestra un saldo en $0 como si fuera real.
+    if (data.dataAvailable === false || data.status === 'INSUFFICIENT_DATA') {
+        return (
+            <Card data-testid="escudo-sin-datos">
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <CardTitle className="text-base font-semibold">Escudo Financiero (IA)</CardTitle>
+                    <Badge variant="outline" className={statusConfig.INSUFFICIENT_DATA.className}>
+                        <ShieldAlert className="mr-1 h-3.5 w-3.5" />
+                        {statusConfig.INSUFFICIENT_DATA.label}
+                    </Badge>
+                </CardHeader>
+                <CardContent>
+                    <p className="text-sm text-muted-foreground">
+                        {data.message ||
+                            'Faltan saldos de caja o banco, o documentos con vencimiento, para proyectar el flujo de los próximos 30 días.'}
                     </p>
                 </CardContent>
             </Card>
@@ -72,6 +102,25 @@ export const FinancialShieldWidget = () => {
                     </div>
                 </div>
 
+                {data.currentBalance != null || data.minimumBalance30Days != null ? (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        {data.currentBalance != null ? (
+                            <div>
+                                <p className="text-xs text-muted-foreground">Saldo actual (caja y banco)</p>
+                                <p className="font-semibold">{formatCLP(data.currentBalance)}</p>
+                            </div>
+                        ) : null}
+                        {data.minimumBalance30Days != null ? (
+                            <div>
+                                <p className="text-xs text-muted-foreground">Saldo mínimo en 30 días</p>
+                                <p className="font-semibold">{formatCLP(data.minimumBalance30Days)}</p>
+                            </div>
+                        ) : null}
+                    </div>
+                ) : null}
+
+                {data.message ? <p className="text-sm text-muted-foreground">{data.message}</p> : null}
+
                 {risks.length > 0 ? (
                     <div className="space-y-1">
                         <p className="text-xs font-medium text-muted-foreground">Factores de riesgo detectados</p>
@@ -80,7 +129,7 @@ export const FinancialShieldWidget = () => {
                                 <li key={`${risk.severity}-${risk.description}`} className="flex items-start justify-between gap-2 text-sm">
                                     <span>{risk.description}</span>
                                     <Badge variant={risk.severity === 'CRITICAL' || risk.severity === 'HIGH' ? 'destructive' : 'secondary'}>
-                                        {risk.severity}
+                                        {SEVERITY_LABELS[risk.severity] ?? risk.severity}
                                     </Badge>
                                 </li>
                             ))}

@@ -12,7 +12,8 @@ import { useEffect, useState } from "react";
 import { useUiStore } from "@/stores/ui.store";
 import { cn } from "@/lib/utils";
 import { EconomicIndicatorsWidget } from "./EconomicIndicatorsWidget";
-import { ACTION_ROLES, hasRole } from "@/config/routes";
+import { ACTION_ROLES, hasRole, pageTitleFor } from "@/config/routes";
+import { usePathname } from "next/navigation";
 
 import { NotificationsMenu } from "./NotificationsMenu";
 
@@ -24,6 +25,22 @@ export function Header() {
     const [mounted, setMounted] = useState(false);
 
     const canSyncSii = hasRole(user?.role, ACTION_ROLES.SII);
+    const pathname = usePathname();
+    const pageTitle = pageTitleFor(pathname ?? '') ?? 'SII-ERP AI';
+
+    // F34: la pestaña del navegador también dice en qué página se está. El
+    // título de los metadatos del layout raíz se vuelve a aplicar al hidratar,
+    // por eso se observa el <head> y se repone el de la página.
+    useEffect(() => {
+        const desired = `${pageTitle} · SII-ERP AI`;
+        const apply = () => {
+            if (document.title !== desired) document.title = desired;
+        };
+        apply();
+        const observer = new MutationObserver(apply);
+        observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+        return () => observer.disconnect();
+    }, [pageTitle]);
 
     const syncSii = useMutation({
         mutationFn: siiService.syncSii,
@@ -66,8 +83,10 @@ export function Header() {
                 </SheetContent>
             </Sheet>
             <div className="w-full flex-1 flex items-center gap-4">
-                {/* Search or Title could go here */}
-                <h1 className="font-semibold text-lg">Dashboard</h1>
+                {/* F34: título de la página actual (el h1 es el de cada página). */}
+                <p className="font-semibold text-lg" data-testid="titulo-pagina">
+                    {pageTitle}
+                </p>
                 {/* F19: el rol que no puede sincronizar no ve el botón. */}
                 {mounted && canSyncSii ? (
                     <Button

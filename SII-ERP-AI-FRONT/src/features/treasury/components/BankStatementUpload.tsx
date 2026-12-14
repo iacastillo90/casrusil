@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { APP_ROUTES } from "@/config/routes";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, Info } from "lucide-react";
@@ -34,11 +36,17 @@ export function BankStatementUpload() {
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                    <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                <div className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+                    <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                     <p>
-                        La importación de cartolas CSV/Excel está pendiente de definición de formato.
-                        Por ahora puedes sincronizar los movimientos de los bancos que tengas conectados.
+                        Para cargar una cartola en CSV usa{" "}
+                        <Link
+                            href={APP_ROUTES.PROTECTED.TREASURY.RECONCILIATION}
+                            className="font-medium text-primary underline underline-offset-4"
+                        >
+                            Conciliación bancaria
+                        </Link>
+                        : importa los movimientos y te sugiere el asiento de cada uno.
                     </p>
                 </div>
 

@@ -113,7 +113,7 @@ public class XaiManualTest {
 
         AnomalyDetectionService anomalyService = new AnomalyDetectionService(invoiceRepo, repo) {
             @Override
-            public List<AnomalyWarning> detectAnomalies(F29Report report) {
+            public List<AnomalyWarning> detectAnomalies(CompanyId companyId, F29Report report) {
                 return Collections.emptyList();
             }
         };

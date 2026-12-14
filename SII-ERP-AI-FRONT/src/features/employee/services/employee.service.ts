@@ -2,6 +2,8 @@ import { api } from '@/lib/api';
 
 export interface Payslip {
     id: number;
+    /** Período de la liquidación (YYYY-MM). */
+    period?: string | null;
     taxableIncome: number;
     nonTaxableIncome: number;
     totalDiscounts: number;
