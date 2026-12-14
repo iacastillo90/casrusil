@@ -75,7 +75,9 @@ const invoiceFormSchema = z.object({
     lines: z.array(lineSchema).min(1, "Agrega al menos una línea"),
 });
 
-type InvoiceFormValues = z.infer<typeof invoiceFormSchema>;
+// zod 4: con z.coerce la entrada del formulario (unknown) y la salida validada (number) son tipos distintos.
+type InvoiceFormInput = z.input<typeof invoiceFormSchema>;
+type InvoiceFormValues = z.output<typeof invoiceFormSchema>;
 
 const STEPS = [
     { title: "Receptor", sub: "Tipo y cliente" },
@@ -149,7 +151,7 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
         trigger,
         watch,
         formState: { errors },
-    } = useForm<InvoiceFormValues>({
+    } = useForm<InvoiceFormInput, unknown, InvoiceFormValues>({
         resolver: zodResolver(invoiceFormSchema),
         mode: "onBlur",
         defaultValues: {

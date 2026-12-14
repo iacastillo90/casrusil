@@ -62,6 +62,9 @@ export const companyProfileSchema = z.object({
     comuna: z.string().min(2, "La comuna es requerida"),
 });
 
+/** Campos que valida y envía el formulario de perfil (el schema descarta el resto). */
+export type CompanyProfileFormValues = z.infer<typeof companyProfileSchema>;
+
 export const inviteUserSchema = z.object({
     email: z.string().email("Email inválido"),
     role: z.enum(['ADMIN', 'ACCOUNTANT', 'VIEWER']),
