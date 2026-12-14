@@ -58,6 +58,7 @@ public class InvoiceController {
         private final GetInvoiceAuditTrailUseCase getInvoiceAuditTrailUseCase;
 
         private final com.casrusil.siierpai.modules.sso.domain.port.in.ManageCompanyUseCase companyService;
+        private final com.casrusil.siierpai.modules.invoicing.application.service.InvoiceDraftService draftService;
 
         public InvoiceController(CreateInvoiceUseCase createInvoiceUseCase,
                         SearchInvoicesUseCase searchInvoicesUseCase,
@@ -65,7 +66,8 @@ public class InvoiceController {
                         ManageInvoiceUseCase manageInvoiceUseCase,
                         UpdateInvoiceUseCase updateInvoiceUseCase,
                         GetInvoiceAuditTrailUseCase getInvoiceAuditTrailUseCase,
-                        com.casrusil.siierpai.modules.sso.domain.port.in.ManageCompanyUseCase companyService) {
+                        com.casrusil.siierpai.modules.sso.domain.port.in.ManageCompanyUseCase companyService,
+                        com.casrusil.siierpai.modules.invoicing.application.service.InvoiceDraftService draftService) {
                 this.createInvoiceUseCase = createInvoiceUseCase;
                 this.searchInvoicesUseCase = searchInvoicesUseCase;
                 this.invoiceDispatchService = invoiceDispatchService;
@@ -73,17 +75,30 @@ public class InvoiceController {
                 this.updateInvoiceUseCase = updateInvoiceUseCase;
                 this.getInvoiceAuditTrailUseCase = getInvoiceAuditTrailUseCase;
                 this.companyService = companyService;
+                this.draftService = draftService;
         }
 
         @PostMapping
         public ResponseEntity<Invoice> createInvoice(@Valid @RequestBody CreateInvoiceRequest request) {
                 CompanyId companyId = CompanyContext.requireCompanyId();
+                InvoiceType type = InvoiceType.fromCode(request.tipoDte());
+                // D12: en un documento exento (34/41) todo es monto exento: neto afecto 0 e IVA 0.
+                // En los demás el neto afecto debe ser mayor que cero.
+                if (type.isExento()) {
+                        if (request.montoIva().signum() != 0) {
+                                throw new com.casrusil.siierpai.modules.invoicing.domain.exception.InvalidInvoiceException(
+                                                "Un documento exento no lleva IVA");
+                        }
+                } else if (request.montoNeto().signum() <= 0) {
+                        throw new com.casrusil.siierpai.modules.invoicing.domain.exception.InvalidInvoiceException(
+                                        "El monto neto debe ser mayor a 0");
+                }
                 // P6: el emisor es SIEMPRE la empresa de la sesión. rutEmisor y razonSocialEmisor
                 // del request se ignoran (se aceptan solo por compatibilidad con el front).
                 var emisor = companyService.getCompany(companyId);
                 Invoice invoice = Invoice.create(
                                 companyId,
-                                InvoiceType.fromCode(request.tipoDte()),
+                                type,
                                 null, // El folio se asigna server-side desde el CAF correspondiente
                                 emisor.getRut(),
                                 request.rutReceptor() != null ? request.rutReceptor() : "66.666.666-6", // Fallback or
@@ -104,6 +119,13 @@ public class InvoiceController {
                         invoice = invoice.withReceiverName(request.razonSocialReceptor().trim());
                 }
 
+                if (request.draftId() != null) {
+                        // D12: "Revisar y emitir" de un borrador creado desde una cotización. Emite y
+                        // marca el borrador en la misma transacción (no se puede emitir dos veces).
+                        boolean allExempt = request.lines().stream()
+                                        .allMatch(line -> Boolean.TRUE.equals(line.exento()));
+                        return ResponseEntity.ok(draftService.emit(companyId, request.draftId(), invoice, allExempt));
+                }
                 return ResponseEntity.ok(createInvoiceUseCase.createInvoice(invoice));
         }
 
@@ -218,7 +240,7 @@ public class InvoiceController {
                         BigDecimal montoTotal,
 
                         @NotNull(message = "El monto neto es obligatorio")
-                        @DecimalMin(value = "0.0", inclusive = false, message = "El monto neto debe ser mayor a 0")
+                        @DecimalMin(value = "0.0", message = "El monto neto no puede ser negativo")
                         BigDecimal montoNeto,
 
                         @NotNull(message = "El monto IVA es obligatorio")
@@ -230,7 +252,10 @@ public class InvoiceController {
                         List<InvoiceLineRequest> lines,
 
                         @Size(max = 100, message = "Razón social del receptor máxima de 100 caracteres")
-                        String razonSocialReceptor) {
+                        String razonSocialReceptor,
+
+                        /** D12: borrador (desde cotización) que se emite con este documento. Opcional. */
+                        UUID draftId) {
         }
 
         public record InvoiceLineRequest(
@@ -245,6 +270,9 @@ public class InvoiceController {
                         BigDecimal unitPrice,
 
                         @DecimalMin(value = "0.0", inclusive = false)
-                        BigDecimal totalAmount) {
+                        BigDecimal totalAmount,
+
+                        /** D12: línea exenta de IVA (opcional; por omisión afecta). */
+                        Boolean exento) {
         }
 }

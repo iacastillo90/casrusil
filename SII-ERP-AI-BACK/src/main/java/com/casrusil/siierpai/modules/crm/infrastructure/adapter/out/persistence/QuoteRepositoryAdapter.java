@@ -45,7 +45,7 @@ public class QuoteRepositoryAdapter implements QuoteRepository {
         List<QuoteLineEntity> lineEntities = domain.getLines().stream()
                 .map(l -> new QuoteLineEntity(
                         l.getId(), l.getDescription(),
-                        l.getQuantity(), l.getUnitPrice(), l.getTotalAmount()
+                        l.getQuantity(), l.getUnitPrice(), l.getTotalAmount(), l.isExempt()
                 )).collect(Collectors.toList());
 
         return new QuoteEntity(
@@ -66,7 +66,7 @@ public class QuoteRepositoryAdapter implements QuoteRepository {
         List<QuoteLine> lines = entity.getLines().stream()
                 .map(l -> new QuoteLine(
                         l.getId(), l.getDescription(),
-                        l.getQuantity(), l.getUnitPrice()
+                        l.getQuantity(), l.getUnitPrice(), l.isExempt()
                 )).collect(Collectors.toList());
 
         return new Quote(

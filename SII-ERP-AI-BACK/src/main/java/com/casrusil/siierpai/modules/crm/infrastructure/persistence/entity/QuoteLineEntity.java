@@ -23,10 +23,19 @@ public class QuoteLineEntity {
     @Column(name = "total_amount", nullable = false)
     private BigDecimal totalAmount;
 
+    @Column(name = "exempt", nullable = false)
+    private boolean exempt;
+
     protected QuoteLineEntity() {}
 
     public QuoteLineEntity(UUID id, String description, BigDecimal quantity, BigDecimal unitPrice, BigDecimal totalAmount) {
+        this(id, description, quantity, unitPrice, totalAmount, false);
+    }
+
+    public QuoteLineEntity(UUID id, String description, BigDecimal quantity, BigDecimal unitPrice, BigDecimal totalAmount,
+            boolean exempt) {
         this.id = id;
+        this.exempt = exempt;
         this.description = description;
         this.quantity = quantity;
         this.unitPrice = unitPrice;
@@ -43,4 +52,6 @@ public class QuoteLineEntity {
     public void setUnitPrice(BigDecimal unitPrice) { this.unitPrice = unitPrice; }
     public BigDecimal getTotalAmount() { return totalAmount; }
     public void setTotalAmount(BigDecimal totalAmount) { this.totalAmount = totalAmount; }
+    public boolean isExempt() { return exempt; }
+    public void setExempt(boolean exempt) { this.exempt = exempt; }
 }
