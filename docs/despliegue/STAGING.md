@@ -68,7 +68,7 @@ Diferencias con `docker-compose.prod.yml`:
 | `SII_AMBIENTE` | `certificacion` | También alimenta el banner del front |
 | `SII_URL_*` | endpoints de `maullin.sii.cl` | Los mismos defaults del backend |
 | `SII_CERTIFICATE_PATH` / `SII_CERTIFICATE_PASSWORD` | vacíos | Certificado de respaldo compartido; en staging se deja vacío |
-| `SII_CERTIFICATE_GLOBAL_FALLBACK` | `false` | Llega con D8: cada empresa usa solo su propio certificado, nunca el global. Sin D8 el backend la ignora |
+| `SII_CERTIFICATE_GLOBAL_FALLBACK` | `false` | D8 (`sii.certificate.global-fallback`): cada empresa usa solo su propio certificado, nunca el global. También es el default del backend |
 | `SII_STATUS_*`, `SII_ESTADO_*` | los de prod | |
 | `SECURITY_COOKIE_SECURE` | `false` | `true` si staging se publica detrás de HTTPS |
 | `GEMINI_API_KEY` / `GEMINI_MODEL_NAME` | `sin-clave-staging` / `gemini-2.5-flash` | Pon tu clave solo en `.env.staging` |

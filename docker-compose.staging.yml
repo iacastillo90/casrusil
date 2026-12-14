@@ -144,13 +144,12 @@ services:
       SII_URL_QUERY_EST_DTE: ${SII_URL_QUERY_EST_DTE:-https://maullin.sii.cl/DTEWS/QueryEstDte.jws}
       # Sin certificado por defecto: vacío desactiva el respaldo compartido y obliga a
       # que cada empresa suba el suyo en /onboarding, que es lo que se quiere probar.
-      # (Con vacío, TokenRefreshScheduler deja un error por empresa en el log cada 55
-      # min; es ruido esperado, ver coordinacion/STAGING.md.)
+      # TokenRefreshScheduler salta las empresas sin certificado propio (D8).
       SII_CERTIFICATE_PATH: ${SII_CERTIFICATE_PATH:-}
       SII_CERTIFICATE_PASSWORD: ${SII_CERTIFICATE_PASSWORD:-}
-      # D8: false = cada empresa usa SOLO su propio certificado (el cargado en
-      # /onboarding); nunca el certificado global de SII_CERTIFICATE_PATH. Sin D8
-      # integrado, el backend ignora esta variable.
+      # D8 (sii.certificate.global-fallback): false = cada empresa usa SOLO su propio
+      # certificado (el cargado en /onboarding), nunca el global de SII_CERTIFICATE_PATH.
+      # El backend ya trae false por omisión; aquí queda explícito.
       SII_CERTIFICATE_GLOBAL_FALLBACK: ${SII_CERTIFICATE_GLOBAL_FALLBACK:-false}
       SII_STATUS_POLL_ENABLED: ${SII_STATUS_POLL_ENABLED:-true}
       SII_STATUS_POLL_INTERVAL_MS: ${SII_STATUS_POLL_INTERVAL_MS:-1800000}

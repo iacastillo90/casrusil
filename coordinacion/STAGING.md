@@ -17,7 +17,7 @@ conseguir y hacer el dueño para que las otras tres se puedan verificar.
 | Página | Qué necesita | ¿Lo trae la pila? | Qué falta (lo pone el dueño) |
 |---|---|---|---|
 | `/documents` | MinIO | **Sí** (bucket creado al arrancar) | Nada. Ya se puede verificar en staging |
-| `/onboarding` | Certificado `.p12` de la empresa o de una persona natural que la representa o firma por ella (con D8) | No | El `.p12` y su contraseña (paso 1). Ver el paso 2 sobre el RUT |
+| `/onboarding` | Certificado `.p12` de la empresa o de una persona natural que la representa o firma por ella (D8) | No | El `.p12` y su contraseña (paso 1). Ver el paso 2 sobre el RUT |
 | `/accounting/audit` | Token SII de la empresa y salida a `maullin.sii.cl` | La salida sí, el token no | El certificado cargado en `/onboarding` y una sincronización (paso 6) |
 | `/sii/audit` | Lo mismo que `/accounting/audit` (los dos llaman a `GET /accounting/audit/sii-mirror`) | Ídem | Ídem |
 
@@ -34,13 +34,11 @@ ya no es un error crudo, pero no prueba la comparación.
    `SERIALNUMBER` del sujeto o la extensión chilena `1.3.6.1.4.1.8321.1`).
 
 2. **RUT del certificado.** Un certificado de firma siempre es de una persona natural.
-   - **Con D8 integrado:** `/onboarding` acepta el `.p12` de una persona natural
-     (representante legal o firmante autorizado) para una persona jurídica (SpA,
-     Ltda., S.A.). Con `SII_CERTIFICATE_GLOBAL_FALLBACK=false` (default de esta pila),
-     cada empresa usa solo su propio certificado y nunca el global.
-   - **Antes de D8:** `CompanyCertificateService` exige que el RUT del titular sea
-     igual al de la empresa, así que solo se puede completar con una empresa
-     individual (persona natural con giro) registrada con ese mismo RUT.
+   Desde D8 (PR 79, integrado en `cf870f2`), `/onboarding` acepta el `.p12` de una
+   persona natural (representante legal o firmante autorizado) para una persona
+   jurídica (SpA, Ltda., S.A.), y también el de una empresa individual con su mismo
+   RUT. Con `SII_CERTIFICATE_GLOBAL_FALLBACK=false` (fijado en esta pila y default del
+   backend) cada empresa usa solo su propio certificado y nunca el global.
 
 3. **Empresa postulada al ambiente de certificación del SII**, con la persona del
    certificado como usuario autorizado. Se hace en sii.cl, en Factura electrónica →
@@ -76,9 +74,8 @@ docker compose -f docker-compose.staging.yml --env-file .env.staging ps
 # Espera a que los 5 servicios digan "healthy" (el backend tarda 1 a 2 minutos).
 ```
 
-3. Abre `http://127.0.0.1:3100/register`. Registra la empresa con su RUT y un ADMIN
-   (antes de D8, con **el RUT del titular del certificado**; ver el paso 2 de arriba). El formulario lleva a
-   `/onboarding`.
+3. Abre `http://127.0.0.1:3100/register`. Registra la empresa con su RUT y un ADMIN.
+   El formulario lleva a `/onboarding`.
 4. En `/onboarding` completa razón social, giro, acteco y comuna.
 5. En el paso del certificado sube el `.p12` y su contraseña. **Esperado:** se muestra
    el RUT del titular y la fecha de vencimiento. La contraseña no queda en el
@@ -102,9 +99,9 @@ docker compose -f docker-compose.staging.yml --env-file .env.staging ps
 7. Abre `/accounting/audit` y `/sii/audit` con un período que tenga documentos en el
    RCV de certificación. **Esperado:** la tabla compara SII contra ERP en lugar del
    409 `SII_TOKEN_MISSING`. → las dos páginas pasan de ❔ a verificables.
-8. **El token dura alrededor de una hora.** Con D8 integrado, `TokenRefreshScheduler`
-   (cada 55 min) lo renueva con el certificado de la empresa. Antes de D8 no lo hace:
-   si las auditorías vuelven a dar 409, repite el paso 6.
+8. **El token dura alrededor de una hora.** `TokenRefreshScheduler` (cada 55 min)
+   lo renueva con el certificado de la empresa (D8). Si las auditorías vuelven a dar
+   409, repite el paso 6.
 9. `/documents`: sube un PDF. **Esperado:** aparece en la lista y en la consola de
    MinIO (`http://127.0.0.1:9101`, usuario `MINIO_ACCESS_KEY`, contraseña
    `MINIO_SECRET_KEY`), bucket `sii-erp-documents`.
@@ -115,16 +112,19 @@ Para apagar: `docker compose -f docker-compose.staging.yml --env-file .env.stagi
 ## Lo que se comprobó en la nube (2026-12-14)
 
 En el contenedor del hilo D5, con Docker y las imágenes de Docker Hub, sobre
-`integracion` en `ef4443f`:
+`integracion` en `ef4443f`, y repetido el mismo día sobre `cf870f2` (con D8):
 
 - Los cinco servicios quedan `healthy`: Postgres 16 con pgvector, Redis 7 con
   contraseña, MinIO (`chainguard/minio`), backend y front.
-- Flyway aplica V1 a V19 sobre una base vacía; `ddl-auto=validate` pasa.
+- Flyway aplica V1 a V24 sobre una base vacía; `ddl-auto=validate` pasa.
 - `/login` responde 200; registro y login por `/api/v1` del front responden 200 y la
   cookie `access_token` llega.
 - `GET /api/v1/sii/status` → `environment: certificacion`.
 - `GET /api/v1/accounting/audit/sii-mirror` → 409 `SII_TOKEN_MISSING` (sin certificado, esperado).
 - Subir un certificado vacío → 400 "El archivo del certificado está vacío".
+- Con D8: `POST /api/v1/sii/sync` sin certificado → `success:false` con el mensaje en
+  español "La empresa no tiene certificado digital cargado. Súbelo en Onboarding…", y
+  el backend recibe `SII_CERTIFICATE_GLOBAL_FALLBACK=false`.
 - MinIO: el backend creó el bucket `sii-erp-documents`; la consola responde en 127.0.0.1.
 - `/documents` por API: `POST /api/v1/dms` con un PDF responde 200, el documento aparece en
   `GET /api/v1/dms` y el archivo queda en MinIO bajo el prefijo del id de la empresa.
@@ -139,17 +139,9 @@ certificado real.
 
 ## Dependencias anotadas (fuera de D5)
 
-- **Backend, certificado (D8):** aceptar el certificado de una persona natural que
-  representa o firma por una persona jurídica, y `SII_CERTIFICATE_GLOBAL_FALLBACK`
-  para que cada empresa use solo su certificado. La pila de staging ya trae la
-  variable en `false`; sin D8, `/onboarding` solo se completa con una empresa individual.
-- **Backend, token (lo resuelve D8, PR 79):** antes de D8, `TokenRefreshScheduler`
-  solo usa el certificado global y no renueva el token con el de cada empresa. Con D8
-  usa `SiiCertificateProvider` (certificado de cada empresa) y respeta
-  `SII_CERTIFICATE_GLOBAL_FALLBACK=false`.
-- **Backend, mensajes:** `POST /sii/sync` sin certificado responde 200 con
-  `success:false` y el texto en inglés "No SII certificate found for company …"
-  (resto de F35).
+- **Resuelto por D8 (PR 79):** certificado del representante o firmante para una
+  persona jurídica, `SII_CERTIFICATE_GLOBAL_FALLBACK` (false) y `TokenRefreshScheduler`
+  con el certificado de cada empresa (`SiiCertificateProvider`).
 - **Backend, estado:** `GET /sii/status` informa un `lastSync` con la hora actual
   aunque la empresa nunca sincronizó (módulos en `PENDING`).
 - **Perfil `staging`:** no existe `application-staging.properties`. La pila usa
