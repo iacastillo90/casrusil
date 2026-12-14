@@ -184,3 +184,10 @@ Spring Boot 3.4.13 · Spring Framework 6.2.15 · Spring Security 6.4.13 · Tomca
 |---|---|---|---|---|---|---|
 | V5-01 | `treasury/application/service/TreasuryAiPredictorServiceImpl.java` (`paymentsByInvoice`) | rendimiento | Lee todos los asientos de la empresa en cada proyección para sumar los pagos (`PAYMENT`). Cambiar a una consulta filtrada por `reference_type = 'PAYMENT'` si el volumen crece | bajo | S | pendiente |
 | V5-02 | `compliance/application/service/AcuseReciboAlertService.java` | rendimiento | Lee todas las facturas de la empresa en cada consulta de `/compliance`. Cambiar a una consulta de compras con emisión en los últimos 8 días si el volumen crece | bajo | S | pendiente |
+
+## Anotado en la ronda v6 → v7 (2026-12-13)
+
+| id | dónde | tipo | qué | riesgo | esfuerzo | estado |
+|---|---|---|---|---|---|---|
+| H08-a | `SII-ERP-AI-BACK` langchain4j 0.35.0 | h) dependencia | Opción (a) de H08: subir langchain4j a una versión que traiga Tika 3.2.2 o superior, en vez de forzar Tika por constraint. Iván aprobó la opción (b) en el PR 75 (D2); la (a) queda como deuda y **no se lanza ahora** (decisión del dueño, 2026-12-13). | medio | M | pendiente |
+| IA-01 | `SII-ERP-AI-BACK` `CashFlowProjectionService.projectCashFlow` | b) dato vacío | Devolvía una proyección vacía y la usa `FinancialContextBuilder` (contexto de la IA). Lo corrige H6 (`fix/proyeccion-ia`, PR 73). | medio | S | en curso |
