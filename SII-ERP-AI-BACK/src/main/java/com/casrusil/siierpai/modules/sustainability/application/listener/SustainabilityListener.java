@@ -22,8 +22,8 @@ import java.util.Optional;
  * 🌿 FERRARI ENGINE: Listener que calcula el impacto ambiental en tiempo real.
  * 
  * <p>
- * Este listener se ejecuta en paralelo con {@code InvoiceAccountingListener}
- * y {@code PartnerLedgerListener}, utilizando Virtual Threads para no bloquear
+ * Este listener se ejecuta en paralelo con {@code InvoiceAccountingListener},
+ * utilizando Virtual Threads para no bloquear
  * el flujo principal de importación.
  * 
  * <h2>Flujo de Ejecución:</h2>

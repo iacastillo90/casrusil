@@ -20,9 +20,9 @@ Archivos bloqueados (presentes en PRs abiertos #32, #33, #34, #35 y #36 al empez
 
 | id | archivo:línea | tipo | descripción | riesgo | esfuerzo | estado |
 |---|---|---|---|---|---|---|
-| A01 | `accounting/application/listener/ChargingEventListener.java:63` | a) TODO/stub | Costo kWh fijo en código (ver f) | medio | M | requiere decisión |
-| A02 | `accounting/application/listener/ChargingEventListener.java:67` | a) TODO/stub | CompanyId por defecto en asientos de carga: debe venir del evento/contexto | alto | M | requiere decisión |
-| A03 | `accounting/application/listener/PartnerLedgerListener.java:74` | a) TODO/stub | Listener no actualiza cache/BD del libro de socios | medio | M | pendiente |
+| A01 | `accounting/application/listener/ChargingEventListener.java:63` | a) TODO/stub | Costo kWh fijo en código (ver f) | medio | M | corregida (D11: sin costo configurado va a la DLQ) |
+| A02 | `accounting/application/listener/ChargingEventListener.java:67` | a) TODO/stub | CompanyId por defecto en asientos de carga: debe venir del evento/contexto | alto | M | corregida (C7/P6: empresa del evento; sin empresa, DLQ) |
+| A03 | `accounting/application/listener/PartnerLedgerListener.java:74` | a) TODO/stub | Listener no actualiza cache/BD del libro de socios | medio | M | corregida (D11: listener muerto eliminado; el libro se calcula desde los asientos) |
 | A04 | `accounting/application/service/CashFlowProjectionService.java:29` | a) TODO/stub | TODO: NUEVO: Obtiene el flujo de caja diario REAL para un mes específico. | bajo | M | pendiente |
 | A05 | `accounting/application/service/WeeklyReportService.java:53` | a) TODO/stub | Comentario "Stub" desactualizado (el PDF ya es real con OpenPDF) | bajo | S | pendiente |
 | A06 | `accounting/domain/service/F29SenderService.java:17` | a) TODO/stub | Envío de F29 al SII simulado: respondía SUBMITTED con folio inventado | alto | S | corregida |
@@ -34,7 +34,7 @@ Archivos bloqueados (presentes en PRs abiertos #32, #33, #34, #35 y #36 al empez
 | A12 | `accounting/infrastructure/web/ReportingController.java:81` | a) TODO/stub | Email del reporte semanal no sale del usuario autenticado | bajo | S | pendiente |
 | A13 | `ai_assistant/application/tools/GridStatusTool.java:118` | a) TODO/stub | TODO: Implementación real | bajo | L | pendiente |
 | A14 | `ai_assistant/application/tools/GridStatusTool.java:132` | a) TODO/stub | TODO: Implementación real | bajo | L | pendiente |
-| A15 | `crm/application/service/CrmServiceImpl.java:64` | a) TODO/stub | Cerrar oportunidad no emite evento hacia facturación | medio | M | pendiente |
+| A15 | `crm/application/service/CrmServiceImpl.java:64` | a) TODO/stub | Cerrar oportunidad no emite evento hacia facturación | medio | M | corregida en parte (D11: emite `QuoteAcceptedEvent`; quién genera la factura requiere decisión) |
 | A16 | `energy/application/listener/OcppStatusEventListener.java:31` | a) TODO/stub | TODO: Persistir en tabla ocpp_diagnostics_audit cuando esté el repositorio JPA. | bajo | L | pendiente |
 | A17 | `energy/application/listener/OcppStatusEventListener.java:49` | a) TODO/stub | TODO: Persistir firmwareVersion en la entidad ChargingStation via repositorio JPA. | bajo | L | pendiente |
 | A18 | `energy/application/listener/SmartLoadBalancingListener.java:93` | a) TODO/stub | TODO: Implementación real | bajo | L | pendiente |
@@ -51,7 +51,7 @@ Archivos bloqueados (presentes en PRs abiertos #32, #33, #34, #35 y #36 al empez
 | A29 | `energy/infrastructure/adapter/out/OcppChargingStationControlAdapter.java:83` | a) TODO/stub | TODO: Implementación real | bajo | L | pendiente |
 | A30 | `energy/infrastructure/adapter/out/OcppChargingStationControlAdapter.java:95` | a) TODO/stub | TODO: Consultar repositorio de sesiones activas | bajo | L | pendiente |
 | A31 | `financial_shield/application/service/FinancialShieldService.java:85` | a) TODO/stub | Factores de riesgo vacíos (sin API Poder Judicial/Dicom) | bajo | L | pendiente |
-| A32 | `financial_shield/domain/service/GreenCreditScoringService.java:43` | a) TODO/stub | TODO: En el futuro, cruzar con facturas de "Energía Renovable" para sumar más | bajo | M | pendiente |
+| A32 | `financial_shield/domain/service/GreenCreditScoringService.java:43` | a) TODO/stub | TODO: En el futuro, cruzar con facturas de "Energía Renovable" para sumar más | bajo | M | corregida en parte (D11: sin puntaje ni beneficios inventados; metodología requiere decisión) |
 | A33 | `fleet/application/listener/VehicleChargingListener.java:43` | a) TODO/stub | TODO: Necesitamos mapear userId → Vehicle | bajo | L | pendiente |
 | A34 | `fleet/application/listener/VehicleChargingListener.java:73` | a) TODO/stub | TODO: Similar al método anterior, necesitamos mapear el evento al vehículo | bajo | L | pendiente |
 | A35 | `fleet/application/listener/VehicleChargingListener.java:95` | a) TODO/stub | TODO: Implementar lógica real basada en capacidad de batería del vehículo. | bajo | L | pendiente |
@@ -193,3 +193,42 @@ Spring Boot 3.4.13 · Spring Framework 6.2.15 · Spring Security 6.4.13 · Tomca
 | IA-01 | `SII-ERP-AI-BACK` `CashFlowProjectionService.projectCashFlow` | b) dato vacío | Devolvía una proyección vacía y la usa `FinancialContextBuilder` (contexto de la IA). Lo corrige H6 (`fix/proyeccion-ia`, PR 73). | medio | S | en curso |
 | D4-01 | `invoicing/infrastructure/persistence/adapter/InvoiceJpaAdapter.java` (`findByCompanyIdAndDateBetween`) | rendimiento / aislamiento | Hace `findAll()` sobre las facturas de **todas** las empresas y filtra en memoria por empresa y fecha. Debería ser una consulta por `company_id` y rango de fechas. Anotado por D4 (PR #81). | medio | S | pendiente |
 | D4-02 | `invoicing/infrastructure/persistence/adapter/InvoiceJpaAdapter.java` (`findByCompanyId` + `toDomain`) | rendimiento | Carga las líneas de cada factura con N+1; los consumidores que solo necesitan cabeceras pagan ese costo. Anotado por D4 (PR #81). | bajo | M | pendiente |
+
+## D11: mocks y TODOs reales (rama `fix/mocks-y-todos`, 2026-12-14)
+
+### Corregido
+
+| id | dónde | qué se hizo |
+|---|---|---|
+| M-2 | `SII-ERP-AI-FRONT/create_mocks.py` | Eliminado. Los 9 archivos `(Mock)` que listaba `pendiente.md` ya eran componentes reales (`chat.store.tsx` ya no existe), y un barrido de los imports `@/…` de `src/` no encuentra ninguno roto. |
+| A01 | `ChargingEventListener`, `DynamicPricingService` | El costo del kWh (80) y el precio de respaldo (150) estaban fijos como valores por omisión. Ahora `ocpp.pricing.cost-per-kwh` y `ocpp.pricing.price-per-kwh` no tienen valor por omisión: sin costo del contrato, o sin regla de precio ni precio configurado, la carga no se contabiliza y el evento va a la DLQ con el motivo. |
+| A02 | `ChargingEventListener` | Ya estaba resuelto (C7/P6): la empresa sale del evento; sin empresa, DLQ. |
+| A03 | `PartnerLedgerListener` | Eliminado. Solo escribía en el log "cuenta corriente actualizada" sin hacer nada; `PartnerLedgerService` calcula las cuentas corrientes en cada consulta desde los asientos y no hay caché que actualizar. |
+| A15 | `CrmServiceImpl.acceptQuote` | Publica `QuoteAcceptedEvent` (ya existía la clase, nadie la emitía). Aceptar dos veces no repite el evento. |
+| A32 | `GreenCreditScoringService` | Quitada la heurística de demo y los beneficios inventados ("Acceso a Crédito Verde CORFO", "Tasa Preferencial (0.6%)"). Con huella devuelve `SIN_PARAMETROS`; sin huella, `SIN_DATOS`. |
+| B18 | `CorfoBenefitSimulator`, `CorfoSimulatorPanel.tsx` | El simulador devolvía niveles y porcentajes inventados ("Silver", 5% de rebaja, tasas 1,5–4,5%). Ahora responde `SIN_DATOS`, `dataAvailable: false` y montos `null`; la pantalla muestra "Sin datos". |
+
+### Requiere decisión del dueño
+
+| Deuda | Qué falta |
+|---|---|
+| Factura desde cotización aceptada (A15) | Nadie consume `QuoteAcceptedEvent` todavía. Para generar la factura hay que decidir: ¿borrador o emisión directa (consume folio CAF y genera asiento)?, ¿los precios de la cotización son netos o brutos?, ¿tipo de DTE (33 o 34)? Sin esas reglas el consumidor inventaría datos. |
+| Parámetros CORFO (B18) | Niveles, requisitos, rebaja y tasa con su fuente oficial (programa y fecha). Con eso se reemplaza `CorfoBenefitSimulator.simulate`. |
+| Metodología del puntaje verde (A32) | Umbrales, cruce con facturas de energía renovable (qué proveedores o glosas cuentan) y beneficios, con su fuente. |
+| Precio y costo del kWh (A01) | Si se reactiva energía: costo del contrato con el proveedor eléctrico y precio de venta (o reglas en `pricing_rules`). |
+
+### Módulo de energía: fuera de la demo, no se implementa ahora
+
+Decisión del dueño (2026-12-14): el módulo de energía no es contabilidad y está simulado. **No se implementa ahora**; se ocultó del menú (`/energy` sigue restringida a ADMIN, OPERATIONS y AUDITOR si se abre por URL) y no entra en la demo a contadores.
+
+| dónde | estado real |
+|---|---|
+| 74 endpoints en 7 controladores (`EnergyController`, `DashboardController`, `ChargerMetadataController`, `MaintenanceController`, `EnergyReportingController`, `OcppRemoteController`, `EnhancedPricingController`) | Expuestos; ninguno verificado con un cargador real. |
+| `OcppChargingStationControlAdapter` | Los límites de potencia (global, por estación y quitar límites) solo escriben en el log; no hay cliente OCPP. El número de cargadores activos es un 3 fijo "simulado para demo" (A27–A30). |
+| `OcppCommandExtensionService` | Los comandos OCPP devuelven una respuesta simulada (A19). |
+| `AlertService` | Alertas en memoria: se pierden al reiniciar y no se separan por empresa (A20). |
+| `EnergyReportingController` (reportes programados) | Endpoint sin implementación (A26). |
+| `PdfExportService` | El TODO (A23) está desactualizado: ya genera el PDF con OpenPDF. No verificado con datos reales. |
+| `EnergyReportService` | Análisis por hora y por estación sin implementar (A21, A22). |
+| `GridStatusTool` (IA) | Herramienta de la IA sobre la red eléctrica sin implementación real (A13, A14). Sigue registrada en el asistente: conviene retirarla antes de la demo (fuera del alcance de D11). |
+| `/fleet` | Depende de los eventos de carga para el consumo por vehículo (A33–A35); queda en el menú porque la decisión nombra solo energía. |

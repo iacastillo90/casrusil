@@ -8,10 +8,13 @@ export interface RiskFactor {
     severity: RiskSeverity;
 }
 
+/** D11: `level` es SIN_DATOS o SIN_PARAMETROS hasta que exista la metodología oficial. */
 export interface GreenScore {
     score: number;
     level: string;
     benefits: string[];
+    /** Huella de los últimos 6 meses en kg; `null` sin registros. */
+    carbonFootprintKg: number | null;
 }
 
 export interface CashFlowHealth {

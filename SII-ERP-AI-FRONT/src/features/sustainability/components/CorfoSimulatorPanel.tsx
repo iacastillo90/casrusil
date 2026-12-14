@@ -3,12 +3,33 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { useCorfoSimulation } from '../hooks/useSustainability';
 import { Award, Percent, DollarSign, Target } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/features/accounting/components/DataStates';
 
 export const CorfoSimulatorPanel = () => {
     const { data: corfo, isLoading } = useCorfoSimulation();
 
     if (isLoading) return <div className="text-sm text-gray-500">Calculando beneficios CORFO...</div>;
     if (!corfo) return null;
+
+    // D11 / B18: sin parámetros oficiales no hay niveles ni porcentajes que mostrar.
+    if (!corfo.dataAvailable || corfo.taxRebatePercentage == null || corfo.preferentialCreditRate == null) {
+        return (
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center">
+                        <Award className="mr-2 h-5 w-5" aria-hidden="true" />
+                        Evaluación Subsidios CORFO (Pasaporte Verde)
+                    </CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <EmptyState
+                        title="Sin datos"
+                        description={corfo.message ?? 'Faltan los parámetros oficiales del programa CORFO con su fuente. No se estima ningún beneficio.'}
+                    />
+                </CardContent>
+            </Card>
+        );
+    }
 
     const getStatusBadge = () => {
         switch(corfo.eligibilityStatus) {

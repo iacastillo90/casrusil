@@ -34,3 +34,16 @@ test('SALES solo ve Inicio, Ventas y Módulos', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Contabilidad/i })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Configuración/i })).toHaveCount(0);
 });
+
+/**
+ * D11: el módulo de energía está simulado (OCPP, alertas en memoria) y quedó
+ * fuera del menú y de la demo. ADMIN sigue viendo el resto de Módulos.
+ */
+test('Energía no aparece en el menú', async ({ page }) => {
+  const { admin } = users();
+  await login(page, admin.email, admin.password);
+
+  const menu = page.getByRole('navigation', { name: 'Menú principal' });
+  await expect(menu.getByRole('link', { name: 'Sostenibilidad' })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Energía' })).toHaveCount(0);
+});

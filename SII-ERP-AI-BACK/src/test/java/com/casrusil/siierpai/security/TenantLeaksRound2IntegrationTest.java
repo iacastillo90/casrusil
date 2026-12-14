@@ -148,13 +148,14 @@ class TenantLeaksRound2IntegrationTest extends BaseIntegrationTest {
 
     @Test
     void c5_scoreVerde_soloSumaLaHuellaDeLaPropiaEmpresa() throws Exception {
-        // A emite poco (100 kg, bajo el umbral de 500 → 85). B emite mucho (9.000 kg → 60).
-        // Antes se sumaban ambas (9.100 kg) y A también recibía 60.
+        // A emite 100 kg y B 9.000 kg. Antes se sumaban ambas (9.100 kg). D11: el puntaje
+        // ya no sale de una heurística de demo, así que se compara la huella informada.
         footprint(companyA, 1001L, "Papelería", "100.00");
         footprint(companyB, 2001L, "Combustible", "9000.00");
 
-        assertEquals(85, greenScore(tokenA), "A recibe un score calculado con la huella de B");
-        assertEquals(60, greenScore(tokenB));
+        assertEquals(0, new BigDecimal("100").compareTo(greenFootprint(tokenA)),
+                "A recibe la huella de B en su score verde");
+        assertEquals(0, new BigDecimal("9000").compareTo(greenFootprint(tokenB)));
     }
 
     @Test
@@ -180,9 +181,9 @@ class TenantLeaksRound2IntegrationTest extends BaseIntegrationTest {
                 entityManager.getReference(InvoiceEntity.class, invoice.getId()), new BigDecimal(kg), category, 0.9));
     }
 
-    private int greenScore(String token) throws Exception {
+    private BigDecimal greenFootprint(String token) throws Exception {
         return objectMapper.readTree(body(get("/api/v1/financial-shield/health"), token))
-                .path("greenScore").path("score").asInt(-1);
+                .path("greenScore").path("carbonFootprintKg").decimalValue();
     }
 
     // ------------------------------------------------------------------ C6

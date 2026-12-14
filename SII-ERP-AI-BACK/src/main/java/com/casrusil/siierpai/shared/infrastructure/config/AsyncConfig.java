@@ -32,7 +32,6 @@ import java.util.concurrent.Executors;
  * <h2>Listeners Afectados:</h2>
  * <ul>
  * <li>{@code InvoiceAccountingListener} - Asientos contables</li>
- * <li>{@code PartnerLedgerListener} - Cuentas corrientes</li>
  * <li>{@code SustainabilityListener} - Métricas verdes (Fase 2)</li>
  * <li>{@code F29ProjectionListener} - Proyección F29 (Fase 1)</li>
  * </ul>
