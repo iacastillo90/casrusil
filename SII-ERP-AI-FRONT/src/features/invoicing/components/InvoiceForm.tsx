@@ -7,7 +7,7 @@ import { z } from "zod";
 import { toast } from "sonner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     AlertCircle,
     ArrowLeft,
@@ -43,13 +43,17 @@ import {
 import { RutInput } from "@/components/shared/RutInput";
 import {
     computeInvoiceTotals,
+    deduceTipoDte,
     cleanRut,
     isValidRutFormat,
     invoiceService,
     toCreateInvoiceRequest,
     toUpdateInvoiceRequest,
+    type InvoiceDraft,
     type InvoiceFormModel,
 } from "@/features/invoicing/services/invoice.service";
+import { apiErrorCodeOf, apiErrorMessage } from "@/lib/api-errors";
+import { httpStatusOf } from "@/lib/api";
 import type { Invoice } from "@/features/invoicing/types/invoice.types";
 import { settingsService } from "@/features/settings/services/settings.service";
 import { siiService } from "@/features/sii/services/sii.service";
@@ -62,10 +66,11 @@ const lineSchema = z.object({
     description: z.string().trim().min(1, "La descripción es obligatoria"),
     quantity: z.coerce.number().positive("La cantidad debe ser mayor a 0"),
     unitPrice: z.coerce.number().positive("El precio debe ser mayor a $0"),
+    exento: z.boolean().optional(),
 });
 
 const invoiceFormSchema = z.object({
-    tipoDte: z.union([z.literal(33), z.literal(39)]),
+    tipoDte: z.union([z.literal(33), z.literal(34), z.literal(39)]),
     rutReceptor: z
         .string()
         .min(1, "Ingresa el RUT del receptor")
@@ -92,6 +97,12 @@ const todayIso = (): string => {
     return local.toISOString().slice(0, 10);
 };
 
+const TIPO_LABEL: Record<number, string> = {
+    33: "Factura electrónica (33)",
+    34: "Factura exenta electrónica (34)",
+    39: "Boleta electrónica (39)",
+};
+
 const getErrorMessage = (error: unknown): string => {
     const err = error as {
         response?: { data?: { message?: string; error?: string } };
@@ -111,13 +122,17 @@ const newIdempotencyKey = (): string =>
 
 interface InvoiceFormProps {
     invoice?: Invoice;
+    /** D12: borrador creado al aceptar una cotización. Abre directo en "Revisar y emitir". */
+    draft?: InvoiceDraft;
     onClose?: () => void;
 }
 
-export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
+export function InvoiceForm({ invoice, draft, onClose }: InvoiceFormProps) {
     const router = useRouter();
+    const queryClient = useQueryClient();
     const isEditMode = Boolean(invoice);
-    const [step, setStep] = useState(0);
+    const isDraft = Boolean(draft) && !isEditMode;
+    const [step, setStep] = useState(isDraft ? 3 : 0);
     const [isSubmitting, setIsSubmitting] = useState(false);
     // Candado síncrono contra doble envío: el estado de React no alcanza a
     // deshabilitar el botón entre dos clics seguidos (issue #40).
@@ -154,7 +169,19 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
     } = useForm<InvoiceFormInput, unknown, InvoiceFormValues>({
         resolver: zodResolver(invoiceFormSchema),
         mode: "onBlur",
-        defaultValues: {
+        defaultValues: isDraft && draft ? {
+            // Borrador desde cotización: precios NETOS heredados tal cual (sin reconvertir).
+            tipoDte: draft.tipoDte,
+            rutReceptor: draft.receiverRut,
+            razonSocialReceptor: draft.receiverName ?? "",
+            fechaEmision: todayIso(),
+            lines: draft.lines.map((line) => ({
+                description: line.description,
+                quantity: line.quantity,
+                unitPrice: line.unitPrice,
+                exento: line.exempt,
+            })),
+        } : {
             tipoDte: 33,
             rutReceptor: invoice?.recipientRut ?? "",
             razonSocialReceptor: invoice?.recipientName ?? "",
@@ -172,6 +199,11 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
     const { fields, append, remove } = useFieldArray({ control, name: "lines" });
 
     const watchedLines = watch("lines");
+    const selectedTipo = watch("tipoDte");
+    // D12: en un borrador el tipo se deduce de las líneas (34 si todas son exentas, si no 33).
+    const tipoDte = isDraft
+        ? deduceTipoDte((watchedLines ?? []).map((line) => ({ exento: Boolean(line?.exento) })))
+        : selectedTipo;
     // Sin memo: react-hook-form puede devolver la misma referencia de array
     // entre renders y useMemo dejaría los totales congelados en el valor inicial.
     const totals = computeInvoiceTotals(
@@ -179,10 +211,12 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
             description: line?.description ?? "",
             quantity: Number(line?.quantity) || 0,
             unitPrice: Number(line?.unitPrice) || 0,
+            exento: Boolean(line?.exento),
         })),
+        Number(tipoDte),
     );
-
-    const tipoDte = watch("tipoDte");
+    // La casilla "Exenta" por línea solo tiene sentido en una factura 33 o en un borrador.
+    const showExemptToggle = isDraft || Number(tipoDte) === 33;
     const cafForTipo = (cafsQuery.data ?? []).find(
         (caf) => String(caf.tipoDte) === String(tipoDte),
     );
@@ -216,8 +250,11 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
             return;
         }
 
+        const effectiveTipo = isDraft
+            ? deduceTipoDte(values.lines.map((line) => ({ exento: Boolean(line.exento) })))
+            : values.tipoDte;
         const model: InvoiceFormModel = {
-            tipoDte: values.tipoDte,
+            tipoDte: effectiveTipo,
             rutEmisor: company.rut,
             razonSocialEmisor: company.name,
             rutReceptor: values.rutReceptor,
@@ -227,7 +264,9 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
                 description: line.description,
                 quantity: Number(line.quantity),
                 unitPrice: Number(line.unitPrice),
+                exento: Boolean(line.exento),
             })),
+            draftId: isDraft ? draft?.id : undefined,
         };
 
         if (submittingRef.current) return;
@@ -252,11 +291,21 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
                 toast.success(`Documento emitido con folio N° ${created.folio}`, {
                     description: `Total ${formatCLP(created.totalAmount)}.`,
                 });
+                void queryClient.invalidateQueries({ queryKey: ["invoices"] });
+                void queryClient.invalidateQueries({ queryKey: ["invoice-drafts"] });
                 router.push(`/invoices/${created.id}`);
             }
         } catch (error: unknown) {
-            const status = (error as { response?: { status?: number } } | null)?.response?.status;
-            if (status === 409) {
+            const status =
+                httpStatusOf(error) ?? (error as { response?: { status?: number } } | null)?.response?.status;
+            const code = apiErrorCodeOf(error);
+            if (code?.startsWith("INVOICE_DRAFT_")) {
+                toast.error("No se pudo emitir el borrador", { description: apiErrorMessage(error) });
+                if (code !== "INVOICE_DRAFT_TYPE_MISMATCH") {
+                    void queryClient.invalidateQueries({ queryKey: ["invoice-drafts"] });
+                    router.push("/invoices");
+                }
+            } else if (status === 409) {
                 toast.error("No hay folios disponibles", {
                     description: (
                         <div className="flex flex-col gap-1">
@@ -346,20 +395,26 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
                                     control={control}
                                     render={({ field }) => (
                                         <Select
-                                            value={String(field.value)}
+                                            value={String(isDraft ? tipoDte : field.value)}
                                             onValueChange={(value) => field.onChange(Number(value))}
-                                            disabled={isEditMode || isSubmitting}
+                                            disabled={isEditMode || isDraft || isSubmitting}
                                         >
                                             <SelectTrigger id="tipoDte">
                                                 <SelectValue placeholder="Selecciona el tipo" />
                                             </SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="33">Factura electrónica (33)</SelectItem>
+                                                <SelectItem value="34">Factura exenta electrónica (34)</SelectItem>
                                                 <SelectItem value="39">Boleta electrónica (39)</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     )}
                                 />
+                                {isDraft && (
+                                    <p className="text-xs text-muted-foreground">
+                                        Se deduce de las líneas: 34 si todas son exentas; si no, 33.
+                                    </p>
+                                )}
                                 {errors.tipoDte && (
                                     <p className="text-sm text-destructive">{errors.tipoDte.message}</p>
                                 )}
@@ -572,6 +627,20 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
                                             </p>
                                         )}
                                     </div>
+                                    {showExemptToggle && (
+                                        <div className="flex items-center gap-2 md:col-span-12">
+                                            <input
+                                                id={`lines.${index}.exento`}
+                                                type="checkbox"
+                                                className="h-4 w-4 accent-primary"
+                                                {...register(`lines.${index}.exento`)}
+                                                disabled={isSubmitting}
+                                            />
+                                            <Label htmlFor={`lines.${index}.exento`} className="font-normal">
+                                                Exenta de IVA
+                                            </Label>
+                                        </div>
+                                    )}
                                     <div className="flex items-end justify-end md:col-span-1">
                                         <Button
                                             type="button"
@@ -614,7 +683,12 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
                             <TableBody>
                                 {(watchedLines ?? []).map((line, index) => (
                                     <TableRow key={index}>
-                                        <TableCell>{line?.description || "—"}</TableCell>
+                                        <TableCell>
+                                            {line?.description || "—"}
+                                            {(Number(tipoDte) === 34 || (Number(tipoDte) !== 39 && line?.exento)) && (
+                                                <span className="ml-2 text-xs text-muted-foreground">(exenta)</span>
+                                            )}
+                                        </TableCell>
                                         <TableCell className="text-right">{Number(line?.quantity) || 0}</TableCell>
                                         <TableCell className="text-right">
                                             {formatCLP(Number(line?.unitPrice) || 0)}
@@ -631,9 +705,19 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
 
                         <div className="ml-auto w-full max-w-xs space-y-2">
                             <div className="flex justify-between text-sm">
-                                <span className="text-muted-foreground">Monto neto</span>
-                                <span className="font-medium">{formatCLP(totals.neto)}</span>
+                                <span className="text-muted-foreground">
+                                    {totals.exento > 0 ? "Monto neto afecto" : "Monto neto"}
+                                </span>
+                                <span className="font-medium" data-testid="total-neto">{formatCLP(totals.neto)}</span>
                             </div>
+                            {totals.exento > 0 && (
+                                <div className="flex justify-between text-sm">
+                                    <span className="text-muted-foreground">Monto exento</span>
+                                    <span className="font-medium" data-testid="total-exento">
+                                        {formatCLP(totals.exento)}
+                                    </span>
+                                </div>
+                            )}
                             <div className="flex justify-between text-sm">
                                 <span className="text-muted-foreground">IVA 19%</span>
                                 <span className="font-medium">{formatCLP(totals.iva)}</span>
@@ -670,7 +754,7 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
                                 <p className="text-sm font-medium">Receptor</p>
                                 <p className="mt-1 font-mono text-sm">{cleanRut(watch("rutReceptor")) || "—"}</p>
                                 <p className="text-xs text-muted-foreground">
-                                    {tipoDte === 39 ? "Boleta electrónica (39)" : "Factura electrónica (33)"} ·{" "}
+                                    <span data-testid="tipo-dte">{TIPO_LABEL[Number(tipoDte)] ?? tipoDte}</span> ·{" "}
                                     {watch("fechaEmision")}
                                 </p>
                             </div>
@@ -688,7 +772,12 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
                             <TableBody>
                                 {(watchedLines ?? []).map((line, index) => (
                                     <TableRow key={index}>
-                                        <TableCell>{line?.description || "—"}</TableCell>
+                                        <TableCell>
+                                            {line?.description || "—"}
+                                            {(Number(tipoDte) === 34 || (Number(tipoDte) !== 39 && line?.exento)) && (
+                                                <span className="ml-2 text-xs text-muted-foreground">(exenta)</span>
+                                            )}
+                                        </TableCell>
                                         <TableCell className="text-right">{Number(line?.quantity) || 0}</TableCell>
                                         <TableCell className="text-right">
                                             {formatCLP(Number(line?.unitPrice) || 0)}
@@ -705,9 +794,19 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
 
                         <div className="ml-auto w-full max-w-xs space-y-2">
                             <div className="flex justify-between text-sm">
-                                <span className="text-muted-foreground">Monto neto</span>
-                                <span className="font-medium">{formatCLP(totals.neto)}</span>
+                                <span className="text-muted-foreground">
+                                    {totals.exento > 0 ? "Monto neto afecto" : "Monto neto"}
+                                </span>
+                                <span className="font-medium" data-testid="total-neto">{formatCLP(totals.neto)}</span>
                             </div>
+                            {totals.exento > 0 && (
+                                <div className="flex justify-between text-sm">
+                                    <span className="text-muted-foreground">Monto exento</span>
+                                    <span className="font-medium" data-testid="total-exento">
+                                        {formatCLP(totals.exento)}
+                                    </span>
+                                </div>
+                            )}
                             <div className="flex justify-between text-sm">
                                 <span className="text-muted-foreground">IVA 19%</span>
                                 <span className="font-medium">{formatCLP(totals.iva)}</span>
@@ -717,6 +816,18 @@ export function InvoiceForm({ invoice, onClose }: InvoiceFormProps) {
                                 <span className="font-bold">{formatCLP(totals.total)}</span>
                             </div>
                         </div>
+
+                        {isDraft && (
+                            <Alert data-testid="draft-alert">
+                                <FileText className="h-4 w-4" />
+                                <AlertTitle>Borrador desde una cotización aceptada</AlertTitle>
+                                <AlertDescription>
+                                    Los precios son los netos de la cotización, sin reconvertir. Todavía no se ha
+                                    emitido nada: el folio se asigna recién al emitir. Puedes volver a los pasos
+                                    anteriores para ajustar receptor, fecha o líneas.
+                                </AlertDescription>
+                            </Alert>
+                        )}
 
                         {invoice && (
                             <Alert>

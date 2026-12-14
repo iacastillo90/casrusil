@@ -36,6 +36,10 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
     SII_SENDER_NOT_AUTHORIZED: 'El SII rechazó el envío: el firmante del certificado no está autorizado para enviar documentos de esta empresa.',
     SII_COMPANY_NOT_AUTHORIZED: 'El SII rechazó el envío: la empresa no está autorizada para emitir documentos electrónicos.',
     SII_UPLOAD_REJECTED: 'El SII rechazó el envío del documento.',
+    // Factura desde cotización (D12, /invoices/drafts)
+    INVOICE_DRAFT_ALREADY_EMITTED: 'Este borrador ya se emitió. Revisa el documento en Facturación.',
+    INVOICE_DRAFT_DISCARDED: 'Este borrador se descartó: ya no se puede emitir.',
+    INVOICE_DRAFT_TYPE_MISMATCH: 'El tipo de documento no corresponde a las líneas: es factura exenta (34) solo si todas las líneas son exentas.',
     // Generales
     RATE_LIMITED: 'Demasiadas solicitudes seguidas. Espera un momento e inténtalo de nuevo.',
     INSUFFICIENT_DATA: 'No hay datos suficientes para calcular este resultado.',

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Check, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -21,6 +22,7 @@ import { PageHeader } from '@/features/accounting/components/PageHeader';
 import { EmptyState, ErrorState, TableSkeleton } from '@/features/accounting/components/DataStates';
 import { useAcceptQuote, useCreateQuote, useQuotes, useRejectQuote } from '@/features/crm/hooks/useCrm';
 import { Quote } from '@/features/crm/services/crm.service';
+import { usePendingInvoiceDrafts } from '@/features/invoicing/hooks/useInvoices';
 import { formatCLP, formatDate, formatRut } from '@/lib/formatters';
 
 const STATUS_LABEL: Record<Quote['status'], string> = {
@@ -50,6 +52,7 @@ const EMPTY_FORM = {
     description: '',
     quantity: '1',
     unitPrice: '',
+    exempt: false,
 };
 
 export default function CrmQuotesPage() {
@@ -57,6 +60,9 @@ export default function CrmQuotesPage() {
     const acceptQuote = useAcceptQuote();
     const rejectQuote = useRejectQuote();
     const createQuote = useCreateQuote();
+    // D12: una cotización aceptada tiene un borrador de factura pendiente de emitir.
+    const { data: pendingDrafts } = usePendingInvoiceDrafts();
+    const draftByQuote = new Map((pendingDrafts ?? []).map((draft) => [draft.quoteId, draft.id]));
 
     const [open, setOpen] = useState(false);
     const [form, setForm] = useState(EMPTY_FORM);
@@ -84,6 +90,7 @@ export default function CrmQuotesPage() {
                         description: form.description.trim(),
                         quantity,
                         unitPrice,
+                        exempt: form.exempt,
                     },
                 ],
             });
@@ -197,6 +204,12 @@ export default function CrmQuotesPage() {
                                                             Rechazar
                                                         </Button>
                                                     </div>
+                                                ) : quote.status === 'ACCEPTED' && draftByQuote.has(quote.id) ? (
+                                                    <Button asChild size="sm" variant="outline">
+                                                        <Link href={`/invoices/new?draft=${draftByQuote.get(quote.id)}`}>
+                                                            Revisar y emitir
+                                                        </Link>
+                                                    </Button>
                                                 ) : (
                                                     <span className="text-xs text-muted-foreground">—</span>
                                                 )}
@@ -216,7 +229,9 @@ export default function CrmQuotesPage() {
                         <DialogHeader>
                             <DialogTitle>Nueva cotización</DialogTitle>
                             <DialogDescription>
-                                Se crea en borrador con una línea; luego puedes aprobarla o rechazarla.
+                                Se crea en borrador con una línea; luego puedes aprobarla o rechazarla. Al aprobarla
+                                se prepara un borrador de factura con estos precios netos, que se emite desde
+                                Facturación con «Revisar y emitir».
                             </DialogDescription>
                         </DialogHeader>
 
@@ -280,7 +295,7 @@ export default function CrmQuotesPage() {
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <Label htmlFor="quote-price">Precio unitario</Label>
+                                <Label htmlFor="quote-price">Precio unitario neto</Label>
                                 <Input
                                     id="quote-price"
                                     type="number"
@@ -291,6 +306,18 @@ export default function CrmQuotesPage() {
                                     }
                                     placeholder="0"
                                 />
+                            </div>
+                            <div className="flex items-center gap-2 sm:col-span-2">
+                                <input
+                                    id="quote-exempt"
+                                    type="checkbox"
+                                    className="h-4 w-4 accent-primary"
+                                    checked={form.exempt}
+                                    onChange={(event) => setForm({ ...form, exempt: event.target.checked })}
+                                />
+                                <Label htmlFor="quote-exempt" className="font-normal">
+                                    Exenta de IVA
+                                </Label>
                             </div>
                         </div>
 

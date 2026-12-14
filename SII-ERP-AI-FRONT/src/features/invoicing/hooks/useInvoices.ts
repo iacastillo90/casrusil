@@ -21,3 +21,12 @@ export const useInvoice = (id: string) => {
         },
     });
 };
+
+/** D12: borradores pendientes creados al aceptar cotizaciones. */
+export const usePendingInvoiceDrafts = (enabled = true) => {
+    return useQuery({
+        queryKey: ['invoice-drafts', 'PENDIENTE'],
+        queryFn: () => invoiceService.getDrafts('PENDIENTE'),
+        enabled,
+    });
+};
