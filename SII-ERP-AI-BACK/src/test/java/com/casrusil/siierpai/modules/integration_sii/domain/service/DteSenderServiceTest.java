@@ -1,6 +1,9 @@
 package com.casrusil.siierpai.modules.integration_sii.domain.service;
 
+import com.casrusil.siierpai.modules.integration_sii.application.service.SiiCertificateProvider;
 import com.casrusil.siierpai.modules.integration_sii.domain.exception.DteNotImplementedException;
+import com.casrusil.siierpai.modules.sso.domain.exception.CertificateNotFoundException;
+import com.casrusil.siierpai.shared.domain.exception.ErrorCodes;
 import com.casrusil.siierpai.modules.integration_sii.domain.model.DteEmission;
 import com.casrusil.siierpai.modules.integration_sii.domain.model.DteExtras;
 import com.casrusil.siierpai.modules.integration_sii.domain.model.DteSendResult;
@@ -8,12 +11,10 @@ import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiCertificate
 import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiToken;
 import com.casrusil.siierpai.modules.integration_sii.domain.port.out.SiiTokenRepository;
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.adapter.out.rest.SiiUploadClient;
-import com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.Pkcs12Handler;
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.XmlDsigSigner;
 import com.casrusil.siierpai.modules.integration_sii.infrastructure.xml.EnvioDteBuilder;
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
 import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceType;
-import com.casrusil.siierpai.modules.sso.application.service.CompanyCertificateService;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,11 +53,10 @@ class DteSenderServiceTest {
 
     @Mock private XmlDsigSigner xmlDsigSigner;
     @Mock private SiiTokenRepository tokenRepository;
-    @Mock private Pkcs12Handler pkcs12Handler;
     @Mock private EnvioDteBuilder envioDteBuilder;
     @Mock private SiiUploadClient siiUploadClient;
     @Mock private DteEmissionValidator validator;
-    @Mock private CompanyCertificateService certificateService;
+    @Mock private SiiCertificateProvider certificateProvider;
     @Mock private DteDocumentService documentService;
 
     private DteSenderService service;
@@ -66,11 +66,11 @@ class DteSenderServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new DteSenderService(xmlDsigSigner, tokenRepository, pkcs12Handler, envioDteBuilder,
-                siiUploadClient, validator, certificateService, documentService);
+        service = new DteSenderService(xmlDsigSigner, tokenRepository, envioDteBuilder,
+                siiUploadClient, validator, certificateProvider, documentService);
         ReflectionTestUtils.setField(service, "resolucionFecha", "2014-08-22");
         ReflectionTestUtils.setField(service, "resolucionNumero", "0");
-        when(certificateService.load(companyId)).thenReturn(Optional.of(certificate));
+        when(certificateProvider.require(companyId)).thenReturn(certificate);
         when(xmlDsigSigner.signXml(anyString(), anyString(), any(SiiCertificate.class))).thenReturn("<Signed/>");
         when(envioDteBuilder.wrap(any(), any())).thenReturn("<EnvioDTE/>");
     }
@@ -98,6 +98,38 @@ class DteSenderServiceTest {
         assertEquals("12345678-5", caratula.getValue().rutEnvia());
         assertEquals(LocalDate.of(2014, 8, 22), caratula.getValue().fchResol());
         verify(siiUploadClient).uploadEnvioDte("tok", "<Signed/>", "12345678-5", "76123456-7");
+    }
+
+    @Test
+    void firmanteNoAutorizadoPorElSiiLlegaClaroYConCodigo() {
+        // D8: no se valida "usuario autorizado" localmente; si el SII rechaza (STATUS 1) el
+        // usuario recibe el motivo en español y un código estable.
+        Invoice invoice = invoice(InvoiceType.FACTURA_ELECTRONICA);
+        when(documentService.ensureDocument(invoice)).thenReturn(emission(invoice, "<DTE/>"));
+        when(tokenRepository.findByCompanyId(companyId))
+                .thenReturn(Optional.of(new SiiToken("tok", Instant.now().plusSeconds(3600))));
+        when(siiUploadClient.uploadEnvioDte(anyString(), anyString(), anyString(), anyString()))
+                .thenThrow(SiiUploadClient.rejection("1"));
+
+        DteSendResult result = service.sendInvoice(invoice, companyId);
+
+        assertFalse(result.success());
+        assertEquals(ErrorCodes.SII_SENDER_NOT_AUTHORIZED, result.errorCode());
+        assertTrue(result.message().contains("firmante del certificado no está autorizado"), result.message());
+    }
+
+    @Test
+    void sinCertificadoFallaConCodigoYMensajeEnEspanol() {
+        Invoice invoice = invoice(InvoiceType.FACTURA_ELECTRONICA);
+        when(documentService.ensureDocument(invoice)).thenReturn(emission(invoice, "<DTE/>"));
+        when(certificateProvider.require(companyId)).thenThrow(new CertificateNotFoundException());
+
+        DteSendResult result = service.sendInvoice(invoice, companyId);
+
+        assertFalse(result.success());
+        assertEquals(ErrorCodes.CERTIFICATE_NOT_FOUND, result.errorCode());
+        assertTrue(result.message().contains("no tiene certificado digital"), result.message());
+        verify(siiUploadClient, never()).uploadEnvioDte(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test

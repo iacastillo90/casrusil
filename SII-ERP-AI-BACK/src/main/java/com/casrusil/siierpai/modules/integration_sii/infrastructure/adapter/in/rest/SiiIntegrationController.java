@@ -5,10 +5,9 @@ import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiCertificate
 import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiToken;
 import com.casrusil.siierpai.modules.integration_sii.domain.port.in.AuthenticateSiiUseCase;
 import com.casrusil.siierpai.modules.integration_sii.domain.port.in.DownloadRcvUseCase;
-import com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.Pkcs12Handler;
+import com.casrusil.siierpai.modules.integration_sii.application.service.SiiCertificateProvider;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -38,22 +37,16 @@ public class SiiIntegrationController {
 
     private final AuthenticateSiiUseCase authenticateSiiUseCase;
     private final DownloadRcvUseCase downloadRcvUseCase;
-    private final Pkcs12Handler pkcs12Handler;
+    private final SiiCertificateProvider certificateProvider;
     private final com.casrusil.siierpai.shared.domain.event.EventPublisher eventPublisher;
-
-    @Value("${sii.certificate.path:}")
-    private String certPath;
-
-    @Value("${sii.certificate.password:}")
-    private String certPassword;
 
     public SiiIntegrationController(AuthenticateSiiUseCase authenticateSiiUseCase,
             DownloadRcvUseCase downloadRcvUseCase,
-            Pkcs12Handler pkcs12Handler,
+            SiiCertificateProvider certificateProvider,
             com.casrusil.siierpai.shared.domain.event.EventPublisher eventPublisher) {
         this.authenticateSiiUseCase = authenticateSiiUseCase;
         this.downloadRcvUseCase = downloadRcvUseCase;
-        this.pkcs12Handler = pkcs12Handler;
+        this.certificateProvider = certificateProvider;
         this.eventPublisher = eventPublisher;
     }
 
@@ -62,17 +55,12 @@ public class SiiIntegrationController {
             @RequestParam String period,
             @RequestParam(defaultValue = "true") boolean isPurchase) {
 
-        if (certPath.isEmpty() || certPassword.isEmpty()) {
-            throw new IllegalStateException(
-                    "SII Certificate not configured. Set sii.certificate.path and sii.certificate.password");
-        }
-
         // Sin contexto de empresa no se descarga nada: antes se usaba una empresa
         // aleatoria y el RCV quedaba asociado a un tenant inexistente.
         CompanyId companyId = CompanyContext.requireCompanyId();
 
-        // 1. Load Certificate
-        SiiCertificate certificate = pkcs12Handler.loadCertificate(certPath, certPassword);
+        // 1. Certificado de la empresa de la sesión (A36), no uno global.
+        SiiCertificate certificate = certificateProvider.require(companyId);
 
         // 2. Authenticate
         SiiToken token = authenticateSiiUseCase.authenticate(certificate);

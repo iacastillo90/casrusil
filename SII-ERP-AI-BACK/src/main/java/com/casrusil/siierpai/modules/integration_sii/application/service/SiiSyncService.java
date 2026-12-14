@@ -15,11 +15,9 @@ import com.casrusil.siierpai.modules.integration_sii.domain.port.out.CafReposito
 import com.casrusil.siierpai.modules.integration_sii.domain.port.out.SiiSyncStateRepository;
 import com.casrusil.siierpai.modules.integration_sii.domain.port.out.SiiTokenRepository;
 import com.casrusil.siierpai.modules.integration_sii.domain.service.DteSenderService;
-import com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.Pkcs12Handler;
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
 import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceType;
 import com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceRepository;
-import com.casrusil.siierpai.modules.sso.domain.exception.CertificateNotFoundException;
 import com.casrusil.siierpai.modules.sso.domain.model.Company;
 import com.casrusil.siierpai.modules.sso.domain.model.CompanyCertificate;
 import com.casrusil.siierpai.modules.sso.domain.port.out.CompanyCertificateRepository;
@@ -28,7 +26,6 @@ import com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
@@ -58,17 +55,11 @@ public class SiiSyncService implements SiiSyncUseCase, SiiDteUseCase {
     private final InvoiceRepository invoiceRepository;
     private final CompanyRepository companyRepository;
     private final CompanyCertificateRepository certificateRepository;
-    private final com.casrusil.siierpai.modules.sso.application.service.CompanyCertificateService companyCertificateService;
+    private final SiiCertificateProvider certificateProvider;
     private final AuthenticateSiiUseCase authenticateSiiUseCase;
     private final DownloadRcvUseCase downloadRcvUseCase;
-    private final Pkcs12Handler pkcs12Handler;
     private final DteSenderService dteSenderService;
 
-    @Value("${sii.certificate.path:}")
-    private String defaultCertPath;
-
-    @Value("${sii.certificate.password:}")
-    private String defaultCertPassword;
 
     public SiiSyncService(
             SiiTokenRepository tokenRepository,
@@ -77,10 +68,9 @@ public class SiiSyncService implements SiiSyncUseCase, SiiDteUseCase {
             InvoiceRepository invoiceRepository,
             CompanyRepository companyRepository,
             CompanyCertificateRepository certificateRepository,
-            com.casrusil.siierpai.modules.sso.application.service.CompanyCertificateService companyCertificateService,
+            SiiCertificateProvider certificateProvider,
             AuthenticateSiiUseCase authenticateSiiUseCase,
             DownloadRcvUseCase downloadRcvUseCase,
-            Pkcs12Handler pkcs12Handler,
             DteSenderService dteSenderService) {
         this.tokenRepository = tokenRepository;
         this.syncStateRepository = syncStateRepository;
@@ -88,10 +78,9 @@ public class SiiSyncService implements SiiSyncUseCase, SiiDteUseCase {
         this.invoiceRepository = invoiceRepository;
         this.companyRepository = companyRepository;
         this.certificateRepository = certificateRepository;
-        this.companyCertificateService = companyCertificateService;
+        this.certificateProvider = certificateProvider;
         this.authenticateSiiUseCase = authenticateSiiUseCase;
         this.downloadRcvUseCase = downloadRcvUseCase;
-        this.pkcs12Handler = pkcs12Handler;
         this.dteSenderService = dteSenderService;
     }
 
@@ -190,18 +179,9 @@ public class SiiSyncService implements SiiSyncUseCase, SiiDteUseCase {
         return token;
     }
 
+    /** A36: certificado de la empresa de la sesión (o el compartido si está habilitado). */
     private SiiCertificate loadCertificate(CompanyId companyId) {
-        Optional<SiiCertificate> stored = companyCertificateService.load(companyId);
-        if (stored.isPresent()) {
-            return stored.get();
-        }
-
-        if (defaultCertPath != null && !defaultCertPath.isBlank()) {
-            logger.warn("Using default fallback certificate for company {} (not configured in DB)", companyId);
-            return pkcs12Handler.loadCertificate(defaultCertPath, defaultCertPassword);
-        }
-
-        throw new CertificateNotFoundException("No SII certificate found for company " + companyId);
+        return certificateProvider.require(companyId);
     }
 
     private SiiSyncState deriveState(CompanyId companyId) {
