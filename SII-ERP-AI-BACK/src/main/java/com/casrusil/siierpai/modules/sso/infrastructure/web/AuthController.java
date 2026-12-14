@@ -6,6 +6,7 @@ import com.casrusil.siierpai.modules.sso.application.service.CompanyMembershipSe
 import com.casrusil.siierpai.modules.sso.domain.model.User;
 import com.casrusil.siierpai.modules.sso.domain.port.out.UserRepository;
 import com.casrusil.siierpai.modules.sso.infrastructure.security.JwtTokenProvider;
+import com.casrusil.siierpai.modules.sso.infrastructure.security.ClientIpResolver;
 import com.casrusil.siierpai.modules.sso.infrastructure.security.LoginRateLimiter;
 import com.casrusil.siierpai.modules.sso.infrastructure.security.SecurityFilter;
 import com.casrusil.siierpai.modules.sso.infrastructure.security.TokenBlacklistService;
@@ -69,6 +70,7 @@ public class AuthController {
     private final JwtTokenProvider jwtTokenProvider;
     private final UserRepository userRepository;
     private final CompanyMembershipService membershipService;
+    private final ClientIpResolver clientIpResolver;
 
     /** true en producción para exigir HTTPS en la cookie (Secure). */
     @Value("${security.cookie.secure:false}")
@@ -82,13 +84,15 @@ public class AuthController {
             TokenBlacklistService tokenBlacklistService,
             JwtTokenProvider jwtTokenProvider,
             UserRepository userRepository,
-            CompanyMembershipService membershipService) {
+            CompanyMembershipService membershipService,
+            @Value(ClientIpResolver.TRUSTED_PROXIES_PROPERTY) String trustedProxies) {
         this.authService = authService;
         this.loginRateLimiter = loginRateLimiter;
         this.tokenBlacklistService = tokenBlacklistService;
         this.jwtTokenProvider = jwtTokenProvider;
         this.userRepository = userRepository;
         this.membershipService = membershipService;
+        this.clientIpResolver = new ClientIpResolver(trustedProxies);
     }
 
     /**
@@ -285,13 +289,12 @@ public class AuthController {
         return null;
     }
 
-    /** Identificador para rate limiting: IP del cliente (respeta X-Forwarded-For). */
+    /**
+     * Identificador para rate limiting: IP del cliente. D10: X-Forwarded-For solo se
+     * acepta si viene de un proxy de confianza (ver {@link ClientIpResolver}).
+     */
     private String clientIdentifier(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+        return clientIpResolver.resolve(request);
     }
 
     private AuthResponse mapToResponse(AuthResult result) {

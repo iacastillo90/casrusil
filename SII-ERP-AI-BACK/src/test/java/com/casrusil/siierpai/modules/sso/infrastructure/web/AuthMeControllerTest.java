@@ -44,7 +44,8 @@ class AuthMeControllerTest {
             mock(TokenBlacklistService.class),
             mock(JwtTokenProvider.class),
             userRepository,
-            membershipService)).build();
+            membershipService,
+            com.casrusil.siierpai.modules.sso.infrastructure.security.ClientIpResolver.DEFAULT_TRUSTED_PROXIES)).build();
 
     @AfterEach
     void clearSecurityContext() {

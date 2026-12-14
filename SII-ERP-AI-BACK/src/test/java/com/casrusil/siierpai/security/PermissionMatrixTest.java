@@ -196,6 +196,97 @@ class PermissionMatrixTest extends BaseIntegrationTest {
         assertFalse(!failures.isEmpty(), String.join("\n", failures));
     }
 
+    /**
+     * D10: {@code coordinacion/MATRIZ-PERMISOS.md} debe decir lo mismo que los
+     * {@code @PreAuthorize} del código. Si un PR agrega o cambia un endpoint, este test
+     * falla hasta que se actualice la matriz. La tabla generada desde el código queda en
+     * {@code build/matriz-permisos-generada.md} para copiarla al documento.
+     */
+    @Test
+    void documentedMatrixMatchesCode() throws Exception {
+        java.util.Map<String, String> fromCode = new java.util.TreeMap<>();
+        StringBuilder table = new StringBuilder();
+        int n = 0;
+        for (Endpoint endpoint : endpoints()) {
+            String key = endpoint.method() + " " + endpoint.path();
+            String cells = matrixCells(endpoint);
+            fromCode.put(key, cells);
+            n++;
+            table.append("| ").append(n).append(" | ").append(endpoint.method()).append(" | `")
+                    .append(endpoint.path()).append("` | `").append(endpoint.handler().getBeanType().getSimpleName())
+                    .append("#").append(endpoint.handler().getMethod().getName()).append("` | ")
+                    .append(cells.replace(",", " | ")).append(" | ")
+                    .append(extraRoleCell(endpoint, "B2B_CLIENT")).append(" | ")
+                    .append(extraRoleCell(endpoint, "TECHNICIAN")).append(" |\n");
+        }
+        java.nio.file.Path out = java.nio.file.Path.of("build", "matriz-permisos-generada.md");
+        java.nio.file.Files.createDirectories(out.getParent());
+        java.nio.file.Files.writeString(out, table.toString());
+
+        java.nio.file.Path doc = java.nio.file.Path.of("..", "coordinacion", "MATRIZ-PERMISOS.md");
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.exists(doc),
+                "coordinacion/MATRIZ-PERMISOS.md no está en este checkout");
+        java.util.Map<String, String> fromDoc = new java.util.TreeMap<>();
+        Pattern row = Pattern.compile("^\\|\\s*\\d+\\s*\\|\\s*([A-Z]+)\\s*\\|\\s*`([^`]+)`\\s*\\|[^|]*\\|(.*)\\|\\s*$");
+        for (String line : java.nio.file.Files.readAllLines(doc)) {
+            Matcher m = row.matcher(line);
+            if (!m.matches()) {
+                continue;
+            }
+            String[] cols = m.group(3).split("\\|");
+            List<String> roleCells = new ArrayList<>();
+            for (int i = 0; i < ROLES.size() && i < cols.length; i++) {
+                roleCells.add(cols[i].trim());
+            }
+            fromDoc.put(m.group(1) + " " + m.group(2), String.join(",", roleCells));
+        }
+
+        List<String> diffs = new ArrayList<>();
+        for (Map.Entry<String, String> e : fromCode.entrySet()) {
+            String documented = fromDoc.get(e.getKey());
+            if (documented == null) {
+                diffs.add("falta en la matriz: " + e.getKey() + " -> " + e.getValue());
+            } else if (!documented.equals(e.getValue())) {
+                diffs.add("distinto: " + e.getKey() + " código=" + e.getValue() + " matriz=" + documented);
+            }
+        }
+        for (String key : fromDoc.keySet()) {
+            if (!fromCode.containsKey(key)) {
+                diffs.add("ya no existe en el código: " + key);
+            }
+        }
+        assertTrue(diffs.isEmpty(), "MATRIZ-PERMISOS.md desactualizada (" + diffs.size()
+                + "); tabla generada en " + out.toAbsolutePath() + "\n" + String.join("\n", diffs));
+    }
+
+    /** Columnas informativas de roles fuera de los 8 probados con token real. */
+    private static String extraRoleCell(Endpoint endpoint, String role) {
+        Set<String> roles = endpoint.path().equals("/api/v1/auth/me") ? Set.of(AUTHENTICATED) : endpoint.allowedRoles();
+        if (roles.contains(PUBLIC)) {
+            return "P";
+        }
+        if (roles.contains(AUTHENTICATED)) {
+            return "A";
+        }
+        return roles.contains(role) ? "S" : "—";
+    }
+
+    /** Celdas ADMIN..USER de la matriz: P público, A autenticado, S permitido, — denegado. */
+    private static String matrixCells(Endpoint endpoint) {
+        Set<String> roles = endpoint.path().equals("/api/v1/auth/me") ? Set.of(AUTHENTICATED) : endpoint.allowedRoles();
+        List<String> cells = new ArrayList<>();
+        for (String role : ROLES) {
+            if (roles.contains(PUBLIC)) {
+                cells.add("P");
+            } else if (roles.contains(AUTHENTICATED)) {
+                cells.add("A");
+            } else {
+                cells.add(roles.contains(role) ? "S" : "—");
+            }
+        }
+        return String.join(",", cells);
+    }
+
     private List<Endpoint> endpoints() {
         if (endpoints != null) {
             return endpoints;
