@@ -1,5 +1,8 @@
 package com.casrusil.siierpai.modules.accounting.application.service;
 
+import com.casrusil.siierpai.shared.domain.exception.ConflictException;
+import com.casrusil.siierpai.shared.domain.exception.ErrorCodes;
+
 import com.casrusil.siierpai.modules.accounting.domain.dto.SiiAuditReportDTO;
 import com.casrusil.siierpai.modules.accounting.domain.dto.SiiAuditReportDTO.DiscrepancyItem;
 import com.casrusil.siierpai.modules.accounting.domain.dto.SiiAuditReportDTO.TaxSummary;
@@ -44,11 +47,15 @@ public class SiiAuditorService {
         String period = String.format("%d%02d", year, month);
         YearMonth targetPeriod = YearMonth.of(year, month);
         String companyRut = companyRepository.findById(companyId)
-                .orElseThrow(() -> new IllegalArgumentException("Company not found"))
+                .orElseThrow(() -> new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException(
+                        "La empresa de la sesión no existe.").withErrorCode(ErrorCodes.COMPANY_NOT_FOUND))
                 .getRut(); // Assuming Company has getRut()
 
         SiiToken token = siiTokenRepository.findByCompanyId(companyId)
-                .orElseThrow(() -> new IllegalStateException("SII Token not found. Authenticate first."));
+                // F35: código estable y mensaje en español (antes 409 "SII Token not found...").
+                .orElseThrow(() -> new ConflictException(ErrorCodes.SII_TOKEN_MISSING,
+                        "No hay una sesión activa con el SII para esta empresa: carga el certificado digital "
+                                + "y conéctate con el SII antes de comparar con el registro de compras y ventas."));
 
         // 1. Fetch Lists
         // Local ERP

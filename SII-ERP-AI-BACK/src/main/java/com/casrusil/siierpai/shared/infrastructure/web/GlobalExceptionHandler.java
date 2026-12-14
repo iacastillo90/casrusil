@@ -1,7 +1,9 @@
 package com.casrusil.siierpai.shared.infrastructure.web;
 
 import com.casrusil.siierpai.modules.sso.domain.exception.InvitationNoLongerValidException;
+import com.casrusil.siierpai.shared.domain.exception.ConflictException;
 import com.casrusil.siierpai.shared.domain.exception.DomainException;
+import com.casrusil.siierpai.shared.domain.exception.ErrorCodes;
 import com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException;
 import com.casrusil.siierpai.shared.domain.exception.UnprocessableEntityException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,11 +38,26 @@ public class GlobalExceptionHandler {
                 ErrorResponse error = new ErrorResponse(
                                 HttpStatus.NOT_FOUND.value(),
                                 "Not Found",
-                                ex.getMessage(),
+                                SpanishErrorMessages.orGeneric(ex.getMessage(), HttpStatus.NOT_FOUND),
                                 request.getRequestURI(),
-                                "RESOURCE_NOT_FOUND");
+                                codeOr(ex, ErrorCodes.RESOURCE_NOT_FOUND));
 
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+        }
+
+        /** 409 con código estable (p. ej. SII_TOKEN_MISSING, F35). */
+        @ExceptionHandler(ConflictException.class)
+        public ResponseEntity<ErrorResponse> handleConflictException(
+                        ConflictException ex,
+                        HttpServletRequest request) {
+                log.warn("Conflict [{}]: {} at {}", ex.getErrorCode(), ex.getMessage(), request.getRequestURI());
+                ErrorResponse error = new ErrorResponse(
+                                HttpStatus.CONFLICT.value(),
+                                "Conflict",
+                                ex.getMessage(),
+                                request.getRequestURI(),
+                                codeOr(ex, ErrorCodes.INVALID_STATE));
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
         }
 
         @ExceptionHandler(DomainException.class)
@@ -52,9 +69,9 @@ public class GlobalExceptionHandler {
                 ErrorResponse error = new ErrorResponse(
                                 HttpStatus.BAD_REQUEST.value(),
                                 "Bad Request",
-                                ex.getMessage(),
+                                SpanishErrorMessages.orGeneric(ex.getMessage(), HttpStatus.BAD_REQUEST),
                                 request.getRequestURI(),
-                                "DOMAIN_ERROR");
+                                codeOr(ex, ErrorCodes.DOMAIN_ERROR));
 
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
         }
@@ -68,9 +85,9 @@ public class GlobalExceptionHandler {
                 ErrorResponse error = new ErrorResponse(
                                 HttpStatus.UNPROCESSABLE_ENTITY.value(),
                                 "Unprocessable Entity",
-                                ex.getMessage(),
+                                SpanishErrorMessages.orGeneric(ex.getMessage(), HttpStatus.UNPROCESSABLE_ENTITY),
                                 request.getRequestURI(),
-                                "UNPROCESSABLE_ENTITY");
+                                codeOr(ex, ErrorCodes.UNPROCESSABLE_ENTITY));
 
                 return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(error);
         }
@@ -84,9 +101,9 @@ public class GlobalExceptionHandler {
                 ErrorResponse error = new ErrorResponse(
                                 HttpStatus.BAD_REQUEST.value(),
                                 "Bad Request",
-                                ex.getMessage(),
+                                SpanishErrorMessages.orGeneric(ex.getMessage(), HttpStatus.BAD_REQUEST),
                                 request.getRequestURI(),
-                                "INVALID_ARGUMENT");
+                                ErrorCodes.INVALID_ARGUMENT);
 
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
         }
@@ -100,9 +117,9 @@ public class GlobalExceptionHandler {
                 ErrorResponse error = new ErrorResponse(
                                 HttpStatus.CONFLICT.value(),
                                 "Conflict",
-                                ex.getMessage(),
+                                SpanishErrorMessages.orGeneric(ex.getMessage(), HttpStatus.CONFLICT),
                                 request.getRequestURI(),
-                                "INVALID_STATE");
+                                ErrorCodes.INVALID_STATE);
 
                 return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
         }
@@ -116,7 +133,7 @@ public class GlobalExceptionHandler {
                 ErrorResponse error = new ErrorResponse(
                                 HttpStatus.FORBIDDEN.value(),
                                 "Forbidden",
-                                "You don't have permission to access this resource",
+                                "No tienes permiso para acceder a este recurso.",
                                 request.getRequestURI(),
                                 "ACCESS_DENIED");
 
@@ -132,7 +149,7 @@ public class GlobalExceptionHandler {
                 ErrorResponse error = new ErrorResponse(
                                 HttpStatus.UNAUTHORIZED.value(),
                                 "Unauthorized",
-                                "Authentication failed",
+                                "No se pudo autenticar: inicia sesión de nuevo.",
                                 request.getRequestURI(),
                                 "AUTHENTICATION_FAILED");
 
@@ -152,8 +169,9 @@ public class GlobalExceptionHandler {
                 ErrorResponse error = new ErrorResponse(
                                 HttpStatus.BAD_REQUEST.value(),
                                 "Validation Error",
-                                "Input validation failed",
+                                "Hay datos inválidos en el formulario.",
                                 request.getRequestURI(),
+                                ErrorCodes.VALIDATION_ERROR,
                                 errors);
 
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
@@ -168,7 +186,7 @@ public class GlobalExceptionHandler {
                 ErrorResponse error = new ErrorResponse(
                                 HttpStatus.BAD_REQUEST.value(),
                                 "Bad Request",
-                                "Malformed JSON request",
+                                "La solicitud no tiene un formato válido.",
                                 request.getRequestURI(),
                                 "MALFORMED_REQUEST");
 
@@ -231,10 +249,8 @@ public class GlobalExceptionHandler {
                         case UNSUPPORTED_MEDIA_TYPE -> "Tipo de contenido no soportado";
                         case TOO_MANY_REQUESTS, UNAUTHORIZED, FORBIDDEN, CONFLICT, BAD_REQUEST,
                                         SERVICE_UNAVAILABLE ->
-                                springError.getBody().getDetail() != null
-                                                ? springError.getBody().getDetail()
-                                                : status.getReasonPhrase();
-                        default -> status.getReasonPhrase();
+                                SpanishErrorMessages.orGeneric(springError.getBody().getDetail(), status);
+                        default -> SpanishErrorMessages.orGeneric(null, status);
                 };
                 ErrorResponse error = new ErrorResponse(
                                 status.value(),
@@ -268,5 +284,9 @@ public class GlobalExceptionHandler {
                 return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                                 .header("X-Correlation-Id", correlationId)
                                 .body(error);
+        }
+
+        private static String codeOr(DomainException ex, String fallback) {
+                return ex.getErrorCode() != null ? ex.getErrorCode() : fallback;
         }
 }

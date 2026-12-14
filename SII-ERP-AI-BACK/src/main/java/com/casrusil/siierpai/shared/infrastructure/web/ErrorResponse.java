@@ -23,6 +23,11 @@ public record ErrorResponse(
         this(Instant.now(), status, error, message, path, null, null);
     }
 
+    public ErrorResponse(int status, String error, String message, String path, String errorCode,
+            java.util.Map<String, String> validationErrors) {
+        this(Instant.now(), status, error, message, path, errorCode, validationErrors);
+    }
+
     public ErrorResponse(int status, String error, String message, String path,
             java.util.Map<String, String> validationErrors) {
         this(Instant.now(), status, error, message, path, null, validationErrors);
