@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     auditDetailLabel,
+    dueDateSourceLabel,
     paymentStatusLabel,
     paymentStatusOf,
     siiStatusOf,
@@ -39,5 +40,14 @@ describe('F40: estados en español en un solo lugar', () => {
         expect(paymentStatusLabel('OVERDUE')).toBe('Vencida');
         expect(auditDetailLabel('Invoice folio 201 created')).toBe('Factura folio 201 creada');
         expect(statusLabel('ALGO_NUEVO')).toBe('ALGO_NUEVO');
+    });
+});
+
+describe('dueDateSource (B33)', () => {
+    it('traduce el origen del vencimiento', () => {
+        expect(dueDateSourceLabel('CONTADO')).toBe('Contado');
+        expect(dueDateSourceLabel('DOCUMENTO')).toBe('Según documento');
+        expect(dueDateSourceLabel('PLAZO_LEGAL_30_DIAS')).toBe('Plazo legal 30 días');
+        expect(dueDateSourceLabel(null)).toBe('');
     });
 });

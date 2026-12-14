@@ -41,6 +41,8 @@ export interface Invoice {
     totalAmount: number;
     issueDate: string;
     dueDate?: string;
+    /** Origen del vencimiento: CONTADO, DOCUMENTO o PLAZO_LEGAL_30_DIAS (B33). */
+    dueDateSource?: string;
     transactionType?: 'SALE' | 'PURCHASE';
 }
 

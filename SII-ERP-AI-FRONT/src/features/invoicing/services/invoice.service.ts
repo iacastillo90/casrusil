@@ -26,6 +26,8 @@ interface InvoiceApiDto {
     businessName: string;
     date: string;
     dueDate?: string;
+    /** CONTADO, DOCUMENTO o PLAZO_LEGAL_30_DIAS (B33, H1). */
+    dueDateSource?: string | null;
     netAmount: number;
     taxAmount: number;
     totalAmount: number;
@@ -296,6 +298,7 @@ const mapInvoice = (dto: InvoiceApiDto, own: OwnCompany = getOwnCompany()): Invo
     totalAmount: dto.totalAmount,
     issueDate: dto.date,
     dueDate: dto.dueDate,
+    dueDateSource: dto.dueDateSource ?? undefined,
     transactionType: dto.transactionType,
     };
 };

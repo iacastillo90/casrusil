@@ -127,6 +127,19 @@ export function siiStatusOf(source: SiiStatusSource): string {
     return 'PENDING';
 }
 
+/** Origen del vencimiento (`dueDateSource`, B33 de H1). */
+const DUE_DATE_SOURCES: Record<string, string> = {
+    CONTADO: 'Contado',
+    DOCUMENTO: 'Según documento',
+    PLAZO_LEGAL_30_DIAS: 'Plazo legal 30 días',
+};
+
+/** "Contado", "Según documento" o "Plazo legal 30 días"; vacío si no viene. */
+export function dueDateSourceLabel(source: string | null | undefined): string {
+    const key = normalize(source);
+    return key ? DUE_DATE_SOURCES[key] ?? (source ?? '') : '';
+}
+
 /** Acciones del historial de una factura (`InvoiceAuditLog.ACTION_*`). */
 const AUDIT_ACTIONS: Record<string, string> = {
     CREATED: 'Creada',

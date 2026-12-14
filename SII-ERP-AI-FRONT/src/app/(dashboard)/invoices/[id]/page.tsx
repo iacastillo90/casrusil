@@ -5,7 +5,8 @@ import { useState } from "react";
 import { useInvoice } from "@/features/invoicing/hooks/useInvoices";
 import { useParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatCLP, formatRut } from "@/lib/formatters";
+import { formatCLP, formatDate, formatRut } from "@/lib/formatters";
+import { dueDateSourceLabel } from "@/lib/status-labels";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import PDFDownloadButton from "@/components/ui/pdf-download-button";
 import { ACTION_ROLES, hasRole } from "@/config/routes";
@@ -218,6 +219,27 @@ export default function InvoiceDetailPage() {
                             </CardContent>
                         </Card>
                     </div>
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Fechas</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <dl className="grid grid-cols-3 gap-2 text-sm md:max-w-xl" data-testid="fechas-factura">
+                                <dt className="font-medium text-muted-foreground">Emisión:</dt>
+                                <dd className="col-span-2">{invoice.issueDate ? formatDate(invoice.issueDate) : '—'}</dd>
+                                <dt className="font-medium text-muted-foreground">Vencimiento:</dt>
+                                <dd className="col-span-2">
+                                    {invoice.dueDate ? formatDate(invoice.dueDate) : '—'}
+                                    {dueDateSourceLabel(invoice.dueDateSource) ? (
+                                        <span className="ml-2 text-muted-foreground" data-testid="origen-vencimiento">
+                                            ({dueDateSourceLabel(invoice.dueDateSource)})
+                                        </span>
+                                    ) : null}
+                                </dd>
+                            </dl>
+                        </CardContent>
+                    </Card>
 
                     <Card>
                         <CardHeader>

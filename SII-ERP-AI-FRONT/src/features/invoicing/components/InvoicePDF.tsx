@@ -2,7 +2,7 @@ import React from 'react';
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import { formatCLP, formatDate, formatRut } from '@/lib/formatters';
 import { Invoice } from '@/features/invoicing/types/invoice.types';
-import { paymentStatusOf, siiStatusOf, statusLabel } from '@/lib/status-labels';
+import { dueDateSourceLabel, paymentStatusOf, siiStatusOf, statusLabel } from '@/lib/status-labels';
 import { PDF_FONT_FAMILY } from '@/lib/pdf-fonts';
 
 // Styles for the PDF
@@ -235,7 +235,10 @@ export const InvoicePDF: React.FC<InvoicePDFProps> = ({ invoice }) => {
                     {invoice.dueDate && (
                         <View style={styles.invoiceDetails}>
                             <Text style={styles.metaLabel}>Fecha de Vencimiento:</Text>
-                            <Text style={styles.metaValue}>{invoice.dueDate ? formatDate(invoice.dueDate) : 'N/A'}</Text>
+                            <Text style={styles.metaValue}>
+                                {formatDate(invoice.dueDate)}
+                                {dueDateSourceLabel(invoice.dueDateSource) ? ` (${dueDateSourceLabel(invoice.dueDateSource)})` : ''}
+                            </Text>
                         </View>
                     )}
                 </View>
