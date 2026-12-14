@@ -12,6 +12,19 @@ regex = '''AIza[0-9A-Za-z\-_]{35}'''
 tags = ["google", "api-key"]
 
 [[rules]]
+id = "env-secret-assignment"
+description = "Variable de entorno con secreto escrito en claro (por ejemplo en un .md o un .env versionado)"
+regex = '''\b[A-Z0-9_]*(?:PASSWORD|SECRET|API_KEY|APIKEY|TOKEN)[ \t]*=[ \t]*([^\s`'"<>$]{8,})'''
+secretGroup = 1
+tags = ["env", "secret"]
+  # Valores de ejemplo o de pruebas locales que no son secretos.
+  [rules.allowlist]
+  regexes = [
+    '''^(?i)(tu_|your_|invalid|dummy|changeme|example|postgres$|process\.env)''',
+    '''\.\.\.''',
+  ]
+
+[[rules]]
 id = "jwt-secret-assignment"
 description = "Posible secreto JWT hardcodeado"
 regex = '''(?i)(jwt[_-]?secret)\s*[:=]\s*['"][A-Za-z0-9\-_/+=]{16,}['"]'''
@@ -21,12 +34,12 @@ tags = ["jwt", "secret"]
 description = "Rutas y valores permitidos (plantillas y placeholders sin secretos reales)"
 paths = [
   '''.*\.env\.example$''',
-  '''pendiente\.md$''',
-  '''plan-produccion\.md$''',
-  '''SECURITY\.md$''',
   '''\.gitleaks\.toml$''',
+  # Certificados autofirmados de prueba (CN=Dummy y CN=SII ERP Test), excepción ya prevista en .gitignore.
+  '''(^|/)dummy\.p12$''',
 ]
 regexes = [
+  '''<redactada>''',
   '''__CAMBIAR__''',
   '''__GENERAR_CON_openssl_rand_hex_64__''',
   '''__APP_PASSWORD_DE_CORREO__''',
