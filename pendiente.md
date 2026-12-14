@@ -20,13 +20,13 @@
 Aunque `.env` está en `.gitignore` (no se sube a git), los archivos existen en disco con **secretos reales activos** que deben rotarse:
 
 - `SII-ERP-AI-BACK/.env`
-  - `GEMINI_API_KEY=AIzaSyBoX8FzhyGa7Ni5zftKwZZMUsYmaSBZDYU` → **clave real de Google, debe revocarse y rotarse**.
-  - `MAIL_PASSWORD=AIzaSyBsgH9gMUVI5nrh4o_0MvRnP0jCn3Mu0AQ` → aparenta ser **otra API key de Google usada erróneamente como contraseña de correo**. Configuración incorrecta + secreto expuesto.
-  - `POSTGRES_PASSWORD=admin` → contraseña trivial.
+  - `GEMINI_API_KEY=valor redactado` → **clave real de Google, debe revocarse y rotarse**.
+  - `MAIL_PASSWORD=valor redactado` → aparenta ser **otra API key de Google usada erróneamente como contraseña de correo**. Configuración incorrecta + secreto expuesto.
+  - `POSTGRES_PASSWORD=valor redactado` → contraseña trivial.
 - `SII-ERP-AI-FRONT/.env`
-  - `GOOGLE_GENERATIVE_AI_API_KEY=AIzaSyBoX8FzhyGa7Ni5zftKwZZMUsYmaSBZDYU` → **la misma clave Gemini repetida** en el frontend.
+  - `GOOGLE_GENERATIVE_AI_API_KEY=valor redactado` → **la misma clave Gemini repetida** en el frontend.
 - Raíz `.env`
-  - `POSTGRES_PASSWORD=EsteEsUnPasswordSeguroParaProd123!` y `REDIS_PASSWORD=...` hardcodeados como si fueran de producción.
+  - `POSTGRES_PASSWORD=valor redactado` y `REDIS_PASSWORD=...` hardcodeados como si fueran de producción.
 
 **Acción:** Revocar y rotar TODAS las claves expuestas (Gemini, correo). Mover secretos a un gestor (Vault, AWS Secrets Manager, SSM). Nunca reutilizar la misma clave en front y back. Separar credenciales por entorno.
 
