@@ -30,7 +30,8 @@ Diferencias con `docker-compose.prod.yml`:
   queda reservado y las diferencias van por variables.
 - SII en **certificación** (maullin) por omisión.
 - Sin certificado SII por defecto (`SII_CERTIFICATE_PATH` vacío): cada empresa sube su
-  `.p12` en `/onboarding`.
+  `.p12` en `/onboarding`, y `SII_CERTIFICATE_GLOBAL_FALLBACK=false` (D8) impide usar
+  el certificado global para otra empresa.
 - Cookie sin `Secure` (`SECURITY_COOKIE_SECURE=false`) para entrar por HTTP en 127.0.0.1.
 - `GEMINI_API_KEY` opcional: sin clave se usa el marcador `sin-clave-staging`, que no
   es una clave; la pila arranca y el asistente responde con error.
@@ -67,6 +68,7 @@ Diferencias con `docker-compose.prod.yml`:
 | `SII_AMBIENTE` | `certificacion` | También alimenta el banner del front |
 | `SII_URL_*` | endpoints de `maullin.sii.cl` | Los mismos defaults del backend |
 | `SII_CERTIFICATE_PATH` / `SII_CERTIFICATE_PASSWORD` | vacíos | Certificado de respaldo compartido; en staging se deja vacío |
+| `SII_CERTIFICATE_GLOBAL_FALLBACK` | `false` | Llega con D8: cada empresa usa solo su propio certificado, nunca el global. Sin D8 el backend la ignora |
 | `SII_STATUS_*`, `SII_ESTADO_*` | los de prod | |
 | `SECURITY_COOKIE_SECURE` | `false` | `true` si staging se publica detrás de HTTPS |
 | `GEMINI_API_KEY` / `GEMINI_MODEL_NAME` | `sin-clave-staging` / `gemini-2.5-flash` | Pon tu clave solo en `.env.staging` |

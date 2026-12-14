@@ -17,7 +17,7 @@ conseguir y hacer el dueño para que las otras tres se puedan verificar.
 | Página | Qué necesita | ¿Lo trae la pila? | Qué falta (lo pone el dueño) |
 |---|---|---|---|
 | `/documents` | MinIO | **Sí** (bucket creado al arrancar) | Nada. Ya se puede verificar en staging |
-| `/onboarding` | Certificado `.p12` cuyo RUT coincida con el de la empresa | No | El `.p12` y su contraseña (paso 1). Ver el **bloqueo del RUT** (paso 2) |
+| `/onboarding` | Certificado `.p12` de la empresa o de una persona natural que la representa o firma por ella (con D8) | No | El `.p12` y su contraseña (paso 1). Ver el paso 2 sobre el RUT |
 | `/accounting/audit` | Token SII de la empresa y salida a `maullin.sii.cl` | La salida sí, el token no | El certificado cargado en `/onboarding` y una sincronización (paso 6) |
 | `/sii/audit` | Lo mismo que `/accounting/audit` (los dos llaman a `GET /accounting/audit/sii-mirror`) | Ídem | Ídem |
 
@@ -33,16 +33,14 @@ ya no es un error crudo, pero no prueba la comparación.
    firman los DTE. El backend lee el RUT del titular del certificado (campo
    `SERIALNUMBER` del sujeto o la extensión chilena `1.3.6.1.4.1.8321.1`).
 
-2. **Bloqueo del RUT (decisión del dueño).** `CompanyCertificateService` rechaza el
-   certificado si el RUT del titular **no es igual** al RUT de la empresa
-   ("El RUT del certificado (…) no coincide con el RUT de la empresa (…)"). Un
-   certificado de firma siempre es de una persona natural, así que:
-   - Si la empresa de prueba es una **persona natural con giro** (empresa individual),
-     se registra en staging con ese mismo RUT y el paso 5 funciona.
-   - Si es una **persona jurídica** (SpA, Ltda., S.A.), hoy no se puede cargar el
-     certificado del representante. Hace falta un cambio de backend (aceptar un
-     certificado de una persona autorizada por la empresa, no exigir el mismo RUT).
-     Queda anotado como **dependencia** para un hilo de backend; D5 no toca código.
+2. **RUT del certificado.** Un certificado de firma siempre es de una persona natural.
+   - **Con D8 integrado:** `/onboarding` acepta el `.p12` de una persona natural
+     (representante legal o firmante autorizado) para una persona jurídica (SpA,
+     Ltda., S.A.). Con `SII_CERTIFICATE_GLOBAL_FALLBACK=false` (default de esta pila),
+     cada empresa usa solo su propio certificado y nunca el global.
+   - **Antes de D8:** `CompanyCertificateService` exige que el RUT del titular sea
+     igual al de la empresa, así que solo se puede completar con una empresa
+     individual (persona natural con giro) registrada con ese mismo RUT.
 
 3. **Empresa postulada al ambiente de certificación del SII**, con la persona del
    certificado como usuario autorizado. Se hace en sii.cl, en Factura electrónica →
@@ -78,8 +76,8 @@ docker compose -f docker-compose.staging.yml --env-file .env.staging ps
 # Espera a que los 5 servicios digan "healthy" (el backend tarda 1 a 2 minutos).
 ```
 
-3. Abre `http://127.0.0.1:3100/register`. Registra la empresa con **el RUT del titular
-   del certificado** (ver el paso 2 de arriba) y un ADMIN. El formulario lleva a
+3. Abre `http://127.0.0.1:3100/register`. Registra la empresa con su RUT y un ADMIN
+   (antes de D8, con **el RUT del titular del certificado**; ver el paso 2 de arriba). El formulario lleva a
    `/onboarding`.
 4. En `/onboarding` completa razón social, giro, acteco y comuna.
 5. En el paso del certificado sube el `.p12` y su contraseña. **Esperado:** se muestra
@@ -141,10 +139,10 @@ certificado real.
 
 ## Dependencias anotadas (fuera de D5)
 
-- **Backend, certificado:** aceptar el certificado de una persona autorizada por una
-  persona jurídica, en vez de exigir que el RUT del titular sea el de la empresa
-  (`CompanyCertificateService`). Sin esto, `/onboarding` solo se puede completar con
-  una empresa individual.
+- **Backend, certificado (D8):** aceptar el certificado de una persona natural que
+  representa o firma por una persona jurídica, y `SII_CERTIFICATE_GLOBAL_FALLBACK`
+  para que cada empresa use solo su certificado. La pila de staging ya trae la
+  variable en `false`; sin D8, `/onboarding` solo se completa con una empresa individual.
 - **Backend, token:** `TokenRefreshScheduler` solo usa el certificado por defecto; no
   renueva el token con el certificado de cada empresa. Con `SII_CERTIFICATE_PATH`
   vacío deja un error por empresa en el log cada 55 minutos.
