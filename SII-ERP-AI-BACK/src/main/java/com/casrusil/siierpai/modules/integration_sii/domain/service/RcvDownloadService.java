@@ -1,5 +1,6 @@
 package com.casrusil.siierpai.modules.integration_sii.domain.service;
 
+import com.casrusil.siierpai.modules.integration_sii.domain.model.RcvBookType;
 import com.casrusil.siierpai.modules.integration_sii.domain.model.RcvData;
 import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiToken;
 import com.casrusil.siierpai.modules.integration_sii.domain.port.in.DownloadRcvUseCase;
@@ -28,14 +29,15 @@ public class RcvDownloadService implements DownloadRcvUseCase {
     public List<RcvData> downloadPurchaseRegister(SiiToken token, CompanyId companyId, String rutEmpresa,
             String period) {
         List<RcvData> rcvData = siiSoapPort.getRcv(token, rutEmpresa, period, true);
-        eventPublisher.publish(new DtesDownloadedEvent(companyId, rcvData));
+        eventPublisher.publish(new DtesDownloadedEvent(companyId, RcvBookType.COMPRA, rcvData));
         return rcvData;
     }
 
     @Override
     public List<RcvData> downloadSalesRegister(SiiToken token, CompanyId companyId, String rutEmpresa, String period) {
         List<RcvData> rcvData = siiSoapPort.getRcv(token, rutEmpresa, period, false);
-        eventPublisher.publish(new DtesDownloadedEvent(companyId, rcvData));
+        // D9: el libro viaja en el evento; antes las ventas se registraban como compras.
+        eventPublisher.publish(new DtesDownloadedEvent(companyId, RcvBookType.VENTA, rcvData));
         return rcvData;
     }
 }
