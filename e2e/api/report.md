@@ -1,22 +1,22 @@
 # Matriz de permisos por API — SII-ERP
 
-Generado: 2026-12-14T10:04:39.656Z
-Backend: http://localhost:8300
-Empresa: 52133df6-93d2-4659-860e-1049d0ebc4cd
+Generado: 2026-12-07T02:43:02.050Z
+Backend: http://localhost:8092
+Empresa: a8298e54-0c1b-476c-819f-dc9d3319073f
 
 ## Setup
 
-- Empresa E2E: `QA E2E 1797242675171` / RUT `E2E-1797242675171`
-- ADMIN: `qa-admin-1797242675171@example.com`
-- ACCOUNTANT: `qa-accountant-1797242675171@example.com`
-- TREASURER: `qa-treasurer-1797242675171@example.com`
-- SALES: `qa-sales-1797242675171@example.com`
-- OPERATIONS: `qa-operations-1797242675171@example.com`
-- HR: `qa-hr-1797242675171@example.com`
-- AUDITOR: `qa-auditor-1797242675171@example.com`
-- USER: `qa-user-1797242675171@example.com`
-- B2B_CLIENT: `qa-b2b_client-1797242675171@example.com`
-- B2B_CLIENT: `qa-b2b_client-1797242675171@example.com`
+- Empresa E2E: `QA E2E 1796611378388` / RUT `E2E-1796611378388`
+- ADMIN: `qa-admin-1796611378388@example.com`
+- ACCOUNTANT: `qa-accountant-1796611378388@example.com`
+- TREASURER: `qa-treasurer-1796611378388@example.com`
+- SALES: `qa-sales-1796611378388@example.com`
+- OPERATIONS: `qa-operations-1796611378388@example.com`
+- HR: `qa-hr-1796611378388@example.com`
+- AUDITOR: `qa-auditor-1796611378388@example.com`
+- USER: `qa-user-1796611378388@example.com`
+- B2B_CLIENT: `qa-b2b_client-1796611378388@example.com`
+- B2B_CLIENT: `qa-b2b_client-1796611378388@example.com`
 
 ## Matriz rol × endpoint
 
@@ -40,7 +40,6 @@ Celdas: ✅ status = coincide con lo esperado; ❌ status = discrepancia; — = 
 | GET /accounting/balance-8-columns | ✅ 200 | ✅ 200 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 |
 | PUT /annual-close/tax-profile | ✅ 200 | ✅ 200 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 |
 | GET /annual-close/tax-profile | ✅ 200 | ✅ 200 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 |
-| POST /accounting/ledger/partners/payments | ✅ 201 | ✅ 201 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 | ✅ 403 |
 
 ## Resultado
 
@@ -53,7 +52,7 @@ Sin discrepancias en los endpoints probados.
 - **actuator / ADMIN**: metrics está expuesto en application.properties y protegido por ADMIN; responde 200.
 - **Contabilidad y perfil tributario (PR #52)**: ALLOW exige el status de éxito exacto (201 al crear o reversar, 200 al leer o editar). GET/PUT /accounting/entries/{id} usan un asiento real creado por ADMIN; el reverse crea un asiento nuevo por llamada. GET /annual-close/tax-profile corre después del PUT.
 - **invoices / ALLOW (400)**: UUID inexistente; lo relevante es que no sea 403.
-- **B2B aislamiento**: OK: cada cliente ve solo su orden (A=cea836bb-a3e2-4e0f-9079-e2eaed39d33f, B=fc00b1d8-9605-4141-b9c9-6bac66c4c8a0).
+- **B2B aislamiento**: OK: cada cliente ve solo su orden (A=5112cf27-952e-489a-b810-158beecf0cd3, B=e8b6cbfa-b124-4b3b-88dc-8d6d2876aa7f).
 
 ## B2B_CLIENT
 
