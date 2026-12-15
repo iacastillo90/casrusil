@@ -6,6 +6,7 @@ import com.casrusil.siierpai.modules.accounting.domain.port.out.AccountRepositor
 import com.casrusil.siierpai.modules.accounting.domain.port.out.AccountingEntryRepository;
 import com.casrusil.siierpai.modules.accounting.infrastructure.seed.ChileanChartOfAccountsSeeder;
 import com.casrusil.siierpai.modules.accounting.application.service.DocumentAccountingService;
+import com.casrusil.siierpai.modules.accounting.application.service.InvoiceDueDatePolicy;
 import com.casrusil.siierpai.modules.integration_sii.support.SiiTestFixtures;
 import com.casrusil.siierpai.modules.inventory.application.service.InventoryUseCase;
 import com.casrusil.siierpai.modules.inventory.domain.dto.ProductRequest;
@@ -141,6 +142,9 @@ class PosOperacionIntegrationTest extends BaseIntegrationTest {
         assertEquals(0, new BigDecimal("23800").compareTo(boleta.getTotalAmount()));
         assertEquals(0, new BigDecimal("20000").compareTo(boleta.getNetAmount()));
         assertEquals(0, new BigDecimal("3800").compareTo(boleta.getTaxAmount()));
+        // B35: la boleta se paga en el mesón, vence el día de emisión y su fuente es CONTADO.
+        assertEquals(boleta.getDate(), boleta.getDueDate());
+        assertEquals(InvoiceDueDatePolicy.SOURCE_CASH, boleta.getDueDateSource());
 
         // 3. Asiento: caja contra ventas e IVA, costo de ventas contra mercaderías.
         AccountingEntry entry = transactionTemplate.execute(s -> accountingEntryRepository

@@ -24,6 +24,11 @@ import java.time.LocalDate;
  * adaptador de persistencia), así que toda factura nueva —emitida, importada del RCV o
  * de compra— queda con su vencimiento real y su fuente en {@code invoices.due_date_source}.
  * Las anteriores las recalcula {@code V19__vencimiento_facturas.sql}.</p>
+ *
+ * <p>B35 (auditoría v7): las boletas (39 y 41) se pagan en el acto, así que sin
+ * vencimiento del documento vencen el día de emisión, con fuente {@link #SOURCE_CASH}.
+ * Antes {@link #assign(Invoice)} no las distinguía y la boleta del POS quedaba con
+ * emisión + 30. Las ya guardadas así las corrige {@code V26__vencimiento_boletas_contado.sql}.</p>
  */
 @Component
 public class InvoiceDueDatePolicy {
@@ -72,6 +77,9 @@ public class InvoiceDueDatePolicy {
         if (invoice.getDueDate() != null && invoice.getDueDate().isAfter(issued)) {
             return new DueDate(invoice.getDueDate(), SOURCE_DOCUMENT);
         }
+        if (isCashDocument(invoice)) {
+            return new DueDate(issued, SOURCE_CASH);
+        }
         return new DueDate(issued.plusDays(paymentTermDays), termSource());
     }
 
@@ -87,7 +95,9 @@ public class InvoiceDueDatePolicy {
      * <li>Con fuente ya asignada: sin cambios.</li>
      * <li>Con vencimiento informado por el documento (no anterior a la emisión): ese, con
      * fuente {@link #SOURCE_DOCUMENT}. Un vencimiento igual a la emisión es válido (contado).</li>
-     * <li>Sin vencimiento: emisión + plazo configurado.</li>
+     * <li>Boleta (39/41) sin vencimiento posterior a la emisión: la emisión, con fuente
+     * {@link #SOURCE_CASH} (B35).</li>
+     * <li>Resto sin vencimiento: emisión + plazo configurado.</li>
      * </ul>
      *
      * @return la misma factura o una copia con vencimiento y fuente
@@ -98,6 +108,9 @@ public class InvoiceDueDatePolicy {
         }
         LocalDate issued = invoice.getDate();
         LocalDate due = invoice.getDueDate();
+        if (isCashDocument(invoice) && issued != null && (due == null || !due.isAfter(issued))) {
+            return invoice.withDueDate(issued, SOURCE_CASH);
+        }
         if (due != null && (issued == null || !due.isBefore(issued))) {
             return invoice.withDueDate(due, SOURCE_DOCUMENT);
         }
@@ -105,6 +118,11 @@ public class InvoiceDueDatePolicy {
             return invoice;
         }
         return invoice.withDueDate(issued.plusDays(paymentTermDays), termSource());
+    }
+
+    /** Boletas (39/41): se pagan en el acto, no son cuentas por cobrar con plazo. */
+    private static boolean isCashDocument(Invoice invoice) {
+        return invoice.getType() != null && invoice.getType().isBoleta();
     }
 
     public LocalDate dueDate(Invoice invoice) {

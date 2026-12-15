@@ -68,8 +68,39 @@ class InvoiceDueDatePolicyAssignTest {
         assertThat(created.getDueDate()).isNull();
     }
 
+    @Test
+    void boletaSinVencimiento_contadoElDiaDeEmision() {
+        for (InvoiceType type : List.of(InvoiceType.BOLETA_ELECTRONICA, InvoiceType.BOLETA_EXENTA_ELECTRONICA)) {
+            Invoice boleta = new InvoiceDueDatePolicy(45).assign(invoice(type, null));
+            assertThat(boleta.getDueDate()).isEqualTo(ISSUED);
+            assertThat(boleta.getDueDateSource()).isEqualTo(InvoiceDueDatePolicy.SOURCE_CASH);
+        }
+        Invoice sameDay = InvoiceDueDatePolicy.legal().assign(invoice(InvoiceType.BOLETA_ELECTRONICA, ISSUED));
+        assertThat(sameDay.getDueDateSource()).isEqualTo(InvoiceDueDatePolicy.SOURCE_CASH);
+    }
+
+    @Test
+    void boletaConVencimientoPosterior_seRespetaElDocumento() {
+        Invoice boleta = InvoiceDueDatePolicy.legal()
+                .assign(invoice(InvoiceType.BOLETA_ELECTRONICA, ISSUED.plusDays(5)));
+        assertThat(boleta.getDueDate()).isEqualTo(ISSUED.plusDays(5));
+        assertThat(boleta.getDueDateSource()).isEqualTo(InvoiceDueDatePolicy.SOURCE_DOCUMENT);
+    }
+
+    @Test
+    void boletaSinAsignar_resolveLaDaAlContado() {
+        InvoiceDueDatePolicy.DueDate due = InvoiceDueDatePolicy.legal()
+                .resolve(invoice(InvoiceType.BOLETA_ELECTRONICA, null), null);
+        assertThat(due.date()).isEqualTo(ISSUED);
+        assertThat(due.source()).isEqualTo(InvoiceDueDatePolicy.SOURCE_CASH);
+    }
+
     private Invoice invoice(LocalDate due) {
-        return new Invoice(UUID.randomUUID(), company, InvoiceType.FACTURA_ELECTRONICA, 101L, "76111111-1",
+        return invoice(InvoiceType.FACTURA_ELECTRONICA, due);
+    }
+
+    private Invoice invoice(InvoiceType type, LocalDate due) {
+        return new Invoice(UUID.randomUUID(), company, type, 101L, "76111111-1",
                 "78333333-3", "Cliente", ISSUED, due, new BigDecimal("100000"), new BigDecimal("19000"),
                 new BigDecimal("119000"), BigDecimal.ZERO, BigDecimal.ZERO, Invoice.ORIGIN_SII, TransactionType.SALE,
                 PaymentStatus.PENDING, List.of(), "CLP");
