@@ -1,0 +1,16 @@
+origen  : 100017/200034/130269/360555/53/26  (facturas/líneas/asientos/líneas asiento/usuarios/versión Flyway)
+tamaño  : 219 MB
+respaldo: 2.935952216 s, 31M
+restaura: 1.165713424 s (pg_restore -j 4)
+restaur.: 100017/200034/130269/360555/53/26
+esquema : origen 2a72ebab806e · restaurada 4af69bfeafc6 DISTINTO
+< \restrict pxJG8P4SpptG3H6YHLWb0R6jIlcqblTDoapGCvE9qKRJ21tYv2pKIQgw1ai3D4v
+> \restrict 0Bj5rmBDqcfjeCLaD5iee1MFLlfrcSrZoH1oeASle1HdsjFnCnR3BlB8aYoIOqR
+<     CONSTRAINT ck_dte_emissions_status CHECK (((status)::text = ANY ((ARRAY['EMITIENDO'::character varying, 'EMITIDO'::character varying])::text[])))
+>     CONSTRAINT ck_dte_emissions_status CHECK (((status)::text = ANY (ARRAY[('EMITIENDO'::character varying)::text, ('EMITIDO'::character varying)::text])))
+<     CONSTRAINT ck_invoice_drafts_status CHECK (((status)::text = ANY ((ARRAY['PENDIENTE'::character varying, 'EMITIDO'::character varying, 'DESCARTADO'::chara
+>     CONSTRAINT ck_invoice_drafts_status CHECK (((status)::text = ANY (ARRAY[('PENDIENTE'::character varying)::text, ('EMITIDO'::character varying)::text, ('DE
+<     CONSTRAINT ck_treasury_cash_movement_type CHECK (((movement_type IS NULL) OR ((movement_type)::text = ANY ((ARRAY['TRASPASO_BANCO'::character varying, 'IN
+>     CONSTRAINT ck_treasury_cash_movement_type CHECK (((movement_type IS NULL) OR ((movement_type)::text = ANY (ARRAY[('TRASPASO_BANCO'::character varying)::te
+< \unrestrict pxJG8P4SpptG3H6YHLWb0R6jIlcqblTDoapGCvE9qKRJ21tYv2pKIQgw1ai3D4v
+> \unrestrict 0Bj5rmBDqcfjeCLaD5iee1MFLlfrcSrZoH1oeASle1HdsjFnCnR3BlB8aYoIOqR

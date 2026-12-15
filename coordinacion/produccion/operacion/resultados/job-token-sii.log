@@ -1,0 +1,4 @@
+2026-12-15T08:30:35.154-03:00 ERROR 24771 --- [SII-ERP-AI] [   scheduling-1] [57a144ba0e7f8f20a6507179fa4ef08e-5c43885e5b8fb2d1] c.c.s.m.i.i.s.TokenRefreshScheduler      : Failed to refresh token for company 00000000-0000-0000-0000-000000000001: Error getting seed from SII
+
+java.lang.RuntimeException: Error getting seed from SII
+Caused by: java.lang.IllegalArgumentException: URI with undefined scheme
