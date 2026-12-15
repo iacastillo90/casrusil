@@ -1,6 +1,7 @@
 #!/bin/bash
 # Levanta el backend para los evals de IA (agente B5: puerto 8134).
 # Uso: GEMINI_API_KEY=... ./start-back.sh <jar>
+# Puertos por variable (por omisión los del agente B5): BACK_PORT=8134 FRONT_PORT=3134 POSTGRES_PORT=55434 REDIS_PORT=6434
 # La clave se toma SOLO del entorno del proceso; nunca se escribe en archivos ni logs.
 # Sin GEMINI_API_KEY arranca igual (con una clave inválida) para probar el arranque,
 # las herramientas por API y el comportamiento ante fallo del proveedor.
@@ -18,8 +19,8 @@ if [ -z "${GEMINI_API_KEY:-}" ]; then
   export GEMINI_API_KEY=invalid-eval-key
 fi
 export OPENAI_API_KEY=${OPENAI_API_KEY:-invalid} XAI_API_KEY=${XAI_API_KEY:-invalid}
-exec java --enable-preview -jar "$JAR" --spring.profiles.active=dev --server.port=8134 \
-  --app.cors.allowed-origins=http://localhost:3134 --app.frontend.url=http://localhost:3134 \
+exec java --enable-preview -jar "$JAR" --spring.profiles.active=dev --server.port=${BACK_PORT:-8134} \
+  --app.cors.allowed-origins=http://localhost:${FRONT_PORT:-3134} --app.frontend.url=http://localhost:${FRONT_PORT:-3134} \
   --spring.data.redis.host=localhost --spring.data.redis.port=${REDIS_PORT:-6434} \
   --spring.redis.host=localhost --spring.redis.port=${REDIS_PORT:-6434} \
   --logging.level.com.casrusil=INFO --spring.jpa.show-sql=false

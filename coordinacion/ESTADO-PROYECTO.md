@@ -1,7 +1,40 @@
 # Estado del proyecto — SII-ERP AI (Casrusil)
 
-Archivo de estado de la ronda v6 → v7. Se actualiza cada vez que se integra un PR en `integracion`.
-Nadie toca `main`.
+Archivo de estado. Se actualiza cada vez que se integra un PR en `integracion`. Nadie toca `main`.
+
+## Ronda v8 — preparación para producción (desde el 2026-12-15)
+
+Objetivo: dejar el sistema listo para operar con clientes reales (seguro, correcto en lo tributario y lo contable,
+alineado con la normativa de datos personales, certificable ante el SII y operable). Cada conclusión con evidencia
+verificable; lo no verificado va marcado ❔. Entregas en `coordinacion/produccion/`.
+
+**`main` sigue congelado:** solo entra en la Fase E, como lanzamiento, con la aprobación explícita de Iván. Ningún hilo
+hace el paso de `integracion` a `main`. **No se lanza ningún arreglo sin el OK de Iván** (después de la Fase B).
+
+| Fase | Qué | Estado |
+|---|---|---|
+| A | Auditorías en paralelo, solo lectura del código (A1 a A6) | en curso |
+| B | Consolidación y triage en `coordinacion/produccion/HALLAZGOS-V8.md` (coordinador); se detiene y espera a Iván | pendiente |
+| C | Arreglos por zona de código: primero P0, luego P1, cada uno con su prueba | pendiente (requiere OK de Iván) |
+| D | Verificación final: auditoría v8 funcional, re-test de seguridad, staging con certificación SII, restauración cronometrada | pendiente |
+| E | GO / NO-GO (`coordinacion/produccion/GO-NO-GO.md`); paso a `main` solo con aprobación de Iván | pendiente |
+
+| Hilo | Rama | Entrega | Estado |
+|---|---|---|---|
+| A1 — Seguridad de la aplicación | `docs/audit-v8-seguridad` | `coordinacion/produccion/` | en curso |
+| A2 — Datos personales (Ley 19.628 / 21.719) | `docs/audit-v8-datos` | `coordinacion/produccion/` | en curso |
+| A3 — Certificación SII y facturación electrónica | `docs/audit-v8-sii` | `coordinacion/produccion/` | en curso |
+| A4 — Corrección tributaria, contable y de remuneraciones | `docs/audit-v8-tributario` | `coordinacion/produccion/` | en curso |
+| A5 — Operación, infraestructura, rendimiento y resiliencia | `docs/audit-v8-operacion` | `coordinacion/produccion/` | en curso |
+| A6 — Calidad y cobertura | `docs/audit-v8-calidad` | `coordinacion/produccion/CALIDAD.md` | entregado: 0 P0, 5 P1, 7 P2, 1 P3; evals de IA ❔ sin clave (verdad de terreno 39/39) |
+
+Severidades: P0 bloquea producción · P1 corregir antes de salir · P2 primeras semanas · P3 mejora.
+Prefijos de hallazgos: SEC, DAT, SII, TRB, OPS, PERF, CAL. Puertos por hilo en bloques 82xx/32xx/555xx/65xx sin repetir
+(A6: 8260-8269 / 3260-3269 / 55560-55569 / 6560-6569); nunca 8080/8081.
+
+---
+
+Historia de la ronda v6 → v7:
 
 ## Medición vigente (auditoría v7, `coordinacion/AUDITORIA-FRONT-7.md`)
 

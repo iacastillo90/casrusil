@@ -1,0 +1,13 @@
+// Init script de la auditoría A6: añade JaCoCo SIN tocar build.gradle.
+// Uso: ./gradlew test jacocoTestReport --init-script <ruta>/jacoco.init.gradle --continue
+allprojects {
+    apply plugin: 'jacoco'
+    jacoco { toolVersion = '0.8.12' }
+    tasks.withType(Test).configureEach { finalizedBy 'jacocoTestReport' }
+    afterEvaluate {
+        tasks.named('jacocoTestReport') {
+            dependsOn tasks.named('test')
+            reports { xml.required = true; csv.required = true; html.required = true }
+        }
+    }
+}
