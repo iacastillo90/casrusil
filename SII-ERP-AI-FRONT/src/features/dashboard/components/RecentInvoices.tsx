@@ -12,6 +12,7 @@ import { formatDate, formatRut } from '@/lib/formatters';
 import { useInvoices } from '@/features/invoicing/hooks/useInvoices';
 import { Invoice } from '@/features/invoicing/types/invoice.types';
 import { SkeletonLoader } from '../../../components/shared/SkeletonLoader';
+import { recentInvoiceCounterparty, recentInvoiceKind, selectRecentInvoices } from '../lib/recent-invoices';
 
 export function RecentInvoices() {
     const { data: invoices, isLoading } = useInvoices();
@@ -21,7 +22,7 @@ export function RecentInvoices() {
         setMounted(true);
     }, []);
 
-    const recentInvoices = invoices?.invoices?.slice(0, 5) || [];
+    const recentInvoices = selectRecentInvoices(invoices?.invoices);
 
     if (!mounted || isLoading) {
         return <SkeletonLoader variant="card" />;
@@ -49,26 +50,25 @@ export function RecentInvoices() {
                         {recentInvoices.map((invoice: Invoice) => (
                             <div
                                 key={invoice.id}
-                                className="flex items-start justify-between gap-3 border-b pb-4 last:border-0 last:pb-0"
+                                className="space-y-2 border-b pb-4 last:border-0 last:pb-0"
+                                data-testid="factura-reciente"
                             >
-                                <div className="min-w-0 flex-1 space-y-1">
-                                    <p className="truncate font-medium leading-none">
-                                        {invoice.recipientName ||
-                                            (invoice.recipientRut
-                                                ? formatRut(invoice.recipientRut)
-                                                : '—')}
+                                <div className="flex items-start justify-between gap-2">
+                                    <p
+                                        className="min-w-0 break-words font-medium leading-snug"
+                                        title={recentInvoiceCounterparty(invoice, formatRut)}
+                                    >
+                                        {recentInvoiceCounterparty(invoice, formatRut)}
                                     </p>
-                                    <p className="truncate text-sm text-muted-foreground">
-                                        Folio #{invoice.folio} • {formatDate(invoice.issueDate)}
-                                    </p>
-                                </div>
-                                <div className="flex shrink-0 flex-col items-end gap-1">
                                     <CurrencyDisplay
                                         amount={invoice.totalAmount}
-                                        className="whitespace-nowrap font-semibold"
+                                        className="shrink-0 whitespace-nowrap font-semibold"
                                     />
-                                    <InvoiceStatusBadges invoice={invoice} className="justify-end" />
                                 </div>
+                                <p className="text-sm text-muted-foreground">
+                                    {recentInvoiceKind(invoice)} · Folio #{invoice.folio} · {formatDate(invoice.issueDate)}
+                                </p>
+                                <InvoiceStatusBadges invoice={invoice} className="max-w-full" />
                             </div>
                         ))}
                     </div>
