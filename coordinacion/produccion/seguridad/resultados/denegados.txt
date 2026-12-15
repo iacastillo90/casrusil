@@ -1,0 +1,13 @@
+ok    USER       POST /api/v1/accounting/opening-balance/upload -> 403 No tienes permiso para acceder a este recurso.
+ok    USER       POST /api/v1/company/onboarding/certificate -> 403 No tienes permiso para acceder a este recurso.
+ok    USER       POST /api/v1/dms/ai-invoicing/process -> 403 No tienes permiso para acceder a este recurso.
+ok    USER       POST /api/v1/fees/import -> 403 No tienes permiso para acceder a este recurso.
+ok    ACCOUNTANT POST /api/v1/ai/knowledge -> 403 No tienes permiso para acceder a este recurso.
+ok    USER       POST /api/v1/banking/transactions/import -> 403 No tienes permiso para acceder a este recurso.
+ok    USER       POST /api/v1/invoices/import -> 403 No tienes permiso para acceder a este recurso.
+ok    USER       POST /api/v1/invoices/import/sii-csv -> 403 No tienes permiso para acceder a este recurso.
+ok    USER       POST /api/v1/sii/caf -> 403 No tienes permiso para acceder a este recurso.
+ok    TREASURER  POST /api/v1/inventory/products -> 403 No tienes permiso para acceder a este recurso.
+ok    TREASURER  POST /api/v1/payroll/employees -> 403 No tienes permiso para acceder a este recurso.
+ok    USER       GET /api/v1/accounting/balance-sheet -> 403 No tienes permiso para acceder a este recurso.
+ok    USER       POST /api/v1/accounting/periods/close -> 403 No tienes permiso para acceder a este recurso.

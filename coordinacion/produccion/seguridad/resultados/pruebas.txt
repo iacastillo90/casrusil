@@ -1,0 +1,17 @@
+SEC-01	CONFIRMADO	POST /dms (B, storageUrl=clave de A) -> 200; analyze -> 500 ref a9a760801d9e; misma prueba con clave inexistente -> 500 ref b679a2bb2237 (comparar ambas referencias en el log)
+OK-RAG	NO REPRODUCE	B busca 'clave de bodega' -> 200, ¿aparece SECRETO-A? false; ¿ve lo suyo? true
+SEC-20	CONFIRMADO	max=2000000000 -> 200 en 14 ms (sin tope de max)
+SEC-02	CONFIRMADO	register con razonSocial HTML -> 200 (contraseña "x" aceptada); invite -> 200; correo con <a href=phish.example> sin escapar: sí:  (perfil e2e). Para: victima@a1.test | Asunto: Invitación a unirte a <a href="https://phish.example/login">Confirma tu cuenta aquí</a> <html> <head><style> body { font-family: 'Inter', sans-serif; color: #333; line-h
+SEC-04	CONFIRMADO	POST /auth/register con adminPassword="x" -> 200 (sin política de contraseña)
+SEC-08	CONFIRMADO	secuencia [4 fallos, 1 login propio, 4 fallos] desde la misma IP -> 400,400,400,400,200,400,400,400,400 (límite: 5 fallos/15 min)
+SEC-09	CONFIRMADO	register con email ajeno -> 400 "El usuario con email hr.a@a1.test ya existe"; B crea usuario con email de A -> 409 "Ese email ya tiene una cuenta. Invítalo a la empresa en vez de crearlo."; register con RUT de A -> 400 "La solicitud tiene datos inválidos."; login promedio: email inexistente 3 ms vs existente 70 ms
+SEC-10	CONFIRMADO	vida del token 24 h (sin refresh); /me antes 200, tras logout 401; firma alterada -> 401; alg none -> 401; Set-Cookie: access_token=<jwt>; Path=/; Max-Age=86400; Expires=Wed, 16 Dec 2026 10:26:36 GMT; HttpOnly; SameSite=Strict
+SEC-07	CONFIRMADO	connections accountNumber="../../v1/links?x=" -> 200 (aceptado y guardado); sync -> 422 "La sincronización automática con el banco no está configurada en este servidor. "
+SEC-11	CONFIRMADO	HTML declarado application/pdf en /dms -> 200; nombre "../../../otra-empresa/x.txt" en /ai/knowledge -> 500 storageKey=undefined
+SEC-12	CONFIRMADO	empleado con nombre 'PEREZ;GOMEZ;999999;INYECTADO' -> 201; calcular -> 200; previred -> 200, campos en la línea: 108 (12345678;5;PEREZ;GOMEZ;999999;INYECTADO;;;M;0;01;112026;0;AF); LRE -> 200, RUT con fórmula -> 400 RUT inválido: =2+5-1
+SEC-05	CONFIRMADO	300 conversaciones nuevas en 1636 ms -> 300 OK; 20 mensajes de 4000 caracteres seguidos -> 200 (ningún 429)
+SEC-24	NO REPRODUCE	B DELETE producto 3 de A -> 204; A lo lee después -> 200 (204 sin borrar nada: respuesta engañosa)
+SEC-15	CONFIRMADO	Origin evil -> 403 ACAO=(ausente); origen permitido ACAO=http://localhost:3210 ACAC=true; X-Content-Type-Options=nosniff X-Frame-Options=DENY HSTS=(ausente) CSP=(ausente) Cache-Control=no-cache, no-store, max-age=0, must-revalidate
+SEC-23	NO REPRODUCE	USER /v3/api-docs -> 500 (266 bytes); swagger-ui -> 200; ADMIN /actuator/mappings (perfil dev) -> 200; anónimo /actuator/health -> 200 {"status":"UP"}
+OK-SQLI	NO REPRODUCE	pos search: 404/8ms/sin datos ajenos · 404/8ms/sin datos ajenos · 404/5ms/sin datos ajenos; ledger rut inyectado (B) -> 200 sin datos de A
+OK-XXE	NO REPRODUCE	CAF con DOCTYPE externo -> 400 "El archivo no es un XML válido: DOCTYPE is disallowed when the feature "http://apache.org/xml/features/disallow-doctype-"

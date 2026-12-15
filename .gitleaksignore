@@ -14,3 +14,6 @@
 64fe37b2be67b7796fa7cb099388d1126fcb7bc0:pendiente.md:google-api-key:23
 64fe37b2be67b7796fa7cb099388d1126fcb7bc0:pendiente.md:google-api-key:24
 64fe37b2be67b7796fa7cb099388d1126fcb7bc0:pendiente.md:google-api-key:27
+# Commit 22c01af5 (A1 v8): GEMINI_API_KEY de prueba en start-back.sh era un centinela inválido para detectar fugas en logs,
+# no una clave real; en 5b3a0a1 se renombró con el prefijo invalid. No se reescribe el historial.
+22c01af5bc86e986ad099d5086fa80c549264d50:coordinacion/produccion/seguridad/scripts/start-back.sh:env-secret-assignment:14
