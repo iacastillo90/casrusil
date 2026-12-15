@@ -132,7 +132,7 @@ node scripts/pruebas.mjs seed.json back.log
 
 ### SEC-14 · P2 · Clave de Gemini en la URL (query string) · ✅ confirmado en dev
 - **Dónde:** `GeminiApiClient.java:113` (`ENDPOINT + apiKey`).
-- **Reproducir:** con el perfil dev (que pone `RestTemplate` en DEBUG) el log trae `HTTP POST https://generativelanguage.googleapis.com/...:generateContent?key=SENTINEL-GEMINI-KEY-A1-0000` (`resultados/extractos-log.txt`). En prod el nivel es WARN y el mensaje de error de Spring no incluye la query, así que no se vio la clave en errores.
+- **Reproducir:** con el perfil dev (que pone `RestTemplate` en DEBUG) el log trae `HTTP POST https://generativelanguage.googleapis.com/...:generateContent?key=SENTINEL-GEMINI-KEY-A1-0000` (`resultados/extractos-log.txt`; el centinela se renombró después a `invalid-centinela-gemini-a1` para que gitleaks no lo tome por una clave real). En prod el nivel es WARN y el mensaje de error de Spring no incluye la query, así que no se vio la clave en errores.
 - **Impacto:** la clave queda en logs de depuración, en proxies de salida y en trazas; basta subir el nivel de log en producción para filtrarla.
 - **Arreglo:** enviarla en la cabecera `x-goog-api-key`; un `ClientHttpRequestInterceptor` que enmascare `key=` en cualquier log.
 - **Prueba de cierre:** test con un servidor HTTP simulado que verifica la cabecera y que la URL no lleva `key=`.

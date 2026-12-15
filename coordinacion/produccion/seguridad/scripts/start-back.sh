@@ -11,7 +11,7 @@ export MINIO_URL=http://localhost:6511 MINIO_ACCESS_KEY=a1audit MINIO_SECRET_KEY
 export PGVECTOR_DIMENSION=384 OTLP_TRACING_ENDPOINT=http://localhost:4317 TRACING_SAMPLING_PROBABILITY=0.0 CHAOS_MONKEY_ENABLED=false
 # Perfil e2e: el correo no sale, queda en el log (LogOnlyMailSender).
 export MAIL_USERNAME=x MAIL_PASSWORD=x SII_CERTIFICATE_PASSWORD=dummy_password_dev
-export GEMINI_MODEL_NAME=gemini-1.5-flash GEMINI_API_KEY=SENTINEL-GEMINI-KEY-A1-0000 OPENAI_API_KEY=invalid XAI_API_KEY=invalid
+export GEMINI_MODEL_NAME=gemini-1.5-flash GEMINI_API_KEY=invalid-centinela-gemini-a1 OPENAI_API_KEY=invalid XAI_API_KEY=invalid
 export SII_CERTIFICATE_GLOBAL_FALLBACK=false SII_STATUS_JOB_ENABLED=false SII_STATUS_POLL_ENABLED=false
 export JWT_SECRET="$JWT_A1" APP_CRYPTO_KEY="$CRYPTO_A1"
 # Sin salida a terceros: todo HTTP(S) saliente de la JVM va a un proxy local muerto (6519),
