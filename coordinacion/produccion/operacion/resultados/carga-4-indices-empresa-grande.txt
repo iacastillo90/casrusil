@@ -1,0 +1,18 @@
+empresas=0 repeticiones=3 concurrencia=1 timeout=120s duración=864s
+| Pantalla | n | ok | p50 ms | p95 ms | máx ms | estados no 2xx |
+|---|---|---|---|---|---|---|
+| Panel: métricas | 3 | 3 | 33618 | 34159 | 34159 |  |
+| Panel: actividad | 3 | 3 | 70 | 70 | 70 |  |
+| Facturas: lista | 3 | 3 | 2750 | 2988 | 2988 |  |
+| F29 del mes | 3 | 3 | 1613 | 1662 | 1662 |  |
+| Balance general | 3 | 3 | 33148 | 33593 | 33593 |  |
+| Balance 8 columnas | 3 | 3 | 14791 | 16658 | 16658 |  |
+| Libro diario | 3 | 3 | 30721 | 34228 | 34228 |  |
+| Libro mayor 110501 | 3 | 3 | 67 | 79 | 79 |  |
+| Cuentas corrientes | 3 | 3 | 34584 | 36763 | 36763 |  |
+| Estado de resultados | 3 | 3 | 576 | 736 | 736 |  |
+| Tesorería (proyección) | 3 | 3 | 34216 | 34540 | 34540 |  |
+| Cumplimiento | 3 | 3 | 67736 | 71753 | 71753 |  |
+| Alertas F29 | 3 | 3 | 9 | 13 | 13 |  |
+| Escudo financiero | 3 | 3 | 33814 | 34099 | 34099 |  |
+RSS máx backend: 1176 MiB · heap usado máx: 534 MiB
