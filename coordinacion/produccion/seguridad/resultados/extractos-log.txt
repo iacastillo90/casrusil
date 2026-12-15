@@ -1,0 +1,31 @@
+Unexpected error [correlationId=a9a760801d9e] at /api/v1/dms/<id>/analyze: No se pudo procesar el documento con Gemini: I/O error on POST request for "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent": Connection refused
+Unexpected error [correlationId=b679a2bb2237] at /api/v1/dms/<id>/analyze: No se pudo descargar el documento desde el almacenamiento: The specified key does not exist.
+
+--- correo de invitación (perfil e2e, LogOnlyMailSender)
+2026-12-15T10:26:33.735Z  INFO 1256 --- [SII-ERP-AI] [    virtual-110] [                                                 ] c.c.s.s.i.mail.LogOnlyMailSender         : [e2e] Correo NO enviado (perfil e2e). Para: victima@a1.test | Asunto: Invitación a unirte a <a href="https://phish.example/login">Con
+<html>
+<head><style>
+    body { font-family: 'Inter', sans-serif; color: #333; line-height: 1.6; }
+    .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px; }
+    .header { text-align: center; margin-bottom: 30px; }
+    .logo { max-height: 60px; }
+    .button { display: inline-block; padding: 12px 24px; background-color: #007bff; color: white; text-decoration: none; border-radius: 4px; font-weight: bold; }
+    .footer { margin-top: 30px; font-size: 0.8em; color: #777; text-align: center; border-top: 1px solid #eee; padding-top: 20px; }
+</style>
+</head>
+<body>
+    <div class="container">
+
+--- líneas del correo con el HTML del atacante (sin escapar)
+Para: victima@a1.test | Asunto: Invitación a unirte a <a href="https://phish.example/login">Confirma tu cuenta aquí</a>
+<img src='https://x.example/l.png' onerror='alert(1)' alt='<a href="https://phish.example/login">Confirma tu cuenta aquí</a>' class='logo'>
+<p><strong><a href="https://phish.example/login">Confirma tu cuenta aquí</a></strong> (RUT: 76333333-0) te ha invitado a unirte a su equipo en SII ERP AI.</p>
+
+--- RestTemplate en DEBUG (perfil dev) registra la URL con la clave de Gemini
+HTTP POST https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent?key=SENTINEL-GEMINI-KEY-A1-0000
+
+--- SEC-09 nombre con ../
+2026-12-15T10:26:36.630Z  WARN 1256 --- [SII-ERP-AI] [nio-8210-exec-3] [76b8817cdd05591d456eb5dcb1453abe-1fa010dfa14217c9] c.c.s.s.i.web.GlobalExceptionHandler     : Unprocessable entity: La sincronización automática con el banco no está configurada en este servidor. Importa la cartola en CSV des
+2026-12-15T10:26:36.655Z ERROR 1256 --- [SII-ERP-AI] [nio-8210-exec-7] [449bfad09a2cf36c45a20f0a7b6a1d34-cfa59d52052cf645] .c.s.m.a.i.a.i.r.KnowledgeBaseController : No se pudo indexar el documento [correlationId=dda13e1ade95]
+
+java.lang.IllegalArgumentException: object name with '.' or '..' path segment is not supported
