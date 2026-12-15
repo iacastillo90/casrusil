@@ -1,0 +1,8 @@
+Ejecución de AuditoriaV8TributarioTest sobre origin/integracion 5ebb1b5 (2026-12-15). FALLA = hallazgo reproducido.
+- REG_impuestoUnicoDiciembre2026() -> PASA
+- TRB01_remanenteMesAnteriorSeImputa() -> FALLA: java.lang.AssertionError: Expecting actual: 190000 to be between: [113550, 113690] 
+- TRB03_codigo503EsCantidadDeDocumentos() -> FALLA: java.lang.AssertionError: Expecting no elements of: [F29Line[code=538, description=Débito Fiscal IVA, amount=190000], F29Line[code=503, description=Ventas Netas, amount=1000000], F29Line[code=089, description=Impuesto Determinado, amount=190000]] to match given predicate but this element did: F29Lin
+- TRB08_f22TrasCierreMensualNoPierdeElResultado() -> FALLA: org.opentest4j.AssertionFailedError: expected: 4000000 but was: 0
+- TRB09_f22SoloConsideraElAnoComercial() -> FALLA: org.opentest4j.AssertionFailedError: expected: 4000000 but was: 7000000
+- TRB18_aporteEmpleadorTotalEs35PorCiento() -> FALLA: org.opentest4j.AssertionFailedError: expected: 58710 but was: 46800
+- TRB18_rentabilidadProtegidaEs09PorCiento() -> FALLA: org.opentest4j.AssertionFailedError: expected: 15097 but was: 3187
