@@ -1,0 +1,14 @@
+Pruebas existentes del repo, ejecutadas localmente el 2026-12-15 sobre origin/integracion 5ebb1b5 (JDK 21.0.13, sin Docker):
+./gradlew test --tests '*DteXsdValidationTest' --tests '*DteTiposReferenciaXsdTest' --tests '*DteEmissionChainTest' \
+  --tests '*CafParserTest' --tests '*XmlDsigSignerTest' --tests '*DteXmlBuilderTest'
+XmlDsigSignerTest          tests=4 failures=0 errors=0
+CafParserTest              tests=7 failures=0 errors=0
+DteEmissionChainTest       tests=1 failures=0 errors=0
+DteTiposReferenciaXsdTest  tests=8 failures=0 errors=0
+DteXmlBuilderTest          tests=4 failures=0 errors=0
+DteXsdValidationTest       tests=1 failures=0 errors=0
+Total: 25 pruebas, 0 fallas. EXIT 0.
+
+No ejecutadas localmente (requieren Docker/Testcontainers, no disponible en este entorno):
+FolioConcurrencyTest, DteEmissionIntegrationTest. Corren en CI: job "Backend (JDK 21 + Testcontainers)" = success
+en https://github.com/iacastillo90/casrusil/actions/runs/49473842435 (commit 5ebb1b5).

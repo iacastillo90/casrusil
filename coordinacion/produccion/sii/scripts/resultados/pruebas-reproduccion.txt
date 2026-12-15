@@ -1,0 +1,23 @@
+--- Resultado por prueba (build/test-results/test) ---
+ROJO  A3EstadoEnvioEprTest > envioProcesadoConDocumentoRechazadoNoEsAceptado()
+      org.opentest4j.AssertionFailedError: Un envío EPR con RECHAZADOS=1 no puede marcar el DTE como ACEPTADO ==> expected: not equal but was: <ACEPTADO>
+ROJO  A3ReferenciaSetTest > notaDeCreditoDelSetConReferenciaSetSinCodRef()
+      org.opentest4j.AssertionFailedError: Unexpected exception thrown: com.casrusil.siierpai.shared.domain.exception.UnprocessableEntityException: No se puede emitir el documento: referencia 1: indica codRef: 1 anula, 2 corrige texto, 3 corrige montos
+ROJO  A3AuthSeedRealFormatTest > tokenEscapadoComoLoEntregaElSii()
+      java.lang.RuntimeException: Error getting token from SII
+ROJO  A3AuthSeedRealFormatTest > semillaEscapadaComoLaEntregaElSii()
+      java.lang.RuntimeException: Error getting seed from SII
+ROJO  A3QueryEstDteFechaTest > fechaEmisionVaEnDdMmAaaa()
+      org.opentest4j.AssertionFailedError: FechaEmisionDte enviada: 2026-11-17 ==> expected: <true> but was: <false>
+VERDE A3CafLlavesTest > cafConParCoherenteSeCarga()
+ROJO  A3CafLlavesTest > cafConRsaskQueNoCorrespondeARsapkSeRechaza()
+      org.opentest4j.AssertionFailedError: Expected java.lang.RuntimeException to be thrown, but nothing was thrown.
+ROJO  A3BoletaSinLineasTest > lineaUnicaDeBoletaEsBruta()
+      org.opentest4j.AssertionFailedError: Detalle generado: <Detalle><NroLinDet>1</NroLinDet><NmbItem>Sin Detalle</NmbItem><MontoItem>840</MontoItem></Detalle> ==> expected: <true> but was: <false>
+VERDE A3TedCaracteresTest > [1] nombreItem=Asesoria simple
+ROJO  A3TedCaracteresTest > [2] nombreItem=Cafe O'Higgins
+      org.opentest4j.AssertionFailedError: El FRMT no valida contra el DD del DTE firmado. DD en el XML: <DD><RE>76123456-7</RE><TD>33</TD><F>10</F><FE>2026-12-15</FE><RR>76987654-3</RR><RSR>Receptor Sintetico SpA</RSR><MNT>1190</MNT><IT1>Cafe O'Higgins</IT1><CAF…/><TSTED>2026-12-15T06:06:33</TSTED></DD> 
+ROJO  A3TedCaracteresTest > [3] nombreItem=Pulgada 3" acero
+      org.opentest4j.AssertionFailedError: El FRMT no valida contra el DD del DTE firmado. DD en el XML: <DD><RE>76123456-7</RE><TD>33</TD><F>10</F><FE>2026-12-15</FE><RR>76987654-3</RR><RSR>Receptor Sintetico SpA</RSR><MNT>1190</MNT><IT1>Pulgada 3" acero</IT1><CAF…/><TSTED>2026-12-15T06:06:33</TSTED></DD
+ROJO  A3TedCaracteresTest > [4] nombreItem=Servicio “premium” – mensual
+      org.opentest4j.AssertionFailedError: El FRMT no valida contra el DD del DTE firmado. DD en el XML: <DD><RE>76123456-7</RE><TD>33</TD><F>10</F><FE>2026-12-15</FE><RR>76987654-3</RR><RSR>Receptor Sintetico SpA</RSR><MNT>1190</MNT><IT1>Servicio &#8220;premium&#8221; &#8211; mensual</IT1><CAF…/><TSTED>2

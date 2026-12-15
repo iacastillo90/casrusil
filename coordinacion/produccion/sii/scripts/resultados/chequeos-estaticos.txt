@@ -1,0 +1,55 @@
+== Piezas del proceso de certificación que existen en el código (0 = no existe) ==
+0        archivos con 'LibroCompraVenta'
+0        archivos con 'EnvioLibro'
+0        archivos con 'RespuestaDTE'
+0        archivos con 'EnvioRecibos'
+0        archivos con 'RecepcionEnvio'
+0        archivos con 'ResultadoDTE'
+0        archivos con 'ingresarAceptacionReclamoDoc'
+0        archivos con 'listarEventosHistDoc'
+0        archivos con 'ConsumoFolios'
+0        archivos con 'DscRcgGlobal'
+0        archivos con 'DescuentoPct'
+
+== SII-08 Boletas: el envío responde 501 ==
+92:        if (invoice.getType().isBoleta()) {
+
+== SII-09 Un solo DTE por sobre (List.of de un documento) ==
+119:                    List.of(new EnvioDteBuilder.SignedDte(invoice.getType().getCode(), signedDte)), caratula);
+
+== SII-13 Resolución SII global (no por empresa) ==
+SII-ERP-AI-BACK/src/main/java/com/casrusil/siierpai/modules/integration_sii/domain/service/DteSenderService.java:61:    @Value("${sii.resolucion.fecha:}")
+SII-ERP-AI-BACK/src/main/java/com/casrusil/siierpai/modules/integration_sii/domain/service/DteSenderService.java:65:    @Value("${sii.resolucion.numero:}")
+SII-ERP-AI-BACK/src/main/java/com/casrusil/siierpai/modules/integration_sii/domain/service/DteSenderService.java:144:            throw new IllegalStateException("Falta configurar la fecha de resolución SII del emisor (sii.resolucion.fecha)");
+SII-ERP-AI-BACK/src/main/java/com/casrusil/siierpai/modules/integration_sii/domain/service/DteSenderService.java:149:            throw new IllegalStateException("sii.resolucion.fecha debe tener formato AAAA-MM-DD");
+SII-ERP-AI-BACK/src/main/java/com/casrusil/siierpai/modules/integration_sii/domain/service/DteSenderService.java:155:            throw new IllegalStateException("Falta configurar el número de resolución SII del emisor (sii.resolucion.numero)");
+SII-ERP-AI-BACK/src/main/java/com/casrusil/siierpai/modules/integration_sii/domain/service/DteSenderService.java:160:            throw new IllegalStateException("sii.resolucion.numero debe ser un número");
+SII-ERP-AI-BACK/src/main/java/com/casrusil/siierpai/modules/integration_sii/domain/service/DtePdfService.java:32:    @Value("${sii.resolucion.fecha:}")
+SII-ERP-AI-BACK/src/main/java/com/casrusil/siierpai/modules/integration_sii/domain/service/DtePdfService.java:35:    @Value("${sii.resolucion.numero:}")
+
+== SII-15 Clave de ambiente: prod define sii.ambiente pero el código lee sii.environment ==
+SII-ERP-AI-BACK/src/main/resources/application-prod.properties:29:sii.ambiente=${SII_AMBIENTE}
+SII-ERP-AI-BACK/src/main/resources/application.properties:114:sii.environment=${SII_ENVIRONMENT:certificacion}
+0        usos de sii.ambiente en Java
+0        usos de IDK del CAF (ambiente del CAF) fuera de comentarios
+
+== SII-11 Vencimiento del CAF: se lee <FV>, que el CAF del SII no trae ==
+SII-ERP-AI-BACK/src/main/java/com/casrusil/siierpai/modules/integration_sii/infrastructure/parser/CafParser.java:111:        LocalDate fechaVencimiento = parseOptionalDate(optionalText(daElement, "FV"));
+SII-ERP-AI-BACK/src/main/java/com/casrusil/siierpai/modules/integration_sii/infrastructure/adapter/out/persistence/repository/CafJpaRepository.java:22:            + "and (c.fechaVencimiento is null or c.fechaVencimiento >= :today) "
+
+== SII-03 RCV: cliente simulado ==
+40:        // For the purpose of this exercise, we'll simulate a request structure.
+48:                              <def:getEstDteAv>
+53:                              </def:getEstDteAv>
+
+== SII-17 Representación impresa: copia CEDIBLE / acuse de recibo ==
+0        menciones en InvoicePdfGenerator
+
+== SII-16 Intercambio: el correo al receptor adjunta solo el PDF ==
+81:        invoiceEmailSender.sendInvoiceEmail(recipient, subject, body, pdfContent, filename);
+
+== PERF/SII-19 findActiveForFolio lee todos los CAF de todas las empresas ==
+71:        return jpaRepo.findAll().stream()
+
+== SII-20 Upload sin timeout ==
+24:        this.httpClient = HttpClient.newBuilder().version(Version.HTTP_1_1).build();
