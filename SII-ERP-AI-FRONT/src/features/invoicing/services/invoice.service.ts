@@ -1,4 +1,5 @@
 import api from '@/lib/axios';
+import type { ImportResult } from '@/lib/importResult';
 import type { Invoice } from '../types/invoice.types';
 
 export interface InvoiceListParams {
@@ -100,6 +101,19 @@ export const invoiceService = {
     updateInvoice: async (id: string, invoice: Partial<Invoice> & { lines: any[] }): Promise<Invoice> => {
         const { data } = await api.put<InvoiceApiDto>(`/invoices/${id}`, invoice);
         return mapInvoice(data);
+    },
+
+    /**
+     * Importa el registro de compras o de ventas que descarga el SII (CSV separado por punto y coma).
+     */
+    importSiiCsv: async (file: File, bookType: 'SALE' | 'PURCHASE'): Promise<ImportResult> => {
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('bookType', bookType);
+        const { data } = await api.post<ImportResult>('/invoices/import', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        return data;
     },
 };
 

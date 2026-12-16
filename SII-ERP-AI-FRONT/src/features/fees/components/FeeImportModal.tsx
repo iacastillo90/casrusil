@@ -15,25 +15,36 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Upload, FileSpreadsheet, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
+import { feeService } from "@/features/fees/services/fee.service";
+import { summarizeImport } from "@/lib/importResult";
 
 export function FeeImportModal() {
     const [open, setOpen] = useState(false);
     const [file, setFile] = useState<File | null>(null);
     const [importing, setImporting] = useState(false);
+    const queryClient = useQueryClient();
 
     const handleImport = async () => {
         if (!file) return;
         setImporting(true);
         try {
-            const formData = new FormData();
-            formData.append('file', file);
-            // await api.post('/fees/import', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
-            
-            toast.success("Archivo de boletas procesado correctamente.");
-            setFile(null);
-            setOpen(false);
-        } catch {
-            toast.error("Error al importar el archivo de honorarios.");
+            const result = await feeService.importFees(file);
+            const summary = summarizeImport(result, {
+                one: "boleta importada",
+                many: "boletas importadas",
+                noneNew: "No había boletas nuevas para importar",
+            });
+            toast[summary.tone](summary.title, { description: summary.description });
+            if (result.successCount > 0) {
+                await queryClient.invalidateQueries({ queryKey: ["fees"] });
+                setFile(null);
+                setOpen(false);
+            }
+        } catch (error) {
+            toast.error("No se pudo importar el archivo de honorarios", {
+                description: error instanceof Error ? error.message : undefined,
+            });
         } finally {
             setImporting(false);
         }
@@ -54,7 +65,7 @@ export function FeeImportModal() {
                         Importar Boletas de Honorarios
                     </DialogTitle>
                     <DialogDescription>
-                        Sube el archivo (CSV / Excel) exportado desde el portal del SII con las boletas recibidas.
+                        Sube el registro de boletas de honorarios recibidas que descargas del SII (CSV separado por punto y coma). Las boletas que ya existen no se duplican.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-2 py-2">
@@ -62,7 +73,7 @@ export function FeeImportModal() {
                     <Input
                         id="fee-file"
                         type="file"
-                        accept=".csv,.xls,.xlsx"
+                        accept=".csv,text/csv"
                         onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                     />
                     {file && <p className="text-sm text-muted-foreground truncate">{file.name}</p>}

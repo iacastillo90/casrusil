@@ -15,6 +15,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Upload, FileSpreadsheet, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
+import { invoiceService } from "@/features/invoicing/services/invoice.service";
+import { summarizeImport } from "@/lib/importResult";
 
 export type BookType = "SALE" | "PURCHASE";
 
@@ -27,26 +30,28 @@ export function CsvImportModal({ defaultBookType = "SALE" }: CsvImportModalProps
     const [file, setFile] = useState<File | null>(null);
     const [bookType, setBookType] = useState<BookType>(defaultBookType);
     const [importing, setImporting] = useState(false);
+    const queryClient = useQueryClient();
 
     const handleImport = async () => {
         if (!file) return;
         setImporting(true);
         try {
-            const formData = new FormData();
-            formData.append('file', file);
-            formData.append('bookType', bookType);
-            
-            // await api.post('/invoices/import', formData, {
-            //     headers: { 'Content-Type': 'multipart/form-data' }
-            // });
-            
-            // Asumiendo que el endpoint está pendiente en el backend, por ahora solo mostramos el éxito
-            // sin timeout artificial para no fingir un proceso.
-            toast.success(`CSV de ${bookType === "SALE" ? "ventas" : "compras"} procesado.`);
-            setFile(null);
-            setOpen(false);
-        } catch {
-            toast.error("Error al importar el CSV.");
+            const result = await invoiceService.importSiiCsv(file, bookType);
+            const summary = summarizeImport(result, {
+                one: "documento importado",
+                many: "documentos importados",
+                noneNew: "No había documentos nuevos para importar",
+            });
+            toast[summary.tone](summary.title, { description: summary.description });
+            if (result.successCount > 0) {
+                await queryClient.invalidateQueries({ queryKey: ["invoices"] });
+                setFile(null);
+                setOpen(false);
+            }
+        } catch (error) {
+            toast.error("No se pudo importar el CSV", {
+                description: error instanceof Error ? error.message : undefined,
+            });
         } finally {
             setImporting(false);
         }
@@ -67,7 +72,8 @@ export function CsvImportModal({ defaultBookType = "SALE" }: CsvImportModalProps
                         Importar documentos desde CSV
                     </DialogTitle>
                     <DialogDescription>
-                        Carga masiva de documentos al libro de {bookType === "SALE" ? "ventas" : "compras"}.
+                        Sube el registro de {bookType === "SALE" ? "ventas" : "compras"} que descargas del SII
+                        (CSV separado por punto y coma). Los documentos que ya existen no se duplican.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 py-2">
