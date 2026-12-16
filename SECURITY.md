@@ -31,6 +31,14 @@ Las siguientes credenciales estuvieron en archivos `.env` en texto plano y deben
 4. Las llamadas a IA (Gemini/OpenAI) deben ir **desde el backend**; el frontend no debe portar claves de IA.
 5. Los **certificados SII** (`.p12`) se cargan por ruta externa (`SII_CERTIFICATE_PATH=file:/...`), nunca desde `classpath` ni versionados.
 
+## 🚀 Despliegue: llave de cifrado, verificación y módulos opcionales
+
+- **`APP_CRYPTO_SECRET_KEY`**: cifra en base de datos los certificados digitales y las claves de terceros. Se genera una vez en el servidor con `openssl rand -hex 32` (o `openssl rand -base64 32`) y se guarda en un `.env` con permisos `0600` o en el gestor de secretos, nunca en el repositorio. Si se pierde, lo cifrado no se recupera: respaldarla aparte. En producción el backend no arranca sin ella (`APP_CRYPTO_REQUIRE_KEY=true`). Más adelante puede moverse a KMS o Vault sin cambiar la aplicación.
+- **Certificado digital**: lo sube el administrador técnico en el panel, el de la empresa o el de su representante legal ante el SII, una vez que la sociedad tenga inicio de actividades.
+- **Verificación de empresas** (`APP_COMPANY_REQUIRE_VERIFICATION=true`): el registro exige declarar facultades para actuar por la empresa, y la empresa queda en revisión. Un ADMIN de una empresa listada en `APP_PLATFORM_ADMIN_COMPANY_IDS` la aprueba o rechaza en `/api/v1/platform/companies` (la lista marca si el correo es corporativo). Hasta entonces no se sube certificado, no se consulta el SII ni se envían DTE.
+- **Fintoc** (`FINTOC_ENABLED=false`) y **OCPP** (`OCPP_ENABLED=false`) quedan apagados hasta tener credenciales y operador reales. Fintoc se prueba con una llave `sk_test_` de sandbox.
+- **Pasarela B2B**: mientras no se configure una, el pago en línea responde que no está disponible y el administrador registra el pago con `POST /api/v1/b2b/orders/{id}/confirm-payment`. Recomendado: Transbank Webpay Plus, primero en su ambiente de integración.
+
 ## 🧪 Ejecutar el escáner localmente (opcional)
 
 ```bash

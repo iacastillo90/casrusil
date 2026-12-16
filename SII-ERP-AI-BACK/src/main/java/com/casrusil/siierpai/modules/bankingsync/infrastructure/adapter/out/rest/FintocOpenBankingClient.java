@@ -19,8 +19,16 @@ public class FintocOpenBankingClient implements OpenBankingClient {
 
     private static final Logger logger = LoggerFactory.getLogger(FintocOpenBankingClient.class);
     
+    /** Interruptor: sin credenciales de la empresa la integración queda apagada (FINTOC_ENABLED). */
+    @Value("${fintoc.enabled:false}")
+    private boolean enabled;
+
+    /** Llave secreta de Fintoc: sk_test_... en sandbox, sk_live_... en producción (FINTOC_API_KEY). */
     @Value("${fintoc.api.key:default_key}")
     private String fintocApiKey;
+
+    @Value("${fintoc.api.base-url:https://api.fintoc.com/v1}")
+    private String baseUrl;
 
     private final org.springframework.web.client.RestTemplate restTemplate;
 
@@ -30,16 +38,15 @@ public class FintocOpenBankingClient implements OpenBankingClient {
 
     @Override
     public boolean isConfigured() {
-        return fintocApiKey != null && !fintocApiKey.isBlank() && !"default_key".equals(fintocApiKey);
+        return enabled && fintocApiKey != null && !fintocApiKey.isBlank() && !"default_key".equals(fintocApiKey);
     }
 
     @Override
     public List<BankTransaction> fetchTransactions(CompanyId companyId, String bankName, String accountNumber) {
         logger.info("Fetching real transactions from Fintoc for account {} at {}", accountNumber, bankName);
         
-        if ("default_key".equals(fintocApiKey)) {
-            logger.warn("Fintoc API Key not configured. Integration would fail in production.");
-            throw new RuntimeException("Fintoc API key not configured for real integration");
+        if (!isConfigured()) {
+            throw new IllegalStateException("La integración bancaria (Fintoc) está desactivada o sin credenciales");
         }
         
         try {
@@ -49,7 +56,7 @@ public class FintocOpenBankingClient implements OpenBankingClient {
             
             // Fintoc Link Token would ideally be retrieved from a secure vault based on CompanyId and BankName.
             // Assuming accountNumber represents the Fintoc Account ID in this context.
-            String url = "https://api.fintoc.com/v1/accounts/" + accountNumber + "/movements";
+            String url = baseUrl + "/accounts/" + accountNumber + "/movements";
             
             org.springframework.http.ResponseEntity<FintocMovementResponse[]> response = restTemplate.exchange(
                 url, 

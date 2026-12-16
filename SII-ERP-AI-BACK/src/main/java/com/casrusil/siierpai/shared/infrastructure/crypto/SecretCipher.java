@@ -19,10 +19,11 @@ import java.util.Base64;
 /**
  * Cifrado en reposo de secretos (certificados digitales y sus claves) con AES-256-GCM.
  *
- * <p>La llave llega por {@code app.crypto.secret-key} (variable {@code APP_CRYPTO_SECRET_KEY}),
- * en Base64 de 32 bytes. En producción conviene que la inyecte un gestor de secretos
- * (AWS Secrets Manager / KMS, GCP Secret Manager, HashiCorp Vault) como variable de entorno;
- * la llave nunca se guarda en la base.</p>
+ * <p>La llave llega por {@code app.crypto.secret-key} (variable {@code APP_CRYPTO_SECRET_KEY}):
+ * 32 bytes aleatorios en hexadecimal (64 caracteres, {@code openssl rand -hex 32}) o en Base64
+ * ({@code openssl rand -base64 32}). En el VPS se guarda en el {@code .env} del despliegue con
+ * permisos 0600, nunca en el repositorio; más adelante puede inyectarla un KMS o Vault como la
+ * misma variable de entorno. La llave nunca se guarda en la base.</p>
  *
  * <p>Los datos guardados antes de activar el cifrado (texto plano) se siguen leyendo, y quedan
  * cifrados la próxima vez que se guardan. Con {@code app.crypto.require-key=true} la aplicación
@@ -48,16 +49,28 @@ public class SecretCipher {
         if (base64Key == null || base64Key.isBlank()) {
             this.key = null;
         } else {
-            byte[] raw;
-            try {
-                raw = Base64.getDecoder().decode(base64Key.trim());
-            } catch (IllegalArgumentException e) {
-                throw new IllegalStateException("app.crypto.secret-key no es Base64 válido");
-            }
+            byte[] raw = parseKey(base64Key.trim());
             if (raw.length != 32) {
                 throw new IllegalStateException("app.crypto.secret-key debe tener 32 bytes (AES-256)");
             }
             this.key = new SecretKeySpec(raw, "AES");
+        }
+    }
+
+    /** Acepta 64 caracteres hexadecimales o Base64 de 32 bytes. */
+    static byte[] parseKey(String value) {
+        if (value.matches("(?i)[0-9a-f]{64}")) {
+            byte[] raw = new byte[32];
+            for (int i = 0; i < 32; i++) {
+                raw[i] = (byte) Integer.parseInt(value.substring(i * 2, i * 2 + 2), 16);
+            }
+            return raw;
+        }
+        try {
+            return Base64.getDecoder().decode(value);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(
+                    "app.crypto.secret-key debe ser 64 caracteres hexadecimales o Base64 de 32 bytes");
         }
     }
 

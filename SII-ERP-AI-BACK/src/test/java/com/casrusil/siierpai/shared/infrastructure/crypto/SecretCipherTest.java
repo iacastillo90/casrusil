@@ -56,4 +56,14 @@ class SecretCipherTest {
         assertThatThrownBy(withoutKey::checkConfiguration).isInstanceOf(IllegalStateException.class);
         assertThat(new SecretCipher("", false).encryptString("x")).isEqualTo("x");
     }
+
+    @Test
+    void aceptaLaLlaveEnHexadecimalComoLaGeneraOpenssl() {
+        // Mismo formato que `openssl rand -hex 32` (64 caracteres); la llave es de prueba.
+        String hex = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+        byte[] stored = new SecretCipher(hex, true).encrypt(new byte[] { 1, 2, 3 });
+        assertThat(new SecretCipher(hex.toUpperCase(), true).decrypt(stored)).containsExactly(1, 2, 3);
+        assertThatThrownBy(() -> new SecretCipher("zz-no-es-una-llave", false))
+                .isInstanceOf(IllegalStateException.class);
+    }
 }

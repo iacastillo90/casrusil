@@ -10,8 +10,12 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
  * Configuración de WebSocket para OCPP.
  * 
  * Endpoint: ws://localhost:8080/ocpp/{ocppId}
+ *
+ * Apagado por defecto ({@code ocpp.enabled=false}): Casrusil no opera cargadores hoy. Se enciende
+ * con OCPP_ENABLED=true cuando exista un operador real, junto con OCPP_OPERATOR_COMPANY_ID.
  */
 @Configuration
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "ocpp.enabled", havingValue = "true")
 @EnableWebSocket
 public class WebSocketConfig implements WebSocketConfigurer {
 

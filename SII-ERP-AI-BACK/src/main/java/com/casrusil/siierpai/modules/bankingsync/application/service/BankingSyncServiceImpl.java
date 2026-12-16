@@ -48,7 +48,7 @@ public class BankingSyncServiceImpl implements BankingSyncUseCase {
         // configurado, se avisa en vez de fabricar datos.
         if (!openBankingClient.isConfigured()) {
             throw new IllegalStateException(
-                    "La sincronización bancaria no está configurada: falta la credencial del proveedor bancario.");
+                    "La sincronización bancaria está desactivada: falta activar Fintoc (FINTOC_ENABLED) o su credencial.");
         }
         List<BankConnection> connections = connectionRepository.findByCompanyId(companyId);
         java.util.Set<String> known = new java.util.HashSet<>();

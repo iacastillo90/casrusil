@@ -33,4 +33,7 @@ regexes = [
   '''REEMPLAZA-CON-TU-.*''',
   # Llave de pruebas de app.crypto.secret-key (Base64 de "casrusil-test-key-not-a-secret!!").
   '''Y2FzcnVzaWwtdGVzdC1rZXktbm90LWEtc2VjcmV0ISE=''',
+  # Llave hexadecimal de pruebas (secuencia 00112233..., no es un secreto).
+  '''00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff''',
+  '''__GENERAR_CON_openssl_rand_hex_32__''',
 ]
