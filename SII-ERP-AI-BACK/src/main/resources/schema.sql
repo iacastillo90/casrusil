@@ -1720,3 +1720,10 @@ DO 'BEGIN
 EXCEPTION WHEN duplicate_object OR duplicate_table OR invalid_table_definition OR object_not_in_prerequisite_state THEN NULL;
 END';
 
+
+--
+-- Columnas añadidas después del volcado inicial. ADD COLUMN IF NOT EXISTS las agrega tanto en
+-- bases nuevas como en bases existentes, para que el perfil prod (ddl-auto=validate) arranque.
+--
+
+ALTER TABLE public.inv_products ADD COLUMN IF NOT EXISTS min_stock numeric(19,4) NOT NULL DEFAULT 5;

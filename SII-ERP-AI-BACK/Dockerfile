@@ -18,10 +18,16 @@ RUN ./gradlew bootJar -x test --no-daemon
 # Etapa 2: Runtime
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-COPY --from=builder /app/build/libs/*.jar app.jar
+# Usuario sin privilegios: el proceso no corre como root dentro del contenedor.
+RUN addgroup -S app && adduser -S app -G app
+COPY --from=builder --chown=app:app /app/build/libs/*.jar app.jar
+USER app
 
-# Exponer el puerto
 EXPOSE 8080
 
-# Comando de inicio
-ENTRYPOINT ["java", "-jar", "app.jar"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD wget -q --spider http://localhost:8080/actuator/health || exit 1
+
+# --enable-preview es obligatorio: el código usa ScopedValue y StructuredTaskScope (Java 21 preview).
+# Sin él la aplicación no arranca.
+ENTRYPOINT ["java", "--enable-preview", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]

@@ -22,14 +22,21 @@ public class JwtTokenProvider {
     private final Key key;
     private final long expirationMillis;
 
+    /** HS256 exige una clave de al menos 256 bits (32 bytes). */
+    static final int MIN_SECRET_BYTES = 32;
+
     public JwtTokenProvider(
-            @Value("${jwt.secret:defaultSecretKeyMustBeLongEnoughToBeSecureAndAtLeast256Bits}") String secret,
+            @Value("${jwt.secret:}") String secret,
             @Value("${jwt.expiration:3600000}") long expirationMillis) {
-        if ("defaultSecretKeyMustBeLongEnoughToBeSecureAndAtLeast256Bits".equals(secret)) {
-            this.key = Keys.secretKeyFor(SignatureAlgorithm.HS256); // Generate safe key if default
-        } else {
-            this.key = Keys.hmacShaKeyFor(secret.getBytes());
+        // Falla al arrancar si el secreto falta, es corto o es un valor de ejemplo. Antes se
+        // generaba una clave aleatoria por instancia: los tokens dejaban de valer en cada
+        // reinicio y entre réplicas, y el problema pasaba inadvertido.
+        byte[] bytes = secret == null ? new byte[0] : secret.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (bytes.length < MIN_SECRET_BYTES || secret.contains("__") || secret.startsWith("default")) {
+            throw new IllegalStateException("JWT_SECRET no configurado o inseguro: defina un secreto aleatorio de al"
+                    + " menos " + MIN_SECRET_BYTES + " bytes (por ejemplo: openssl rand -hex 64).");
         }
+        this.key = Keys.hmacShaKeyFor(bytes);
         this.expirationMillis = expirationMillis;
     }
 
