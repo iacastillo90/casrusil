@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
-export function middleware(request: NextRequest) {
+// Next 16 renombró "middleware" a "proxy" (misma función, corre en Node).
+export function proxy(request: NextRequest) {
     const token = request.cookies.get('JSESSIONID')?.value || request.cookies.get('token')?.value || request.cookies.get('access_token')?.value
     const isAuthPage = request.nextUrl.pathname.startsWith('/login') ||
         request.nextUrl.pathname.startsWith('/register')

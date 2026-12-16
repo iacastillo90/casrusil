@@ -1,7 +1,7 @@
 'use server';
 
-import { createAI, getMutableAIState } from 'ai/rsc';
-import { z } from 'zod';
+// Desde el AI SDK 5, las utilidades de React Server Components viven en @ai-sdk/rsc.
+import { createAI, getMutableAIState } from '@ai-sdk/rsc';
 import { v4 as uuidv4 } from 'uuid';
 import { ReactNode } from 'react';
 import { SkeletonLoader } from '../components/shared/SkeletonLoader';

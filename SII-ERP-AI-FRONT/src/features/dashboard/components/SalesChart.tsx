@@ -1,18 +1,15 @@
 "use client";
+import { useIsClient } from "@/hooks/useIsClient";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis, Tooltip } from "recharts";
 import { formatCLP } from "@/lib/formatters";
-import { useEffect, useState } from "react";
 import { useDashboardMetrics } from "../hooks/useDashboardMetrics";
 
 export function SalesChart() {
-    const [mounted, setMounted] = useState(false);
+    const mounted = useIsClient();
     const { metrics, isLoading } = useDashboardMetrics();
 
-    useEffect(() => {
-        setMounted(true);
-    }, []);
 
     if (!mounted || isLoading || !metrics) {
         return (

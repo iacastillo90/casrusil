@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -16,26 +16,10 @@ interface Product {
 }
 
 export function InventoryDashboard() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchInventory();
-  }, []);
-
-  const fetchInventory = async () => {
-    try {
-      setLoading(true);
-      // Asumiendo que el backend tiene este endpoint (el que exporta Excel o lista productos)
-      // Ajustar la ruta real de tu controlador de Inventario
-      const response = await api.get('/inventory/products');
-      setProducts(response.data);
-    } catch (error) {
-      console.error("Error fetching inventory:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data: products = [], isLoading: loading } = useQuery({
+    queryKey: ['inventory', 'products'],
+    queryFn: async () => (await api.get<Product[]>('/inventory/products')).data ?? [],
+  });
 
   const downloadExcel = async () => {
     try {

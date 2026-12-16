@@ -37,7 +37,9 @@ const invoiceFormSchema = z.object({
     }
 });
 
-type InvoiceFormData = z.infer<typeof invoiceFormSchema>;
+// Con z.coerce la entrada (texto del input) y la salida (número) son tipos distintos.
+type InvoiceFormInput = z.input<typeof invoiceFormSchema>;
+type InvoiceFormData = z.output<typeof invoiceFormSchema>;
 
 interface InvoiceFormProps {
     /** Borrador del que sale la factura: precarga el formulario y queda emitido al guardar. */
@@ -62,7 +64,7 @@ export function InvoiceForm({ draft, onClose }: InvoiceFormProps) {
         handleSubmit,
         formState: { errors },
         watch,
-    } = useForm<InvoiceFormData>({
+    } = useForm<InvoiceFormInput, unknown, InvoiceFormData>({
         resolver: zodResolver(invoiceFormSchema),
         defaultValues: {
             type: "FACTURA",

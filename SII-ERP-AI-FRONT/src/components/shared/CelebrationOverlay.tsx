@@ -6,13 +6,14 @@ export function CelebrationOverlay({ show, onClose }: { show: boolean; onClose: 
     const [isVisible, setIsVisible] = useState(false);
 
     useEffect(() => {
-        if (show) {
-            setTimeout(() => setIsVisible(true), 100);
-            const timer = setTimeout(onClose, 3500); // Auto cierre
-            return () => clearTimeout(timer);
-        } else {
+        if (!show) return;
+        const enter = setTimeout(() => setIsVisible(true), 100);
+        const timer = setTimeout(onClose, 3500); // Auto cierre
+        return () => {
+            clearTimeout(enter);
+            clearTimeout(timer);
             setIsVisible(false);
-        }
+        };
     }, [show, onClose]);
 
     if (!show) return null;

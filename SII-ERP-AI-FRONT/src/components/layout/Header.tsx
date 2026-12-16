@@ -1,3 +1,4 @@
+import { useIsClient } from "@/hooks/useIsClient";
 import { Button } from "@/components/ui/button";
 import { authService } from "@/features/auth/services/auth.service";
 import { useAuthStore } from "@/features/auth/stores/auth.store";
@@ -5,7 +6,6 @@ import { useChatStore } from "@/features/ai-assistant/stores/chat.store";
 import { LogOut, Menu, Bot, RefreshCw } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Sidebar } from "./Sidebar";
-import { useEffect, useState } from "react";
 import { useUiStore } from "@/stores/ui.store";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
@@ -17,12 +17,9 @@ export function Header() {
     const { user, logout } = useAuthStore();
     const { toggleOpen } = useChatStore();
     const { isSidebarCollapsed } = useUiStore();
-    const [mounted, setMounted] = useState(false);
+    const mounted = useIsClient();
     const router = useRouter();
 
-    useEffect(() => {
-        setMounted(true);
-    }, []);
 
     const handleLogout = () => {
         logout();

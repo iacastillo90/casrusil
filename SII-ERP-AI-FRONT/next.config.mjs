@@ -15,11 +15,8 @@ const nextConfig = {
       },
     ];
   },
-  // Fase 5 completada: los errores de tipos/lint fueron corregidos, por lo que
-  // el build vuelve a validar tipos y lint de forma estricta.
-  eslint: {
-    ignoreDuringBuilds: false,
-  },
+  // El build valida los tipos de forma estricta. Next 16 ya no corre ESLint en el build:
+  // el lint lo corre `npm run lint` (y el CI) aparte.
   typescript: {
     ignoreBuildErrors: false,
   },

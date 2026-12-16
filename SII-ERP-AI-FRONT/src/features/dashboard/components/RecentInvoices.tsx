@@ -1,6 +1,6 @@
 'use client';
+import { useIsClient } from '@/hooks/useIsClient';
 
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, FileText } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,11 +15,8 @@ import { SkeletonLoader } from '../../../components/shared/SkeletonLoader';
 
 export function RecentInvoices() {
     const { data: invoices, isLoading } = useInvoices();
-    const [mounted, setMounted] = useState(false);
+    const mounted = useIsClient();
 
-    useEffect(() => {
-        setMounted(true);
-    }, []);
 
     const recentInvoices = invoices?.invoices?.slice(0, 5) || [];
 

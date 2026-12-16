@@ -8,7 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useSettingsStore } from "../stores/settings.store";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { companyProfileSchema, CompanyProfile as ICompanyProfile } from "../types/settings.types";
+import type { z } from "zod";
+import { companyProfileSchema } from "../types/settings.types";
+
+type CompanyProfileForm = z.infer<typeof companyProfileSchema>;
 import { toast } from "sonner";
 import { LogoUpload } from "@/components/shared/LogoUpload";
 
@@ -28,7 +31,8 @@ export function CompanyProfile() {
         isProfileComplete: false,
     };
 
-    const { register, handleSubmit, reset, formState: { errors } } = useForm<ICompanyProfile>({
+    // El formulario edita solo los campos del esquema; logo y estado de verificación se manejan aparte.
+    const { register, handleSubmit, reset, formState: { errors } } = useForm<CompanyProfileForm>({
         resolver: zodResolver(companyProfileSchema),
         defaultValues: company ?? defaultCompany,
     });
@@ -39,7 +43,7 @@ export function CompanyProfile() {
         }
     }, [company, reset]);
 
-    const onSubmit = async (data: ICompanyProfile) => {
+    const onSubmit = async (data: CompanyProfileForm) => {
         try {
             const formData = new FormData();
             Object.entries(data).forEach(([key, value]) => {
