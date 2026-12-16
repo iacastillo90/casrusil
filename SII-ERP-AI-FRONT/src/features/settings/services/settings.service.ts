@@ -52,8 +52,6 @@ const mapPreferences = (dto: Record<string, string> | null | undefined): Notific
     marketing: dto?.marketing === 'true',
 });
 
-/** El backend no tiene el rol VIEWER: se aproxima a USER. */
-const toBackendRole = (role: string): string => (role === 'VIEWER' ? 'USER' : role);
 
 export const settingsService = {
     // Company Profile
@@ -84,14 +82,14 @@ export const settingsService = {
     },
 
     inviteUser: async (email: string, role: string, name?: string): Promise<User> => {
-        const backendRole = toBackendRole(role);
-        await api.post('/sso/users/invite', { email, role: backendRole });
+        // El rol elegido es uno de los del backend (roles.ts): se envía tal cual.
+        await api.post('/sso/users/invite', { email, role });
 
         return {
             id: `invited-${email}`,
             name: name || email,
             email,
-            role: backendRole as UserRole,
+            role: role as UserRole,
             status: 'INVITED',
         };
     },

@@ -1,3 +1,4 @@
+import type { BackendUserRole } from '@/features/settings/roles';
 /**
  * Authentication Request Types
  * Strict type definitions for auth-related API requests
@@ -18,13 +19,13 @@ export interface CreateUserRequest {
     email: string;
     password: string;
     name: string;
-    role: 'ADMIN' | 'ACCOUNTANT' | 'VIEWER';
+    role: BackendUserRole;
     companyId: string;
 }
 
 export interface UpdateUserRequest {
     name?: string;
     email?: string;
-    role?: 'ADMIN' | 'ACCOUNTANT' | 'VIEWER';
+    role?: BackendUserRole;
     isActive?: boolean;
 }

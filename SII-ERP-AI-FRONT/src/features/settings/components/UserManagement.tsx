@@ -1,3 +1,4 @@
+import { roleLabel } from "../roles";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -35,7 +36,7 @@ export function UserManagement() {
             case 'ACCOUNTANT':
                 return <Badge variant="outline" className="border-green-200 text-green-700 bg-green-50 gap-1"><Shield className="w-3 h-3" /> Contador</Badge>;
             default:
-                return <Badge variant="outline" className="text-muted-foreground">Visualizador</Badge>;
+                return <Badge variant="outline" className="text-muted-foreground">{roleLabel(role)}</Badge>;
         }
     };
 

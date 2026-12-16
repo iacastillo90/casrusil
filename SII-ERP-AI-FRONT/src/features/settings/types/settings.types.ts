@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { USER_ROLES, type BackendUserRole } from '../roles';
 
 export interface CompanyProfile {
     name: string;
@@ -17,20 +18,11 @@ export interface CompanyProfile {
 
 export interface UserInvitation {
     email: string;
-    role: 'ADMIN' | 'ACCOUNTANT' | 'VIEWER';
+    role: BackendUserRole;
     name?: string; // Optional for invitation, required for User
 }
 
-export type UserRole =
-    | 'ADMIN'
-    | 'ACCOUNTANT'
-    | 'TREASURER'
-    | 'HR'
-    | 'SALES'
-    | 'OPERATIONS'
-    | 'AUDITOR'
-    | 'USER'
-    | 'VIEWER';
+export type UserRole = BackendUserRole;
 
 export interface User {
     id: string;
@@ -64,6 +56,6 @@ export const companyProfileSchema = z.object({
 
 export const inviteUserSchema = z.object({
     email: z.string().email("Email inválido"),
-    role: z.enum(['ADMIN', 'ACCOUNTANT', 'VIEWER']),
+    role: z.enum(USER_ROLES),
     name: z.string().min(2, "Nombre requerido").optional(),
 });

@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, Mail, UserPlus } from "lucide-react";
+import { ROLE_INFO, USER_ROLES, type BackendUserRole } from "../roles";
 
 interface InviteUserModalProps {
     children?: React.ReactNode;
@@ -23,7 +24,7 @@ export function InviteUserModal({ children }: InviteUserModalProps) {
     const { register, handleSubmit, reset, setValue, formState: { errors } } = useForm<UserInvitation>({
         resolver: zodResolver(inviteUserSchema),
         defaultValues: {
-            role: 'VIEWER'
+            role: 'USER'
         }
     });
 
@@ -77,29 +78,19 @@ export function InviteUserModal({ children }: InviteUserModalProps) {
 
                     <div className="space-y-2">
                         <Label htmlFor="role">Rol</Label>
-                        <Select onValueChange={(val) => setValue('role', val as any)} defaultValue="VIEWER">
-                            <SelectTrigger>
+                        <Select onValueChange={(val) => setValue('role', val as BackendUserRole)} defaultValue="USER">
+                            <SelectTrigger id="role">
                                 <SelectValue placeholder="Selecciona un rol" />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="ADMIN">
-                                    <div className="flex flex-col items-start py-1">
-                                        <span className="font-medium">Administrador</span>
-                                        <span className="text-xs text-muted-foreground">Acceso total a la configuración y usuarios.</span>
-                                    </div>
-                                </SelectItem>
-                                <SelectItem value="ACCOUNTANT">
-                                    <div className="flex flex-col items-start py-1">
-                                        <span className="font-medium">Contador</span>
-                                        <span className="text-xs text-muted-foreground">Puede gestionar libros contables e impuestos.</span>
-                                    </div>
-                                </SelectItem>
-                                <SelectItem value="VIEWER">
-                                    <div className="flex flex-col items-start py-1">
-                                        <span className="font-medium">Visualizador</span>
-                                        <span className="text-xs text-muted-foreground">Solo lectura de reportes y dashboard.</span>
-                                    </div>
-                                </SelectItem>
+                                {USER_ROLES.map((role) => (
+                                    <SelectItem key={role} value={role}>
+                                        <div className="flex flex-col items-start py-1">
+                                            <span className="font-medium">{ROLE_INFO[role].label}</span>
+                                            <span className="text-xs text-muted-foreground">{ROLE_INFO[role].description}</span>
+                                        </div>
+                                    </SelectItem>
+                                ))}
                             </SelectContent>
                         </Select>
                         {errors.role && <p className="text-xs text-red-500">{errors.role.message}</p>}
