@@ -1,8 +1,8 @@
 package com.casrusil.siierpai.modules.annual_close.application.service;
 
 import com.casrusil.siierpai.modules.annual_close.domain.dto.AnnualCloseResponse;
-import com.casrusil.siierpai.modules.annual_close.domain.model.CompanyTaxProfile;
-import com.casrusil.siierpai.modules.annual_close.domain.port.CompanyTaxProfileRepositoryPort;
+import com.casrusil.siierpai.modules.compliance.application.service.CompanyTaxSettingsService;
+import com.casrusil.siierpai.modules.compliance.domain.model.CompanyTaxSettings;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -19,7 +19,7 @@ import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 @RequiredArgsConstructor
 public class F22DraftService implements AnnualCloseUseCase {
 
-    private final CompanyTaxProfileRepositoryPort taxProfileRepository;
+    private final CompanyTaxSettingsService taxSettingsService;
     private final RLICalculatorService rliCalculatorService;
     private final IDPCCalculatorService idpcCalculatorService;
     private final BalanceSheetService balanceSheetService;
@@ -27,8 +27,8 @@ public class F22DraftService implements AnnualCloseUseCase {
 
     @Override
     public AnnualCloseResponse calculateAnnualTaxes(int fiscalYear, String companyId) {
-        CompanyTaxProfile profile = taxProfileRepository.findByCompanyId(companyId)
-                .orElseThrow(() -> new RuntimeException("Tax profile not found for company"));
+        // Mismo régimen con que se calcula el F29 (Pro Pyme General si el contador no lo ha fijado).
+        CompanyTaxSettings settings = taxSettingsService.get(CompanyId.fromString(companyId));
                 
         // Real financial result from BalanceSheetService
         BalanceSheetReport balanceSheet = balanceSheetService.generateBalanceSheet(
@@ -47,12 +47,11 @@ public class F22DraftService implements AnnualCloseUseCase {
 
         BigDecimal rli = rliCalculatorService.calculateRLI(financialResult, companyId, fiscalYear);
 
-        BigDecimal idpc = idpcCalculatorService.calculateIDPC(rli, profile.getRegime());
+        BigDecimal idpc = idpcCalculatorService.calculateIDPC(rli, settings.regime(), fiscalYear);
 
-        // PPM anual real: suma de los Pagos Provisionales Mensuales de los 12 meses del
-        // ejercicio (tasa PPM del contribuyente aplicada a las ventas netas afectas de
-        // cada F29). Esto es lo que luego se cruza en el F22 (códigos PPM: 36 / 1645).
-        BigDecimal ppmTotal = calculateAnnualPPM(companyId, fiscalYear, profile.getPpmRate());
+        // PPM del año: suma del código 62 de los F29 de los 12 meses, con la tasa que rigió cada mes.
+        // Se imputa en el F22 (código 36).
+        BigDecimal ppmTotal = calculateAnnualPPM(companyId, fiscalYear);
 
         BigDecimal taxToPayOrReturn = idpc.subtract(ppmTotal);
         
@@ -69,30 +68,16 @@ public class F22DraftService implements AnnualCloseUseCase {
                 .build();
     }
 
-    /**
-     * Calcula el total anual de Pagos Provisionales Mensuales (PPM) sumando, para cada
-     * uno de los 12 meses del ejercicio, la tasa de PPM del contribuyente aplicada a las
-     * ventas netas afectas declaradas en su F29.
-     *
-     * <p>El monto resultante es el que se pone a disposición en la Operación Renta y se
-     * cruza en el F22 (p. ej. código 36 para el propietario, o 1645 en régimen de
-     * transparencia). Si el contribuyente no tiene tasa de PPM configurada, el total es 0.
-     *
-     * @param ppmRate tasa de PPM como fracción (ej. 0.0025 = 0,25%)
-     */
-    private BigDecimal calculateAnnualPPM(String companyId, int fiscalYear, BigDecimal ppmRate) {
-        if (ppmRate == null || ppmRate.signum() <= 0) {
-            return BigDecimal.ZERO;
-        }
+    /** Suma del PPM determinado (código 62) en los F29 de enero a diciembre del ejercicio. */
+    private BigDecimal calculateAnnualPPM(String companyId, int fiscalYear) {
         CompanyId cid = CompanyId.fromString(companyId);
         BigDecimal total = BigDecimal.ZERO;
         for (int month = 1; month <= 12; month++) {
             F29Report f29 = f29CalculatorService.calculateF29(cid, YearMonth.of(fiscalYear, month));
-            BigDecimal monthlyTaxableSales = (f29 != null && f29.totalSalesTaxable() != null)
-                    ? f29.totalSalesTaxable()
-                    : BigDecimal.ZERO;
-            total = total.add(monthlyTaxableSales.multiply(ppmRate));
+            if (f29 != null && f29.ppmAmount() != null) {
+                total = total.add(f29.ppmAmount());
+            }
         }
-        return total.setScale(0, java.math.RoundingMode.HALF_UP);
+        return total;
     }
 }

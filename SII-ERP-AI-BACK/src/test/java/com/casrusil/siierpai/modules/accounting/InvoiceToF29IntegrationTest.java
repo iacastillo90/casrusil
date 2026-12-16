@@ -101,6 +101,28 @@ class InvoiceToF29IntegrationTest extends BaseIntegrationTest {
         assertAmount("50000", report.totalSalesExempt());
         // Con ventas exentas se aplica proporcionalidad: 90.000 / 140.000 = 0,6429 sobre 7.600 = 4.886.
         assertAmount("12214", report.vatPayable());
+        // PPM sobre ingresos brutos (90.000 + 50.000): abril de 2025 es anterior a la rebaja, 0,25 %.
+        assertAmount("140000", report.ppmBase());
+        assertAmount("350", report.ppmAmount());
+    }
+
+    @Test
+    void notaDeCreditoSobreUnMesCerrado_seDeclaraEnElMesEnQueSeEmite() throws Exception {
+        YearMonth closed = YearMonth.of(2025, 2);
+        YearMonth current = closed.plusMonths(1);
+        asCompany(() -> createInvoiceUseCase.createInvoice(doc(InvoiceType.FACTURA_ELECTRONICA,
+                TransactionType.SALE, 30, closed.atDay(10), "100000", "19000", "119000")));
+        periodClosingService.closePeriod(companyId, closed, new UserId(UUID.randomUUID()));
+
+        // La nota de crédito anula parte de la factura de febrero, pero se emite en marzo.
+        asCompany(() -> createInvoiceUseCase.createInvoice(doc(InvoiceType.NOTA_CREDITO_ELECTRONICA,
+                TransactionType.SALE, 31, current.atDay(5), "20000", "3800", "23800")));
+
+        // Febrero queda como se declaró; la rebaja va al F29 de marzo.
+        assertAmount("19000", f29CalculatorService.calculateF29(companyId, closed).vatDebit());
+        F29Report marzo = f29CalculatorService.calculateF29(companyId, current);
+        assertAmount("-3800", marzo.vatDebit().negate().negate());
+        assertAmount("-20000", marzo.totalSalesTaxable());
     }
 
     @Test

@@ -11,6 +11,9 @@ interface F29PreviewProps {
     period: string;
 }
 
+const formatRate = (rate: number) =>
+    `${rate.toLocaleString("es-CL", { maximumFractionDigits: 3 })} %`;
+
 /**
  * Vista previa del F29 con los montos que calcula el backend a partir de las facturas y la nómina
  * del período. La declaración se hace en sii.cl: el envío electrónico no está implementado.
@@ -37,7 +40,6 @@ export const F29Preview = ({ period }: F29PreviewProps) => {
     if (!report) return null;
 
     const rows: { code: string; label: string; amount: number; strong?: boolean }[] = [
-        { code: "503", label: "Ventas netas afectas", amount: report.taxableSales },
         { code: "538", label: "Débito fiscal IVA", amount: report.vatDebit },
         { code: "520", label: "Crédito fiscal IVA", amount: report.vatCredit },
         report.vatPayable > 0
@@ -45,6 +47,8 @@ export const F29Preview = ({ period }: F29PreviewProps) => {
             : { code: "77", label: "Remanente de crédito fiscal", amount: report.vatRecoverable },
         { code: "151", label: "Retención de honorarios", amount: report.feeWithholding },
         { code: "48", label: "Impuesto único de segunda categoría", amount: report.payrollTaxWithholding },
+        { code: "563", label: "Base del PPM (ingresos brutos del mes)", amount: report.ppmBase },
+        { code: "62", label: `PPM neto determinado (tasa ${formatRate(report.ppmRate)}, código 115)`, amount: report.ppmAmount },
         { code: "91", label: "Total a pagar", amount: report.totalPayable, strong: true },
     ];
 
@@ -80,7 +84,9 @@ export const F29Preview = ({ period }: F29PreviewProps) => {
                     </tbody>
                 </table>
                 <p className="text-xs text-muted-foreground mt-3">
-                    El PPM no se calcula todavía: su tasa depende del régimen tributario de la empresa.
+                    El PPM usa la tasa del régimen configurado en la empresa. Para Pro Pyme General la tasa
+                    legal es 0,125 % entre agosto de 2025 y diciembre de 2027 (Circular SII 53/2025), salvo que
+                    el contador fije otra.
                 </p>
             </CardContent>
         </Card>

@@ -179,7 +179,14 @@ public class XaiManualTest {
             }
         };
 
-        F29CalculatorService service = new F29CalculatorService(repo, feeRepo, anomalyService, null);
+        F29CalculatorService service = new F29CalculatorService(repo, feeRepo, anomalyService, null,
+                new com.casrusil.siierpai.modules.compliance.application.service.CompanyTaxSettingsService(null) {
+                    @Override
+                    public com.casrusil.siierpai.modules.compliance.domain.model.CompanyTaxSettings get(
+                            com.casrusil.siierpai.shared.domain.valueobject.CompanyId companyId) {
+                        return com.casrusil.siierpai.modules.compliance.domain.model.CompanyTaxSettings.defaults();
+                    }
+                });
         ObjectMapper mapper = new ObjectMapper();
         mapper.registerModule(new JavaTimeModule());
 

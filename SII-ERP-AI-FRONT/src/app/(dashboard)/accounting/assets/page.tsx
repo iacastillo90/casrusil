@@ -32,6 +32,12 @@ const currentMonth = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
 
+const METHOD_LABELS: Record<string, string> = {
+    NORMAL: "Normal",
+    ACELERADA: "Acelerada",
+    INSTANTANEA: "Instantánea",
+};
+
 function RegisterAssetForm({ onDone }: { onDone: () => void }) {
     const { data: lifeTable } = useUsefulLifeTable();
     const register = useRegisterAsset();
@@ -39,7 +45,7 @@ function RegisterAssetForm({ onDone }: { onDone: () => void }) {
     const [category, setCategory] = useState("IT");
     const [value, setValue] = useState("");
     const [date, setDate] = useState("");
-    const [method, setMethod] = useState<"NORMAL" | "ACELERADA">("NORMAL");
+    const [method, setMethod] = useState<"NORMAL" | "ACELERADA" | "INSTANTANEA">("NORMAL");
     const [life, setLife] = useState("");
 
     const defaultLife = lifeTable?.[category];
@@ -97,11 +103,12 @@ function RegisterAssetForm({ onDone }: { onDone: () => void }) {
                     </div>
                     <div className="space-y-1">
                         <Label>Método</Label>
-                        <Select value={method} onValueChange={(v) => setMethod(v as "NORMAL" | "ACELERADA")}>
+                        <Select value={method} onValueChange={(v) => setMethod(v as "NORMAL" | "ACELERADA" | "INSTANTANEA")}>
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="NORMAL">Normal</SelectItem>
                                 <SelectItem value="ACELERADA">Acelerada (un tercio de la vida útil)</SelectItem>
+                                <SelectItem value="INSTANTANEA">Instantánea Pro Pyme (todo menos $1 en el mes de compra)</SelectItem>
                             </SelectContent>
                         </Select>
                     </div>
@@ -219,7 +226,7 @@ export default function FixedAssetsPage() {
                                     </div>
                                     <div className="flex justify-between text-xs text-muted-foreground">
                                         <span>
-                                            {asset.depreciationMethod === "ACELERADA" ? "Acelerada" : "Normal"} ·{" "}
+                                            {METHOD_LABELS[asset.depreciationMethod] ?? "Normal"} ·{" "}
                                             {asset.effectiveLifeMonths} meses · {formatCLP(asset.monthlyDepreciation)}/mes
                                         </span>
                                         <span>{asset.lastDepreciationPeriod ? `hasta ${asset.lastDepreciationPeriod}` : "sin depreciar"}</span>

@@ -208,7 +208,13 @@ public class ChileanChartOfAccountsSeeder {
                 // Check if account already exists
                 if (repository.findByCode(companyId, code).isEmpty()) {
                         Account account = new Account(companyId, code, name, type, description);
-                        repository.save(account);
+                        try {
+                                repository.saveAndFlush(account);
+                        } catch (org.springframework.dao.DataIntegrityViolationException alreadyCreated) {
+                                // Otro proceso creó la misma cuenta al mismo tiempo (índice único
+                                // company_id + code, V5): la cuenta ya existe y no hay nada que hacer.
+                                log.debug("Cuenta {} ya creada para la empresa {}", code, companyId);
+                        }
                 }
         }
 }

@@ -97,6 +97,59 @@ class ProductionReadinessIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void regimenTributarioYTasaDePpmSeGuardanYAlimentanElF29() throws Exception {
+        JsonNode admin = register("77000043-2", "admin@regimen.cl");
+        String token = "Bearer " + admin.get("token").asText();
+
+        // Sin configurar: Pro Pyme General con la tasa legal del mes (Circular SII 53/2025).
+        mockMvc.perform(get("/api/v1/accounting/tax-settings").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.regime").value("PRO_PYME_GENERAL"))
+                .andExpect(jsonPath("$.configured").value(false))
+                .andExpect(jsonPath("$.legalPpmRate").value(true))
+                .andExpect(jsonPath("$.monetaryCorrectionApplicable").value(false))
+                .andExpect(jsonPath("$.currentPpmRate").exists());
+
+        mockMvc.perform(put("/api/v1/accounting/tax-settings").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"regime\":\"OTRO\",\"ppmRate\":0.25}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/v1/accounting/tax-settings").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"regime\":\"PRO_PYME_GENERAL\",\"ppmRate\":12}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/v1/accounting/tax-settings").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"regime\":\"PRO_PYME_GENERAL\",\"ppmRate\":0.5}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ppmRate").value(0.5))
+                .andExpect(jsonPath("$.legalPpmRate").value(false));
+        mockMvc.perform(get("/api/v1/accounting/f29").header("Authorization", token)
+                .param("period", YearMonth.now(SANTIAGO).toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ppmRate").value(0.5));
+
+        // Tasa vacía: vuelve a la legal y queda guardada como configurada.
+        mockMvc.perform(put("/api/v1/accounting/tax-settings").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"regime\":\"PRO_PYME_GENERAL\",\"ppmRate\":null}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/accounting/tax-settings").header("Authorization", token))
+                .andExpect(jsonPath("$.configured").value(true))
+                .andExpect(jsonPath("$.legalPpmRate").value(true))
+                .andExpect(jsonPath("$.ppmRate").doesNotExist());
+
+        // El borrador del F22 usa el mismo régimen; antes fallaba con 500 si la empresa no tenía perfil.
+        mockMvc.perform(post("/api/v1/annual-close/f22/calculate/" + YearMonth.now(SANTIAGO).getYear())
+                .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.calculatedTax").value(0));
+        mockMvc.perform(get("/api/v1/accounting/trial-balance").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.balanced").value(true));
+        mockMvc.perform(get("/api/v1/accounting/trial-balance").param("from", "2026-12-31").param("to", "2026-01-01")
+                .header("Authorization", token))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void depreciacionLibroDiarioBalanceF29PosEInventario() throws Exception {
         JsonNode admin = register("77000041-6", "admin@activos.cl");
         String token = "Bearer " + admin.get("token").asText();
@@ -199,6 +252,8 @@ class ProductionReadinessIntegrationTest extends BaseIntegrationTest {
                 "/api/v1/accounting/f29?period=" + prev,
                 "/api/v1/accounting/balance-sheet?date=" + to,
                 "/api/v1/accounting/ledger/partners",
+                "/api/v1/accounting/tax-settings",
+                "/api/v1/accounting/trial-balance?from=" + prev.withMonth(1).atDay(1) + "&to=" + to,
                 "/api/v1/b2b/catalog",
                 "/api/v1/banking/connections",
                 "/api/v1/banking/transactions",

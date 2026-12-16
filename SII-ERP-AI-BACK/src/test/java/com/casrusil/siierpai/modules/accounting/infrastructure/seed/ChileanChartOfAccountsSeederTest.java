@@ -31,7 +31,7 @@ class ChileanChartOfAccountsSeederTest {
         ChileanChartOfAccountsSeeder.seedAccountsForCompany(CompanyId.random(), repository);
 
         ArgumentCaptor<Account> captor = ArgumentCaptor.forClass(Account.class);
-        verify(repository, atLeastOnce()).save(captor.capture());
+        verify(repository, atLeastOnce()).saveAndFlush(captor.capture());
         Set<String> seeded = captor.getAllValues().stream().map(Account::getCode).collect(Collectors.toSet());
 
         for (Field field : AccountConstants.class.getDeclaredFields()) {
@@ -42,5 +42,16 @@ class ChileanChartOfAccountsSeederTest {
                 assertTrue(code.matches("\\d+"), "código con formato inválido: " + code);
             }
         }
+    }
+
+    @Test
+    void siOtroProcesoCreoLaCuentaAlMismoTiempoNoFalla() {
+        AccountRepository repository = mock(AccountRepository.class);
+        when(repository.findByCode(any(), any())).thenReturn(Optional.empty());
+        when(repository.saveAndFlush(any()))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("uq_accounts_company_code"));
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                () -> ChileanChartOfAccountsSeeder.seedAccountsForCompany(CompanyId.random(), repository));
     }
 }

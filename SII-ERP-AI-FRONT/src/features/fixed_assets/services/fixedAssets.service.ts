@@ -15,7 +15,7 @@ export interface FixedAsset {
     usefulLifeMonths: number;
     /** Meses en que se deprecia (un tercio en la acelerada). */
     effectiveLifeMonths: number;
-    depreciationMethod: 'NORMAL' | 'ACELERADA';
+    depreciationMethod: 'NORMAL' | 'ACELERADA' | 'INSTANTANEA';
     /** Último mes depreciado (AAAA-MM) o null. */
     lastDepreciationPeriod: string | null;
     fullyDepreciated: boolean;
@@ -27,7 +27,7 @@ export interface RegisterAssetRequest {
     purchaseValue: number;
     purchaseDate: string;
     usefulLifeMonths?: number;
-    depreciationMethod?: 'NORMAL' | 'ACELERADA';
+    depreciationMethod?: 'NORMAL' | 'ACELERADA' | 'INSTANTANEA';
 }
 
 export interface DepreciationResult {

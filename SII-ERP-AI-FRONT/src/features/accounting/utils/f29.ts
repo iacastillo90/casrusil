@@ -14,6 +14,9 @@ export interface F29ApiResponse {
     feeWithholding?: number;
     payrollTaxWithholding?: number;
     totalPayable?: number;
+    ppmBase?: number;
+    ppmRate?: number;
+    ppmAmount?: number;
     details?: { code: string; description: string; amount: number }[];
 }
 
@@ -34,6 +37,12 @@ export interface F29PreviewData {
     feeWithholding: number;
     /** Código 48: impuesto único de segunda categoría retenido en remuneraciones. */
     payrollTaxWithholding: number;
+    /** Código 563: base del PPM (ingresos brutos del mes). */
+    ppmBase: number;
+    /** Código 115: tasa del PPM, en %. */
+    ppmRate: number;
+    /** Código 62: PPM neto determinado. */
+    ppmAmount: number;
     /** Código 91: total a pagar. */
     totalPayable: number;
     details: { code: string; description: string; amount: number }[];
@@ -57,14 +66,17 @@ export function toF29Preview(data: F29ApiResponse, period: string): F29PreviewDa
         vatRecoverable: n(data.vatRecoverable),
         feeWithholding: n(data.feeWithholding),
         payrollTaxWithholding: n(data.payrollTaxWithholding),
+        ppmBase: n(data.ppmBase),
+        ppmRate: n(data.ppmRate),
+        ppmAmount: n(data.ppmAmount),
         totalPayable: n(data.totalPayable),
         details: (data.details ?? []).map((d) => ({ code: d.code, description: d.description, amount: n(d.amount) })),
     };
 }
 
 /**
- * Conciliación de IVA del período: débito menos crédito. El backend no calcula PPM todavía (su
- * tasa depende del régimen de la empresa), así que el PPM va en cero y no se suma a la diferencia.
+ * Conciliación de IVA del período: débito menos crédito. El PPM se declara aparte (códigos 563, 115
+ * y 62) y no entra en esta diferencia, así que aquí va en cero.
  */
 export function toTaxReconciliation(data: F29ApiResponse, period: string) {
     const vatDebit = n(data.vatDebit);

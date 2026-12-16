@@ -86,6 +86,7 @@ const navigation: SidebarItem[] = [
             { name: 'Libro Diario', href: APP_ROUTES.ACCOUNTING_LEDGER },
             { name: 'Form 29', href: APP_ROUTES.ACCOUNTING_F29 },
             { name: 'Balance', href: APP_ROUTES.ACCOUNTING_BALANCE },
+            { name: 'Balance 8 columnas', href: '/accounting/trial-balance' },
             { name: 'Activos Fijos', href: '/accounting/assets' },
             { name: 'Estado Resultados', href: APP_ROUTES.ACCOUNTING_INCOME },
             { name: 'Centro de Costos', href: '/projects' },

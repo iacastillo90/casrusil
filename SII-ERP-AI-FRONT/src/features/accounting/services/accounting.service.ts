@@ -1,6 +1,21 @@
 import api from '@/lib/axios';
 import { F29ApiResponse, F29PreviewData, toF29Preview, toTaxReconciliation } from '../utils/f29';
 
+export type TaxRegime = 'PRO_PYME_GENERAL' | 'PRO_PYME_TRANSPARENTE' | 'GENERAL_14A';
+
+/** GET/PUT /accounting/tax-settings: régimen y tasa de PPM con que se calcula el F29. */
+export interface TaxSettings {
+    regime: TaxRegime;
+    regimeLabel: string;
+    /** Tasa fijada por el contador, en %; null = tasa legal del régimen. */
+    ppmRate: number | null;
+    /** Tasa que rige el mes en curso. */
+    currentPpmRate: number;
+    legalPpmRate: boolean;
+    configured: boolean;
+    monetaryCorrectionApplicable: boolean;
+}
+
 /**
  * Estado de Resultados (Income Statement) para un período.
  */
@@ -215,6 +230,18 @@ export const accountingService = {
     getF29Preview: async (period: string): Promise<F29PreviewData> => {
         const { data } = await api.get<F29ApiResponse>('/accounting/f29', { params: { period } });
         return toF29Preview(data, period);
+    },
+
+    /** Régimen tributario y tasa de PPM de la empresa. */
+    getTaxSettings: async (): Promise<TaxSettings> => {
+        const { data } = await api.get<TaxSettings>('/accounting/tax-settings');
+        return data;
+    },
+
+    /** Guarda el régimen; ppmRate null vuelve a la tasa legal. */
+    updateTaxSettings: async (regime: TaxRegime, ppmRate: number | null): Promise<TaxSettings> => {
+        const { data } = await api.put<TaxSettings>('/accounting/tax-settings', { regime, ppmRate });
+        return data;
     },
 
 };

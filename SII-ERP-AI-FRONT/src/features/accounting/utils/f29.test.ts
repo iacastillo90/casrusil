@@ -13,7 +13,10 @@ const backend = {
     vatRecoverable: 0,
     feeWithholding: 13_750,
     payrollTaxWithholding: 8_000,
-    totalPayable: 135_750,
+    ppmBase: 1_050_000,
+    ppmRate: 0.125,
+    ppmAmount: 1_313,
+    totalPayable: 137_063,
     details: [{ code: "538", description: "Débito Fiscal IVA", amount: 190_000 }],
 };
 
@@ -25,7 +28,10 @@ describe("toF29Preview", () => {
         expect(preview.vatPayable).toBe(114_000);
         expect(preview.feeWithholding).toBe(13_750);
         expect(preview.payrollTaxWithholding).toBe(8_000);
-        expect(preview.totalPayable).toBe(135_750);
+        expect(preview.ppmBase).toBe(1_050_000);
+        expect(preview.ppmRate).toBe(0.125);
+        expect(preview.ppmAmount).toBe(1_313);
+        expect(preview.totalPayable).toBe(137_063);
         expect(preview.details).toHaveLength(1);
     });
 

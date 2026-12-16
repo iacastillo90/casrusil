@@ -5,10 +5,10 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
     Bot, CheckCircle2, XCircle, AlertTriangle,
-    Lock, CalendarRange, FileSpreadsheet, PercentSquare,
+    CalendarRange, FileSpreadsheet,
     Loader2, Sparkles, PieChart, Landmark, ArrowRight,
-    RefreshCw, CheckCheck, FileText, FileBadge,
-    Download, Clock, ShieldCheck
+    RefreshCw, FileBadge,
+    Clock, ShieldCheck
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { formatCLP } from "@/lib/formatters";
 import { usePeriodClose } from "@/features/period_close/hooks/usePeriodClose";
+import { calculateF22, AnnualCloseResult } from "@/features/annual_close/annualClose";
 
 type StepStatus = "pending" | "running" | "done" | "warning" | "error";
 
@@ -63,15 +64,15 @@ const INITIAL_STEPS: AnnualCloseStep[] = [
     {
         id: "distribution",
         title: "Distribución de Utilidades",
-        description: "Propuesta de asientos de retiro o distribución a los socios.",
+        description: "Retiros y dividendos a los socios: los define el contador, el sistema no los propone.",
         icon: PieChart,
         status: "pending",
         messages: [],
     },
     {
         id: "f22",
-        title: "Pre-llenado F22",
-        description: "Generación preliminar del Formulario 22 de Declaración de Renta.",
+        title: "Borrador F22",
+        description: "IDPC menos los PPM pagados en el año: monto a pagar o a devolver.",
         icon: FileBadge,
         status: "pending",
         messages: [],
@@ -79,83 +80,67 @@ const INITIAL_STEPS: AnnualCloseStep[] = [
 ];
 
 export default function AnnualClosePage() {
+    const [year, setYear] = useState<number>(() => new Date().getFullYear());
     const [steps, setSteps] = useState<AnnualCloseStep[]>(INITIAL_STEPS);
-    const [currentStep, setCurrentStep] = useState<number>(-1);
     const [isRunning, setIsRunning] = useState(false);
-    const [isClosed, setIsClosed] = useState(false);
+    const [result, setResult] = useState<AnnualCloseResult | null>(null);
     const [aiChat, setAiChat] = useState<{ role: "ai" | "system"; text: string }[]>([
-        { role: "ai", text: "👋 ¡Hola! Soy tu Asistente de Operación Renta. Este es el proceso más importante del año, pero no te preocupes. Reviso la contabilidad de todo el ejercicio y te ayudo a preparar el terreno para tu Declaración Anual de Impuestos." }
+        { role: "ai", text: "Reviso los 12 meses del ejercicio y preparo el borrador del F22 con el régimen tributario configurado en la empresa. La declaración se presenta en sii.cl." }
     ]);
-    const [progress, setProgress] = useState(0);
 
     const completedSteps = steps.filter(s => s.status === "done" || s.status === "warning").length;
-    
-    // Removing mock STEP_RESULTS
+    const progress = Math.round((completedSteps / INITIAL_STEPS.length) * 100);
 
     const { auditPeriod } = usePeriodClose();
 
+    const setStep = (id: string, status: StepStatus, messages: AuditMessage[]) =>
+        setSteps(prev => prev.map(s => (s.id === id ? { ...s, status, messages } : s)));
+
     const runAnalysis = async () => {
         setIsRunning(true);
-        setCurrentStep(0);
-        setAiChat(prev => [...prev, { role: "system", text: "Iniciando proceso de Cierre Anual (Año Comercial 2026)..." }]);
-
-        let aiRecommendation = "";
-        let backendIssues: string[] = [];
+        setResult(null);
+        setSteps(INITIAL_STEPS.map(s => ({ ...s, status: "running", messages: [] })));
+        setAiChat(prev => [...prev, { role: "system", text: `Calculando el año comercial ${year}...` }]);
 
         try {
-            // Evaluamos diciembre para el cierre anual
-            const auditResult = await auditPeriod.mutateAsync({ year: 2026, month: 12 });
-            aiRecommendation = auditResult.aiRecommendation || "Operación Renta lista.";
-            backendIssues = auditResult.issuesFound || [];
-            
-            setSteps(INITIAL_STEPS.map((s, i) => {
-                if (i === 0 && backendIssues.length > 0) {
-                    return {
-                        ...s,
-                        status: "warning",
-                        messages: backendIssues.map(issue => ({ type: "warning", text: `⚠ ${issue}` }))
-                    };
-                }
-                return {
-                    ...s,
-                    status: "done",
-                    messages: [{ type: "success", text: "✓ Validado correctamente." }]
-                };
-            }));
-
-            setProgress(100);
-            
-            if (backendIssues.length > 0) {
-                setAiChat(prev => [...prev, { role: "ai", text: "He encontrado observaciones. Revisa los pasos." }]);
+            const audit = await auditPeriod.mutateAsync({ year, month: 12 });
+            const issues = audit.issuesFound ?? [];
+            setStep("audit", issues.length > 0 ? "warning" : "done", issues.length > 0
+                ? issues.map(text => ({ type: "warning" as const, text }))
+                : [{ type: "success", text: "Diciembre sin observaciones." }]);
+            if (audit.aiRecommendation) {
+                setAiChat(prev => [...prev, { role: "ai", text: audit.aiRecommendation }]);
             }
-        } catch (error) {
-            console.error("Error fetching annual audit", error);
-            aiRecommendation = "Error al conectar con la IA o Backend.";
-            setSteps(INITIAL_STEPS.map(s => ({
-                ...s,
-                status: "error",
-                messages: [{ type: "error", text: "Error de conexión." }]
-            })));
+        } catch {
+            setStep("audit", "error", [{ type: "error", text: "No se pudo revisar diciembre." }]);
         }
 
-        setCurrentStep(-1);
+        try {
+            const f22 = await calculateF22(year);
+            setResult(f22);
+            setStep("rli", "done", [
+                { type: "info", text: `Resultado financiero: ${formatCLP(f22.financialResult)}` },
+                { type: "info", text: `Agregados: ${formatCLP(f22.totalAdditions)} · Deducciones: ${formatCLP(f22.totalDeductions)}` },
+                { type: "success", text: `Renta líquida imponible: ${formatCLP(f22.rli)}` },
+            ]);
+            setStep("idpc", "done", [{ type: "success", text: `Impuesto de primera categoría: ${formatCLP(f22.calculatedTax)}` }]);
+            setStep("distribution", "warning", [{ type: "info", text: "Pendiente del contador: retiros y dividendos del año." }]);
+            setStep("f22", "done", [
+                { type: "info", text: `PPM pagados en el año: ${formatCLP(f22.totalPPM)}` },
+                {
+                    type: f22.taxToPayOrReturn >= 0 ? "warning" : "success",
+                    text: f22.taxToPayOrReturn >= 0
+                        ? `A pagar en abril: ${formatCLP(f22.taxToPayOrReturn)}`
+                        : `A devolver: ${formatCLP(-f22.taxToPayOrReturn)}`,
+                },
+            ]);
+            setAiChat(prev => [...prev, { role: "ai", text: "Borrador listo. Revísalo con tu contador antes de declarar en sii.cl." }]);
+        } catch {
+            ["rli", "idpc", "distribution", "f22"].forEach(id =>
+                setStep(id, "error", [{ type: "error", text: "No se pudo calcular el F22." }]));
+            toast.error("No se pudo calcular el borrador del F22.");
+        }
         setIsRunning(false);
-        setAiChat(prev => [...prev, {
-            role: "ai",
-            text: aiRecommendation || "✅ Proceso de auditoría anual finalizado."
-        }]);
-    };
-
-    const handleClose = () => {
-        setIsClosed(true);
-        toast.success("¡Ejercicio 2026 cerrado exitosamente!", {
-            description: "Los saldos iniciales para 2027 han sido generados y el F22 guardado.",
-            duration: 5000,
-        });
-        setAiChat(prev => [...prev, {
-            role: "ai",
-            text: "🔒 Ejercicio cerrado oficialmente. He preparado el asiento de apertura para 2027. ¡Felicitaciones por otro año de operación!"
-        }]);
     };
 
     const statusConfig: Record<StepStatus, { color: string; label: string; icon: React.ElementType }> = {
@@ -177,21 +162,24 @@ export default function AnnualClosePage() {
                         </div>
                         <div>
                             <h1 className="text-2xl font-bold tracking-tight">Cierre de Año Asistido por IA (F22)</h1>
-                            <p className="text-muted-foreground text-sm">Ejercicio Comercial: <span className="font-semibold text-slate-700">2026</span></p>
+                            <label className="text-muted-foreground text-sm flex items-center gap-2">
+                                Ejercicio comercial
+                                <input
+                                    type="number"
+                                    min={2020}
+                                    max={new Date().getFullYear()}
+                                    value={year}
+                                    onChange={(e) => e.target.value && setYear(Number(e.target.value))}
+                                    className="border rounded px-2 py-0.5 w-24 font-semibold text-slate-700"
+                                    disabled={isRunning}
+                                />
+                            </label>
                         </div>
                     </div>
                 </div>
-                <div className="flex items-center gap-3">
-                    {isClosed ? (
-                        <Badge className="bg-emerald-100 text-emerald-800 border-0 text-sm px-3 py-1.5">
-                            <Lock className="w-3 h-3 mr-1.5" /> Año 2026 Cerrado
-                        </Badge>
-                    ) : (
-                        <Badge variant="outline" className="text-slate-600 text-sm px-3 py-1.5">
-                            <RefreshCw className="w-3 h-3 mr-1.5" /> Año Comercial Abierto
-                        </Badge>
-                    )}
-                </div>
+                <Badge variant="outline" className="text-slate-600 text-sm px-3 py-1.5">
+                    <RefreshCw className="w-3 h-3 mr-1.5" /> Borrador, no se envía al SII
+                </Badge>
             </div>
 
             {/* Progress Bar */}
@@ -279,16 +267,6 @@ export default function AnnualClosePage() {
                                                     {/* Data Preview block if available */}
                                                     {step.dataPreview}
                                                     
-                                                    {step.id === "f22" && step.status === "done" && (
-                                                        <div className="mt-4 flex gap-3">
-                                                            <Button size="sm" variant="outline" className="w-full gap-2 text-slate-600">
-                                                                <FileText className="w-4 h-4" /> Ver Borrador F22
-                                                            </Button>
-                                                            <Button size="sm" variant="secondary" className="w-full gap-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border-indigo-200">
-                                                                <Download className="w-4 h-4" /> Exportar Papeles de Trabajo
-                                                            </Button>
-                                                        </div>
-                                                    )}
                                                 </CardContent>
                                             </motion.div>
                                         )}
@@ -300,13 +278,13 @@ export default function AnnualClosePage() {
 
                     {/* Action Buttons */}
                     <div className="flex gap-3 pt-2">
-                        {!isRunning && completedSteps === 0 && (
+                        {!isRunning && (
                             <Button
                                 className="w-full bg-purple-600 hover:bg-purple-700 gap-2"
                                 onClick={runAnalysis}
                             >
                                 <Bot className="w-4 h-4" />
-                                Iniciar Proceso de Operación Renta
+                                {result ? "Recalcular" : `Calcular borrador F22 ${year}`}
                                 <ArrowRight className="w-4 h-4 ml-auto" />
                             </Button>
                         )}
@@ -315,32 +293,6 @@ export default function AnnualClosePage() {
                             <Button className="w-full bg-purple-400 cursor-not-allowed gap-2" disabled>
                                 <Loader2 className="w-4 h-4 animate-spin" /> Procesando año contable...
                             </Button>
-                        )}
-
-                        {!isRunning && completedSteps === INITIAL_STEPS.length && !isClosed && (
-                            <>
-                                <Button variant="outline" onClick={runAnalysis} className="gap-2">
-                                    <RefreshCw className="w-4 h-4" /> Re-calcular
-                                </Button>
-                                <Button
-                                    className="flex-1 bg-emerald-600 hover:bg-emerald-700 gap-2"
-                                    onClick={handleClose}
-                                >
-                                    <Lock className="w-4 h-4" />
-                                    Firmar y Cerrar Año Comercial 2026
-                                    <CheckCheck className="w-4 h-4 ml-auto" />
-                                </Button>
-                            </>
-                        )}
-
-                        {isClosed && (
-                            <div className="w-full flex items-center justify-center gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
-                                <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-                                <div>
-                                    <p className="font-semibold text-emerald-800">Cierre de Año Completado</p>
-                                    <p className="text-xs text-emerald-600">Saldos de apertura para 2027 listos.</p>
-                                </div>
-                            </div>
                         )}
                     </div>
                 </div>
@@ -386,7 +338,7 @@ export default function AnnualClosePage() {
                         <div className="p-3 border-t border-slate-100 bg-white rounded-b-xl">
                             <div className="flex items-center gap-2 text-xs text-slate-400">
                                 <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                                <span>IA con conocimiento tributario SII vigente</span>
+                                <span>Tasas de la Circular SII 53/2025 · revisión del contador</span>
                             </div>
                         </div>
                     </Card>

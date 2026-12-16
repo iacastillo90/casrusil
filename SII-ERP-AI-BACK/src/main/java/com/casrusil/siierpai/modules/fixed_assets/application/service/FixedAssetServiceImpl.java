@@ -78,8 +78,9 @@ public class FixedAssetServiceImpl {
         String method = depreciationMethod == null || depreciationMethod.isBlank()
                 ? FixedAsset.METHOD_NORMAL
                 : depreciationMethod.trim().toUpperCase(Locale.ROOT);
-        if (!FixedAsset.METHOD_NORMAL.equals(method) && !FixedAsset.METHOD_ACCELERATED.equals(method)) {
-            throw new IllegalArgumentException("El método de depreciación debe ser NORMAL o ACELERADA.");
+        if (!FixedAsset.METHOD_NORMAL.equals(method) && !FixedAsset.METHOD_ACCELERATED.equals(method)
+                && !FixedAsset.METHOD_INSTANT.equals(method)) {
+            throw new IllegalArgumentException("El método de depreciación debe ser NORMAL, ACELERADA o INSTANTANEA.");
         }
         int life = usefulLifeMonths != null ? usefulLifeMonths : FixedAsset.defaultUsefulLife(normalizedCategory);
         if (life < 12 || life > 1200) {

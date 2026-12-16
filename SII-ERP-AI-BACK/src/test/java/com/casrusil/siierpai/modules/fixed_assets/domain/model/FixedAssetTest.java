@@ -63,6 +63,16 @@ class FixedAssetTest {
     }
 
     @Test
+    void laInstantaneaDepreciaTodoMenosUnPesoEnElMesDeCompra() {
+        FixedAsset a = asset("1500000", LocalDate.of(2026, 12, 20), 72, FixedAsset.METHOD_INSTANT);
+        assertThat(a.getEffectiveLifeMonths()).isEqualTo(1);
+        assertThat(a.firstDepreciationPeriod()).isEqualTo(YearMonth.of(2026, 12));
+        assertThat(a.depreciateThrough(YearMonth.of(2026, 12))).isEqualByComparingTo("1499999");
+        assertThat(a.getCurrentResidualValue()).isEqualByComparingTo("1");
+        assertThat(a.depreciateThrough(YearMonth.of(2027, 1))).isEqualByComparingTo("0");
+    }
+
+    @Test
     void laVidaUtilPorDefectoSaleDeLaTablaDelSii() {
         assertThat(FixedAsset.defaultUsefulLife("VEHICLE")).isEqualTo(84);
         assertThat(FixedAsset.defaultUsefulLife("IT")).isEqualTo(72);

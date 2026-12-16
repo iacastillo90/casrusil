@@ -46,15 +46,18 @@ public class F29CalculatorService {
     private final AnomalyDetectionService anomalyDetectionService;
 
     private final TaxParameterJpaRepository taxParameterRepository;
+    private final com.casrusil.siierpai.modules.compliance.application.service.CompanyTaxSettingsService taxSettingsService;
 
     public F29CalculatorService(AccountingEntryRepository accountingEntryRepository,
             FeeReceiptRepository feeReceiptRepository,
             AnomalyDetectionService anomalyDetectionService,
-            TaxParameterJpaRepository taxParameterRepository) {
+            TaxParameterJpaRepository taxParameterRepository,
+            com.casrusil.siierpai.modules.compliance.application.service.CompanyTaxSettingsService taxSettingsService) {
         this.accountingEntryRepository = accountingEntryRepository;
         this.feeReceiptRepository = feeReceiptRepository;
         this.anomalyDetectionService = anomalyDetectionService;
         this.taxParameterRepository = taxParameterRepository;
+        this.taxSettingsService = taxSettingsService;
     }
 
     /**
@@ -173,7 +176,17 @@ public class F29CalculatorService {
         BigDecimal vatToPay = vatPayable.max(BigDecimal.ZERO);
         BigDecimal recoverable = vatPayable.min(BigDecimal.ZERO).abs();
         BigDecimal singleTax = payrollTaxWithholding.max(BigDecimal.ZERO);
-        BigDecimal totalPayable = vatToPay.add(feeWithholding).add(singleTax);
+
+        // PPM (art. 84 LIR): tasa de la empresa sobre los ingresos brutos del mes, afectos y exentos,
+        // netos de notas de crédito. Sin tasa fijada por el contador se usa la legal del régimen
+        // (Pro Pyme General: 0,125 % entre ago-2025 y dic-2027, Circular SII 53/2025). La ley usa
+        // ingresos percibidos en Pro Pyme; aquí se toman los facturados en el mes (devengados).
+        BigDecimal ppmRate = taxSettingsService.get(companyId).ppmRateFor(period);
+        BigDecimal ppmBase = totalSalesTaxable.add(totalSalesExempt).max(BigDecimal.ZERO);
+        BigDecimal ppmAmount = ppmBase.multiply(ppmRate)
+                .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
+
+        BigDecimal totalPayable = vatToPay.add(feeWithholding).add(singleTax).add(ppmAmount);
 
         // Generar detalle de líneas SII
         List<F29Report.F29Line> details = new ArrayList<>();
@@ -183,10 +196,8 @@ public class F29CalculatorService {
             // Code 538: Débito Fiscal IVA
             details.add(new F29Report.F29Line("538", "Débito Fiscal IVA", vatDebit));
         }
-        if (totalSalesTaxable.compareTo(BigDecimal.ZERO) > 0) {
-            // Code 503: Ventas Netas
-            details.add(new F29Report.F29Line("503", "Ventas Netas", totalSalesTaxable));
-        }
+        // El código 503 del F29 es la CANTIDAD de facturas emitidas, no el neto (instrucciones SII del
+        // F29): las ventas netas del mes se informan en la base del PPM (código 563).
 
         // Créditos (Compras)
         if (vatCredit.compareTo(BigDecimal.ZERO) > 0) {
@@ -207,6 +218,11 @@ public class F29CalculatorService {
         if (singleTax.compareTo(BigDecimal.ZERO) > 0) {
             details.add(new F29Report.F29Line("48", "Impuesto Único de Segunda Categoría (remuneraciones)", singleTax));
         }
+        if (ppmBase.compareTo(BigDecimal.ZERO) > 0) {
+            details.add(new F29Report.F29Line("563", "Base imponible PPM (ingresos brutos)", ppmBase));
+            details.add(new F29Report.F29Line("115", "Tasa PPM (%)", ppmRate));
+            details.add(new F29Report.F29Line("62", "PPM neto determinado", ppmAmount));
+        }
 
         return new F29Report(
                 period,
@@ -222,7 +238,10 @@ public class F29CalculatorService {
                 totalPayable,
                 details,
                 evidenceIds,
-                singleTax);
+                singleTax,
+                ppmBase,
+                ppmRate,
+                ppmAmount);
     }
 
     /**

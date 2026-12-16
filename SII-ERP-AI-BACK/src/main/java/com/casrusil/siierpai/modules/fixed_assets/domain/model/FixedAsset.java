@@ -21,6 +21,11 @@ public class FixedAsset {
 
     public static final String METHOD_NORMAL = "NORMAL";
     public static final String METHOD_ACCELERATED = "ACELERADA";
+    /**
+     * Depreciación instantánea del régimen Pro Pyme (art. 14 D LIR): todo el valor, menos $1, en el
+     * mes de la compra, para que quede en el mismo ejercicio.
+     */
+    public static final String METHOD_INSTANT = "INSTANTANEA";
     /** Valor residual tributario: el bien se deprecia hasta quedar en $1. */
     public static final BigDecimal RESIDUAL_VALUE = BigDecimal.ONE;
 
@@ -69,6 +74,9 @@ public class FixedAsset {
 
     /** Meses en que se deprecia: la vida normal o, en la acelerada, un tercio en años enteros. */
     public int getEffectiveLifeMonths() {
+        if (METHOD_INSTANT.equals(depreciationMethod)) {
+            return 1;
+        }
         if (!METHOD_ACCELERATED.equals(depreciationMethod)) {
             return usefulLifeMonths;
         }
@@ -86,8 +94,11 @@ public class FixedAsset {
         return purchaseValue.subtract(currentResidualValue);
     }
 
-    /** Primer mes que se deprecia: el siguiente a la compra. */
+    /** Primer mes que se deprecia: el siguiente a la compra, salvo la instantánea, que es el mismo mes. */
     public YearMonth firstDepreciationPeriod() {
+        if (METHOD_INSTANT.equals(depreciationMethod)) {
+            return YearMonth.from(purchaseDate);
+        }
         return YearMonth.from(purchaseDate).plusMonths(1);
     }
 

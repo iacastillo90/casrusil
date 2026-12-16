@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { F29Preview } from "@/features/accounting/components/F29Preview";
+import { TaxSettingsCard } from "@/features/accounting/components/TaxSettingsCard";
 
 /** Mes anterior en formato AAAA-MM: el F29 se declara en el mes siguiente al período. */
 const previousMonth = () => {
@@ -29,6 +30,7 @@ export default function F29Page() {
                 </label>
             </div>
             <F29Preview period={period} />
+            <TaxSettingsCard />
         </div>
     );
 }

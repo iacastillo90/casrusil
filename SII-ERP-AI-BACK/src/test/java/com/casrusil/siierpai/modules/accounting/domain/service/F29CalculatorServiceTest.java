@@ -48,10 +48,14 @@ class F29CalculatorServiceTest {
     private AnomalyDetectionService anomalyDetectionService;
     @Mock
     private TaxParameterJpaRepository taxParameterRepository;
+    @Mock
+    private com.casrusil.siierpai.modules.compliance.application.service.CompanyTaxSettingsService taxSettingsService;
 
     @BeforeEach
     void setUp() {
         when(taxParameterRepository.findById(anyString())).thenReturn(Optional.empty());
+        when(taxSettingsService.get(any()))
+                .thenReturn(com.casrusil.siierpai.modules.compliance.domain.model.CompanyTaxSettings.defaults());
         when(feeReceiptRepository.findByCompanyIdAndIssueDateBetween(any(), any(), any()))
                 .thenReturn(Collections.emptyList());
     }
@@ -72,6 +76,64 @@ class F29CalculatorServiceTest {
     private void givenEntries(AccountingEntry... entries) {
         when(accountingEntryRepository.findByCompanyIdAndEntryDateBetween(companyId, PERIOD.atDay(1),
                 PERIOD.atEndOfMonth())).thenReturn(List.of(entries));
+    }
+
+    @Test
+    void ppmLegalProPymeDeCeroCientoVeinticincoSobreIngresosBrutosNetosDeNotasDeCredito() {
+        AccountingEntry venta = entry(PERIOD.atDay(5), EntryType.SALE,
+                d("110501", "1190000"), c("210401", "190000"), c("410101", "1000000"));
+        AccountingEntry notaCredito = entry(PERIOD.atDay(9), EntryType.SALE,
+                c("110501", "119000"), d("210401", "19000"), d("410101", "100000"));
+        givenEntries(venta, notaCredito);
+
+        F29Report report = f29CalculatorService.calculateF29(companyId, PERIOD);
+
+        assertEquals(new BigDecimal("900000"), report.ppmBase());
+        assertEquals(0, new BigDecimal("0.125").compareTo(report.ppmRate()));
+        assertEquals(new BigDecimal("1125"), report.ppmAmount());
+        // IVA 171.000 + PPM 1.125 (0,125 %: Ley 21.755, Circular SII 53/2025)
+        assertEquals(new BigDecimal("172125"), report.totalPayable());
+        assertTrue(report.details().stream().anyMatch(l -> l.code().equals("62")));
+    }
+
+    @Test
+    void desde2028LaTasaLegalProPymeVuelveACeroVeinticinco() {
+        YearMonth enero2028 = YearMonth.of(2028, 1);
+        when(accountingEntryRepository.findByCompanyIdAndEntryDateBetween(companyId, enero2028.atDay(1),
+                enero2028.atEndOfMonth())).thenReturn(List.of(entry(enero2028.atDay(5), EntryType.SALE,
+                        d("110501", "1190000"), c("210401", "190000"), c("410101", "1000000"))));
+
+        F29Report report = f29CalculatorService.calculateF29(companyId, enero2028);
+
+        assertEquals(0, new BigDecimal("0.25").compareTo(report.ppmRate()));
+        assertEquals(new BigDecimal("2500"), report.ppmAmount());
+    }
+
+    @Test
+    void laTasaQueFijaElContadorReemplazaALaLegal() {
+        when(taxSettingsService.get(any())).thenReturn(new com.casrusil.siierpai.modules.compliance.domain.model
+                .CompanyTaxSettings(com.casrusil.siierpai.modules.compliance.domain.model.TaxRegime.PRO_PYME_GENERAL,
+                        new BigDecimal("0.25"), true));
+        givenEntries(entry(PERIOD.atDay(5), EntryType.SALE,
+                d("110501", "1190000"), c("210401", "190000"), c("410101", "1000000")));
+
+        F29Report report = f29CalculatorService.calculateF29(companyId, PERIOD);
+
+        assertEquals(new BigDecimal("2500"), report.ppmAmount());
+    }
+
+    @Test
+    void conTasaDePpmCeroNoSePaga() {
+        when(taxSettingsService.get(any())).thenReturn(new com.casrusil.siierpai.modules.compliance.domain.model
+                .CompanyTaxSettings(com.casrusil.siierpai.modules.compliance.domain.model.TaxRegime.GENERAL_14A,
+                        BigDecimal.ZERO, true));
+        givenEntries(entry(PERIOD.atDay(5), EntryType.SALE,
+                d("110501", "1190"), c("210401", "190"), c("410101", "1000")));
+
+        F29Report report = f29CalculatorService.calculateF29(companyId, PERIOD);
+
+        assertEquals(0, report.ppmAmount().signum());
+        assertEquals(new BigDecimal("190"), report.totalPayable());
     }
 
     @Test
@@ -145,7 +207,8 @@ class F29CalculatorServiceTest {
         F29Report report = f29CalculatorService.calculateF29(companyId, PERIOD);
 
         assertEquals(new BigDecimal("13750"), report.feeWithholding());
-        assertEquals(new BigDecimal("13940"), report.totalPayable());
+        // IVA 190 + honorarios 13.750 + PPM 1 (0,125 % de 1.000, redondeado al peso)
+        assertEquals(new BigDecimal("13941"), report.totalPayable());
     }
 
     @Test
@@ -168,6 +231,7 @@ class F29CalculatorServiceTest {
                 .anyMatch(l -> l.code().equals("48") && l.amount().compareTo(new BigDecimal("50000")) == 0));
         // Las remuneraciones no son compras afectas.
         assertEquals(0, BigDecimal.ZERO.compareTo(report.totalPurchasesTaxable()));
-        assertEquals(0, report.vatPayable().add(new BigDecimal("50000")).compareTo(report.totalPayable()));
+        // IVA + impuesto único 50.000 + PPM 125 (0,125 % de 100.000)
+        assertEquals(0, report.vatPayable().add(new BigDecimal("50125")).compareTo(report.totalPayable()));
     }
 }
