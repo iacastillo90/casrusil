@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatCLP, formatDate } from './formatters';
+import { computeRutDv, formatCLP, formatDate, formatRut, validateRut } from './formatters';
 
 describe('formatters', () => {
     describe('formatCLP', () => {
@@ -31,5 +31,34 @@ describe('formatters', () => {
             expect(typeof formatted).toBe('string');
             expect(formatted.length).toBeGreaterThan(0);
         });
+    });
+});
+
+describe('RUT', () => {
+    it('acepta RUT válidos con y sin formato', () => {
+        expect(validateRut('11.111.111-1')).toBe(true);
+        expect(validateRut('76086428-5')).toBe(true);
+        expect(validateRut('12345678-5')).toBe(true);
+        expect(validateRut('10000013-K')).toBe(true);
+        expect(validateRut('10000013-k')).toBe(true);
+    });
+
+    it('rechaza dígito verificador incorrecto o entradas vacías', () => {
+        expect(validateRut('12345678-9')).toBe(false);
+        expect(validateRut('11.111.111-2')).toBe(false);
+        expect(validateRut('')).toBe(false);
+        expect(validateRut('1')).toBe(false);
+        expect(validateRut('1234k678-5')).toBe(false);
+    });
+
+    it('calcula el dígito verificador', () => {
+        expect(computeRutDv('12345678')).toBe('5');
+        expect(computeRutDv('10000013')).toBe('k');
+        expect(computeRutDv('76086428')).toBe('5');
+    });
+
+    it('formatea con puntos y guion', () => {
+        expect(formatRut('123456785')).toBe('12.345.678-5');
+        expect(formatRut('12.345.678-5')).toBe('12.345.678-5');
     });
 });

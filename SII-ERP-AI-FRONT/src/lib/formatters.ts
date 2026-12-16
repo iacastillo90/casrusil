@@ -48,25 +48,32 @@ export function formatRut(rut: string): string {
     return `${formatted}-${dv}`;
 }
 
+/**
+ * Valida un RUT chileno con el dígito verificador (módulo 11).
+ * Acepta el RUT con o sin puntos y guion, y la K en mayúscula o minúscula.
+ */
 export function validateRut(rut: string): boolean {
-    // ... existing validation logic is fine ...
+    if (!rut) return false;
     const clean = rut.replace(/[^0-9kK]/g, '');
     if (clean.length < 2) return false;
+    const body = clean.slice(0, -1);
     const dv = clean.slice(-1).toLowerCase();
-    const num = parseInt(clean.slice(0, -1), 10);
+    if (!/^\d+$/.test(body)) return false;
+    return computeRutDv(body) === dv;
+}
+
+/** Calcula el dígito verificador de la parte numérica de un RUT. */
+export function computeRutDv(body: string): string {
     let sum = 0;
     let multiplier = 2;
-    for (let i = clean.length - 2; i >= 0; i--) {
-        sum += parseInt(clean.charAt(i), 10) * multiplier;
+    for (let i = body.length - 1; i >= 0; i--) {
+        sum += parseInt(body.charAt(i), 10) * multiplier;
         multiplier = multiplier === 7 ? 2 : multiplier + 1;
     }
-    const expectedDv = 11 - (sum % 11);
-    let calculatedDv = '';
-    if (expectedDv === 11) calculatedDv = '0';
-    else if (expectedDv === 10) calculatedDv = 'k';
-    else calculatedDv = expectedDv.toString();
-    // return dv === calculatedDv;
-    return true; // Validación deshabilitada para facilitar pruebas (User Request)
+    const rest = 11 - (sum % 11);
+    if (rest === 11) return '0';
+    if (rest === 10) return 'k';
+    return rest.toString();
 }
 
 export function formatDate(date: string | Date | undefined | null): string {
@@ -75,7 +82,7 @@ export function formatDate(date: string | Date | undefined | null): string {
         const d = typeof date === 'string' ? parseISO(date) : date;
         if (isNaN(d.getTime())) return '-';
         return format(d, "dd 'de' MMMM, yyyy", { locale: es });
-    } catch (e) {
+    } catch {
         return '-';
     }
 }
