@@ -4,6 +4,7 @@ import com.casrusil.siierpai.modules.payroll.domain.dto.PayrollProcessRequest;
 import com.casrusil.siierpai.modules.payroll.domain.dto.PayslipResponse;
 import com.casrusil.siierpai.modules.payroll.domain.model.Employee;
 import com.casrusil.siierpai.modules.payroll.domain.model.PayrollPeriod;
+import com.casrusil.siierpai.modules.payroll.domain.model.Payslip;
 import com.casrusil.siierpai.modules.payroll.domain.port.EmployeeRepositoryPort;
 import com.casrusil.siierpai.modules.payroll.domain.port.PayrollPeriodRepositoryPort;
 import com.casrusil.siierpai.modules.payroll.domain.port.PayslipRepositoryPort;
@@ -99,5 +100,17 @@ class PayrollServiceImplTest {
 
         // Verificar Evento Contable
         verify(eventPublisher, times(1)).publishEvent(any(PayrollCalculatedEvent.class));
+    }
+
+    @Test
+    void getEmployeePayslips_noDevuelveLiquidacionesDeOtraEmpresa() {
+        Payslip propia = Payslip.builder().id(1L).companyId("comp-1").netSalary(new BigDecimal("800000")).build();
+        Payslip ajena = Payslip.builder().id(2L).companyId("comp-2").netSalary(new BigDecimal("900000")).build();
+        when(payslipRepository.findByEmployeeId("emp-1")).thenReturn(List.of(propia, ajena));
+
+        List<PayslipResponse> result = payrollService.getEmployeePayslips("emp-1", "comp-1");
+
+        assertEquals(1, result.size());
+        assertEquals(1L, result.get(0).getId());
     }
 }

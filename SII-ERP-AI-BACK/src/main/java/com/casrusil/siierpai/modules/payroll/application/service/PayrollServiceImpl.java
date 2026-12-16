@@ -97,8 +97,9 @@ public class PayrollServiceImpl implements PayrollUseCase {
     }
 
     @Override
-    public List<PayslipResponse> getEmployeePayslips(String employeeId) {
+    public List<PayslipResponse> getEmployeePayslips(String employeeId, String companyId) {
         return payslipRepository.findByEmployeeId(employeeId).stream()
+                .filter(p -> companyId.equals(p.getCompanyId()))
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }

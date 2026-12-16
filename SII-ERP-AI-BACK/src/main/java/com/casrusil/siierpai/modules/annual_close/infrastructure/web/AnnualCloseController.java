@@ -14,13 +14,11 @@ import org.springframework.web.bind.annotation.*;
 public class AnnualCloseController {
 
     private final AnnualCloseUseCase annualCloseUseCase;
-    private static final String COMPANY_HEADER = "X-Company-Id";
 
     @PostMapping("/f22/calculate/{fiscalYear}")
     public ResponseEntity<AnnualCloseResponse> calculateF22(
-            @PathVariable int fiscalYear,
-            @RequestHeader(COMPANY_HEADER) String companyId) {
-        
+            @PathVariable int fiscalYear) {
+        String companyId = com.casrusil.siierpai.shared.infrastructure.context.CompanyContext.requireCompanyId().getValue().toString();
         return ResponseEntity.ok(annualCloseUseCase.calculateAnnualTaxes(fiscalYear, companyId));
     }
 }

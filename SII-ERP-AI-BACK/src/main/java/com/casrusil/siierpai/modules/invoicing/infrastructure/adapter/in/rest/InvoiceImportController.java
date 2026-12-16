@@ -43,22 +43,32 @@ public class InvoiceImportController {
     private final CreateInvoiceUseCase createInvoiceUseCase;
     private final com.casrusil.siierpai.modules.accounting.domain.port.out.AccountRepository accountRepository;
     private final PartnerRepository partnerRepository;
+    private final com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository companyRepository;
 
     // Formato fecha SII: dd/MM/yyyy (ej: 30/09/2025)
     private static final DateTimeFormatter SII_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     public InvoiceImportController(CreateInvoiceUseCase createInvoiceUseCase,
             com.casrusil.siierpai.modules.accounting.domain.port.out.AccountRepository accountRepository,
-            PartnerRepository partnerRepository) {
+            PartnerRepository partnerRepository,
+            com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository companyRepository) {
         this.createInvoiceUseCase = createInvoiceUseCase;
         this.accountRepository = accountRepository;
         this.partnerRepository = partnerRepository;
+        this.companyRepository = companyRepository;
     }
 
     @PostMapping(value = { "", "/sii-csv" }, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ImportResult> importSiiCsv(@RequestParam("file") MultipartFile file,
-            @RequestParam("companyId") UUID companyId,
             @RequestParam("bookType") String bookType) {
+
+        // La empresa sale del JWT (CompanyContext), nunca de un parámetro del cliente.
+        CompanyId currentCompany = CompanyContext.requireCompanyId();
+        UUID companyId = currentCompany.getValue();
+        // RUT de la propia empresa para el lado emisor (ventas) o receptor (compras).
+        String ownRut = companyRepository.findById(currentCompany)
+                .map(c -> c.getRut())
+                .orElseThrow(() -> new IllegalStateException("Empresa no encontrada"));
 
         if (file.isEmpty())
             return ResponseEntity.badRequest().body(new ImportResult(0, 0, "Archivo vacío"));
@@ -117,9 +127,9 @@ public class InvoiceImportController {
 
                     if (transactionType == TransactionType.PURCHASE) {
                         issuerRut = record.get("RUT Proveedor");
-                        receiverRut = "EMPRESA_PROPIA"; // O obtener RUT empresa actual
+                        receiverRut = ownRut;
                     } else {
-                        issuerRut = "EMPRESA_PROPIA";
+                        issuerRut = ownRut;
                         receiverRut = record.get("Rut cliente");
                     }
 
@@ -160,9 +170,7 @@ public class InvoiceImportController {
                             transactionType,
                             Collections.emptyList());
 
-                    CompanyContext.runInCompanyContext(new CompanyId(companyId), () -> {
-                        createInvoiceUseCase.createInvoice(invoice);
-                    });
+                    createInvoiceUseCase.createInvoice(invoice);
                     successCount++;
                 } catch (Exception e) {
                     errorCount++;

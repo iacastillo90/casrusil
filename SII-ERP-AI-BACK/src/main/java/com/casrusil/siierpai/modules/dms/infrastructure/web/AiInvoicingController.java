@@ -26,10 +26,10 @@ public class AiInvoicingController {
 
     @PostMapping("/process")
     public ResponseEntity<?> processInvoiceUpload(
-            @RequestHeader("X-Tenant-ID") String tenantId,
             @RequestParam("file") MultipartFile file) throws IOException {
-        
-        CompanyId companyId = CompanyId.fromString(tenantId);
+
+        // La empresa sale del JWT (CompanyContext), nunca de un header del cliente.
+        CompanyId companyId = com.casrusil.siierpai.shared.infrastructure.context.CompanyContext.requireCompanyId();
         
         // 1. Leer con Gemini AI
         InvoiceAiReaderService.ExtractedInvoiceData data = aiReaderService.readInvoice(file.getBytes());

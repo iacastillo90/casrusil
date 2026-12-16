@@ -14,7 +14,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.UUID;
 
 /**
  * Controlador REST para la gestión de CAF (Código de Autorización de Folios).
@@ -46,14 +45,15 @@ public class CafController {
 
     @PostMapping(consumes = "multipart/form-data")
     public ResponseEntity<String> uploadCaf(
-            @RequestParam("file") MultipartFile file,
-            @RequestParam("companyId") UUID companyId) {
+            @RequestParam("file") MultipartFile file) {
+        // La empresa sale del JWT (CompanyContext), nunca de un parámetro del cliente.
+        CompanyId companyId = com.casrusil.siierpai.shared.infrastructure.context.CompanyContext.requireCompanyId();
 
         try {
             String xmlContent = new String(file.getBytes(), StandardCharsets.ISO_8859_1); // SII uses ISO-8859-1
             Caf caf = cafParser.parse(xmlContent);
 
-            cafRepository.save(new CompanyId(companyId), caf);
+            cafRepository.save(companyId, caf);
 
             return ResponseEntity
                     .ok("CAF uploaded successfully. Range: " + caf.rangoDesde() + " - " + caf.rangoHasta());

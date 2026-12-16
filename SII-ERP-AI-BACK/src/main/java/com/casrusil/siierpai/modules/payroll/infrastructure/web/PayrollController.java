@@ -21,20 +21,18 @@ import java.util.List;
 public class PayrollController {
 
     private final PayrollUseCase payrollUseCase;
-    
-    private static final String COMPANY_HEADER = "X-Company-Id";
 
     @PostMapping("/calculate")
     public ResponseEntity<List<PayslipResponse>> calculatePayroll(
-            @RequestHeader(COMPANY_HEADER) String companyId,
             @Valid @RequestBody PayrollProcessRequest request) {
+        String companyId = currentCompanyId();
         return ResponseEntity.ok(payrollUseCase.calculatePayrollForPeriod(request, companyId));
     }
 
     @PostMapping("/previred/export")
     public ResponseEntity<byte[]> exportPreviredFile(
-            @RequestHeader(COMPANY_HEADER) String companyId,
             @Valid @RequestBody PayrollProcessRequest request) {
+        String companyId = currentCompanyId();
             
         byte[] fileContent = payrollUseCase.generatePreviredFile(request, companyId);
         
@@ -48,8 +46,14 @@ public class PayrollController {
 
     @GetMapping("/employee/payslips")
     public ResponseEntity<List<PayslipResponse>> getMyPayslips(
-            @RequestHeader(value = "X-Employee-Id", defaultValue = "00000000-0000-0000-0000-000000000000") String employeeId) {
-        // In a real scenario, employeeId is extracted from JWT (SecurityContextHolder).
-        return ResponseEntity.ok(payrollUseCase.getEmployeePayslips(employeeId));
+            @RequestParam("employeeId") String employeeId) {
+        // Solo liquidaciones de la empresa del JWT: antes cualquier ADMIN/HR podía leer
+        // las de un trabajador de otra empresa pasando su id en un header.
+        return ResponseEntity.ok(payrollUseCase.getEmployeePayslips(employeeId, currentCompanyId()));
+    }
+
+    /** La empresa sale del JWT (CompanyContext), nunca de un header del cliente. */
+    private static String currentCompanyId() {
+        return com.casrusil.siierpai.shared.infrastructure.context.CompanyContext.requireCompanyId().getValue().toString();
     }
 }

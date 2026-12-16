@@ -17,20 +17,24 @@ import org.springframework.web.bind.annotation.*;
 public class PeriodCloseController {
 
     private final PeriodCloseUseCase periodCloseUseCase;
-    private static final String COMPANY_HEADER = "X-Company-Id";
 
     @PostMapping("/audit")
     public ResponseEntity<PeriodAuditResponse> auditPeriod(
-            @RequestHeader(COMPANY_HEADER) String companyId,
             @Valid @RequestBody PeriodCloseRequest request) {
+        String companyId = currentCompanyId();
         return ResponseEntity.ok(periodCloseUseCase.auditPeriod(request, companyId));
     }
 
     @PostMapping("/execute")
     public ResponseEntity<Void> executeClose(
-            @RequestHeader(COMPANY_HEADER) String companyId,
             @Valid @RequestBody PeriodCloseRequest request) {
+        String companyId = currentCompanyId();
         periodCloseUseCase.executeClose(request, companyId);
         return ResponseEntity.noContent().build();
+    }
+
+    /** La empresa sale del JWT (CompanyContext), nunca de un header del cliente. */
+    private static String currentCompanyId() {
+        return com.casrusil.siierpai.shared.infrastructure.context.CompanyContext.requireCompanyId().getValue().toString();
     }
 }

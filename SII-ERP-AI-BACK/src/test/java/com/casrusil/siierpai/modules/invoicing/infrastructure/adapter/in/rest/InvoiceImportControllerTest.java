@@ -8,6 +8,7 @@ import com.casrusil.siierpai.modules.fees.application.service.FeeReceiptService;
 import com.casrusil.siierpai.modules.sso.domain.model.Company;
 import com.casrusil.siierpai.modules.partners.domain.port.out.PartnerRepository;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
+import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -30,14 +31,20 @@ class InvoiceImportControllerTest {
     private StubCreateInvoiceUseCase createInvoiceUseCase;
     private com.casrusil.siierpai.modules.accounting.domain.port.out.AccountRepository accountRepository;
     private PartnerRepository partnerRepository;
+    private CompanyRepository companyRepository;
+    private final CompanyId companyId = new CompanyId(UUID.randomUUID());
 
     @BeforeEach
     void setUp() {
         createInvoiceUseCase = new StubCreateInvoiceUseCase();
         accountRepository = org.mockito.Mockito.mock(com.casrusil.siierpai.modules.accounting.domain.port.out.AccountRepository.class);
         partnerRepository = org.mockito.Mockito.mock(PartnerRepository.class);
+        companyRepository = org.mockito.Mockito.mock(CompanyRepository.class);
+        Company company = Company.create("76123456-0", "Empresa Propia SpA", "contacto@empresa.cl");
+        org.mockito.Mockito.when(companyRepository.findById(companyId)).thenReturn(java.util.Optional.of(company));
 
-        InvoiceImportController controller = new InvoiceImportController(createInvoiceUseCase, accountRepository, partnerRepository);
+        InvoiceImportController controller = new InvoiceImportController(createInvoiceUseCase, accountRepository,
+                partnerRepository, companyRepository);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 
@@ -52,16 +59,19 @@ class InvoiceImportControllerTest {
                 MediaType.TEXT_PLAIN_VALUE,
                 csvContent.getBytes());
 
-        UUID companyId = UUID.randomUUID();
-
-        mockMvc.perform(multipart("/api/v1/invoices/import/sii-csv")
-                .file(file)
-                .param("companyId", companyId.toString())
-                .param("bookType", "SALE"))
-                .andExpect(status().isOk());
+        // La empresa viene del JWT (CompanyContext); el cliente ya no envía companyId.
+        ScopedValue.where(CompanyContext.COMPANY_ID, companyId).call(() -> mockMvc
+                .perform(multipart("/api/v1/invoices/import/sii-csv")
+                        .file(file)
+                        .param("bookType", "SALE"))
+                .andExpect(status().isOk()));
 
         assertEquals(1, createInvoiceUseCase.createdInvoices.size());
-        assertEquals(Invoice.ORIGIN_MANUAL, createInvoiceUseCase.createdInvoices.get(0).getOrigin());
+        Invoice created = createInvoiceUseCase.createdInvoices.get(0);
+        assertEquals(Invoice.ORIGIN_MANUAL, created.getOrigin());
+        assertEquals(companyId, created.getCompanyId());
+        // En una venta, el emisor es la propia empresa (RUT real, no un marcador).
+        assertEquals("76123456-0", created.getIssuerRut());
     }
 
     static class StubCreateInvoiceUseCase implements CreateInvoiceUseCase {

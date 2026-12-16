@@ -1,4 +1,4 @@
-import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import axios, { AxiosError } from 'axios';
 import { useAuthStore } from '@/features/auth/stores/auth.store';
 
 // Asegúrate de que apunte al BACKEND (puerto 8080), no al frontend
@@ -17,20 +17,9 @@ const api = axios.create({
 // Alias for backward compatibility if needed, but 'api' is the main export now.
 export const apiClient = api;
 
-// Request interceptor: companyId opcional (el token viaja en la cookie httpOnly,
-// enviada automáticamente por el navegador gracias a withCredentials + proxy same-origin).
-api.interceptors.request.use(
-    (config: InternalAxiosRequestConfig) => {
-        const { companyId } = useAuthStore.getState();
-
-        if (companyId) {
-            config.headers['X-Company-Id'] = companyId;
-        }
-
-        return config;
-    },
-    (error) => Promise.reject(error)
-);
+// La empresa activa la determina el backend a partir del JWT (cookie httpOnly).
+// No se envía ningún identificador de empresa desde el cliente: el servidor lo ignora
+// y aceptarlo abriría la puerta a leer datos de otra empresa.
 
 // Response interceptor: Handle 401 (auto logout)
 api.interceptors.response.use(
