@@ -4,7 +4,6 @@ import com.casrusil.siierpai.modules.accounting.domain.model.BalanceSheetReport;
 import com.casrusil.siierpai.modules.accounting.domain.model.F29Report;
 import com.casrusil.siierpai.modules.accounting.domain.service.BalanceSheetService;
 import com.casrusil.siierpai.modules.accounting.domain.service.F29CalculatorService;
-import com.casrusil.siierpai.modules.accounting.domain.service.F29SenderService;
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
 import com.casrusil.siierpai.modules.invoicing.domain.port.in.SearchInvoicesUseCase;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
@@ -35,8 +34,8 @@ import java.util.Map;
  * <li>{@code GET /api/v1/reports/sales/excel}: Descargar reporte de ventas en
  * Excel.</li>
  * <li>{@code GET /api/v1/reports/balance-sheet}: Obtener Balance General.</li>
- * <li>{@code POST /api/v1/reports/f29/submit}: Enviar declaración F29 al
- * SII.</li>
+ * <li>{@code POST /api/v1/reports/f29/submit}: Envío del F29 al SII (aún no
+ * implementado, responde 501 con los montos a declarar).</li>
  * </ul>
  * 
  * @see ExcelExportService
@@ -52,7 +51,6 @@ public class ReportingController {
     private final ExcelExportService excelExportService;
     private final BalanceSheetService balanceSheetService;
     private final F29CalculatorService f29CalculatorService;
-    private final F29SenderService f29SenderService;
     private final com.casrusil.siierpai.modules.accounting.application.service.ReportingService reportingService;
     private final com.casrusil.siierpai.modules.accounting.application.service.WeeklyReportService weeklyReportService;
 
@@ -60,14 +58,12 @@ public class ReportingController {
             ExcelExportService excelExportService,
             BalanceSheetService balanceSheetService,
             F29CalculatorService f29CalculatorService,
-            F29SenderService f29SenderService,
             com.casrusil.siierpai.modules.accounting.application.service.ReportingService reportingService,
             com.casrusil.siierpai.modules.accounting.application.service.WeeklyReportService weeklyReportService) {
         this.searchInvoicesUseCase = searchInvoicesUseCase;
         this.excelExportService = excelExportService;
         this.balanceSheetService = balanceSheetService;
         this.f29CalculatorService = f29CalculatorService;
-        this.f29SenderService = f29SenderService;
         this.reportingService = reportingService;
         this.weeklyReportService = weeklyReportService;
     }
@@ -170,11 +166,13 @@ public class ReportingController {
         YearMonth period = YearMonth.parse(periodStr);
 
         F29Report report = f29CalculatorService.calculateF29(companyId, period);
-        String transactionId = f29SenderService.sendDeclaration(companyId, report);
 
-        return ResponseEntity.ok(Map.of(
-                "status", "SUBMITTED",
-                "transactionId", transactionId,
+        // El envío electrónico del F29 al SII no está implementado: antes se simulaba
+        // con un folio inventado y el usuario creía haber declarado. Hasta conectar el
+        // servicio real, se responde 501 con los montos para declarar en sii.cl.
+        return ResponseEntity.status(org.springframework.http.HttpStatus.NOT_IMPLEMENTED).body(Map.of(
+                "status", "NOT_SUBMITTED",
+                "message", "El envío del F29 al SII todavía no está disponible. Declara este período en sii.cl con los montos calculados.",
                 "period", period.toString(),
                 "amountToPay", report.vatPayable().toString()));
     }

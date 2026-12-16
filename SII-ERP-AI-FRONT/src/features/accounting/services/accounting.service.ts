@@ -258,9 +258,11 @@ export const accountingService = {
      * Enviar F29
      */
     submitF29: async (period: string): Promise<{ success: boolean; message?: string }> => {
+        // El backend espera el período como parámetro de consulta (?period=YYYY-MM).
         const { data } = await api.post<{ success: boolean; message?: string }>(
             '/reports/f29/submit',
-            { period }
+            null,
+            { params: { period } }
         );
         return data;
     },

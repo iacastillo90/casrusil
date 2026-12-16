@@ -75,7 +75,7 @@ export const F29Preview = ({ period, precalculatedData }: F29PreviewProps = {}) 
             await accountingService.submitF29(selectedPeriod);
             toast.success("F29 enviado correctamente");
         } catch (error) {
-            toast.error("Error al enviar F29", {
+            toast.error("El F29 no se envió", {
                 description: error instanceof Error ? error.message : "Inténtalo nuevamente"
             });
         } finally {
