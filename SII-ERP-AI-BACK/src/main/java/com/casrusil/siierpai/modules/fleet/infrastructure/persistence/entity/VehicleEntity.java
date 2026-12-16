@@ -21,6 +21,9 @@ public class VehicleEntity {
     @Column(name = "id", nullable = false)
     private UUID id;
 
+    @Column(name = "company_id")
+    private UUID companyId;
+
     @Column(name = "license_plate", nullable = false, unique = true)
     private String licensePlate;
 

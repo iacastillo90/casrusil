@@ -13,6 +13,15 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 @EnableWebSocketMessageBroker
 public class WebSocketMessageBrokerConfig implements WebSocketMessageBrokerConfigurer {
 
+    /** Mismos orígenes que CORS: un sitio ajeno no puede abrir el WebSocket con la cookie del usuario. */
+    @org.springframework.beans.factory.annotation.Value("${app.cors.allowed-origins:http://localhost:3000}")
+    private String allowedOriginsRaw;
+
+    String[] allowedOrigins() {
+        return java.util.Arrays.stream(allowedOriginsRaw.split(","))
+                .map(String::trim).filter(o -> !o.isEmpty() && !o.equals("*")).toArray(String[]::new);
+    }
+
     @Override
     public void configureMessageBroker(MessageBrokerRegistry config) {
         // Enable a simple in-memory message broker
@@ -26,15 +35,15 @@ public class WebSocketMessageBrokerConfig implements WebSocketMessageBrokerConfi
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         // Register STOMP endpoints
         registry.addEndpoint("/ws/dashboard")
-                .setAllowedOriginPatterns("*")
+                .setAllowedOriginPatterns(allowedOrigins())
                 .withSockJS();
 
         registry.addEndpoint("/ws/alerts")
-                .setAllowedOriginPatterns("*")
+                .setAllowedOriginPatterns(allowedOrigins())
                 .withSockJS();
 
         registry.addEndpoint("/ws/metrics")
-                .setAllowedOriginPatterns("*")
+                .setAllowedOriginPatterns(allowedOrigins())
                 .withSockJS();
     }
 }

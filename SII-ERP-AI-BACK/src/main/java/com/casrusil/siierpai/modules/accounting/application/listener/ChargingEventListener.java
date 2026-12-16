@@ -63,9 +63,11 @@ public class ChargingEventListener {
         @Value("${ocpp.pricing.cost-per-kwh:80.0}")
         private BigDecimal costPerKwh;
 
-        // CompanyId por defecto (TODO: obtener del contexto de seguridad)
-        @Value("${app.default-company-id:00000000-0000-0000-0000-000000000000}")
-        private UUID defaultCompanyId;
+        // Empresa operadora de los cargadores (CPO) que contabiliza la venta de energía.
+        // Sin configurar, los eventos quedan en la cola de fallidos para reprocesarlos,
+        // en vez de contabilizarse en una empresa inexistente.
+        @Value("${ocpp.integration.accounting.operator-company-id:}")
+        private String operatorCompanyId;
 
         public ChargingEventListener(
                         AccountingEntryService accountingEntryService,
@@ -148,6 +150,11 @@ public class ChargingEventListener {
         }
 
         private void createChargingAccountingEntry(ChargingSessionCompletedEvent event) {
+                if (operatorCompanyId == null || operatorCompanyId.isBlank()) {
+                        throw new IllegalStateException(
+                                        "Falta ocpp.integration.accounting.operator-company-id: no se sabe qué empresa contabiliza la carga");
+                }
+                UUID companyUuid = UUID.fromString(operatorCompanyId.trim());
                 AccountingEntryBuilder builder = new AccountingEntryBuilder();
 
                 BigDecimal totalEnergyKwh = event.getTotalEnergyKwh();
@@ -205,7 +212,7 @@ public class ChargingEventListener {
 
                 // Crear el asiento contable
                 AccountingEntry entry = new AccountingEntry(
-                                CompanyId.of(defaultCompanyId),
+                                CompanyId.of(companyUuid),
                                 LocalDate.now(), // Fecha contable = hoy
                                 String.format("Carga Eléctrica - Sesión %s",
                                                 event.getSessionId().getValue().toString().substring(0, 8)),

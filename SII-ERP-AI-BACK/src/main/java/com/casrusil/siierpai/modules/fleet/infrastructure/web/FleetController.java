@@ -15,8 +15,7 @@ import java.util.List;
 /**
  * Métricas agregadas de la flota.
  *
- * <p>NOTA: la entidad {@code VehicleEntity} todavía no tiene {@code companyId},
- * por lo que estas métricas son globales y no por empresa.</p>
+ * <p>Solo cuenta los vehículos de la empresa de la sesión.</p>
  */
 @RestController
 @RequestMapping("/api/v1/fleet")
@@ -28,7 +27,8 @@ public class FleetController {
 
     @GetMapping("/metrics")
     public ResponseEntity<FleetMetrics> getMetrics() {
-        List<Vehicle> vehicles = vehicleRepository.findAll();
+        List<Vehicle> vehicles = vehicleRepository.findByCompanyId(
+                com.casrusil.siierpai.shared.infrastructure.context.CompanyContext.requireCompanyId().value());
 
         long total = vehicles.size();
         long enRoute = count(vehicles, VehicleStatus.IN_USE);

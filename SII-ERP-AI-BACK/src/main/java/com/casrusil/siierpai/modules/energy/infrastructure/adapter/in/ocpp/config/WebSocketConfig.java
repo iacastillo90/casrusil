@@ -17,6 +17,13 @@ public class WebSocketConfig implements WebSocketConfigurer {
 
     private final OcppWebSocketHandler ocppHandler;
 
+    /**
+     * Los cargadores no envían cabecera Origin, así que esta lista solo frena a navegadores
+     * de otros sitios; la autenticación del cargador la hace el handler OCPP.
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.cors.allowed-origins:http://localhost:3000}")
+    private String allowedOriginsRaw;
+
     public WebSocketConfig(OcppWebSocketHandler ocppHandler) {
         this.ocppHandler = ocppHandler;
     }
@@ -24,6 +31,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         registry.addHandler(ocppHandler, "/ocpp/{ocppId}")
-                .setAllowedOrigins("*"); // En producción, restringir a dominios específicos
+                .setAllowedOrigins(java.util.Arrays.stream(allowedOriginsRaw.split(","))
+                        .map(String::trim).filter(o -> !o.isEmpty() && !o.equals("*")).toArray(String[]::new));
     }
 }

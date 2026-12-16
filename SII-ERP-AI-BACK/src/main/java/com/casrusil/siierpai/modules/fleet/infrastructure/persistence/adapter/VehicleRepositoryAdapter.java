@@ -26,6 +26,13 @@ public class VehicleRepositoryAdapter implements VehicleRepository {
     }
 
     @Override
+    public List<Vehicle> findByCompanyId(UUID companyId) {
+        return jpaRepository.findByCompanyId(companyId).stream()
+                .map(this::mapToDomain)
+                .toList();
+    }
+
+    @Override
     public Vehicle save(Vehicle vehicle) {
         VehicleEntity entity = mapToEntity(vehicle);
         VehicleEntity saved = jpaRepository.save(entity);
@@ -55,6 +62,7 @@ public class VehicleRepositoryAdapter implements VehicleRepository {
     private VehicleEntity mapToEntity(Vehicle domain) {
         return VehicleEntity.builder()
                 .id(domain.getId())
+                .companyId(domain.getCompanyId())
                 .licensePlate(domain.getLicensePlate())
                 .brand(domain.getBrand())
                 .model(domain.getModel())
@@ -71,6 +79,7 @@ public class VehicleRepositoryAdapter implements VehicleRepository {
     private Vehicle mapToDomain(VehicleEntity entity) {
         return Vehicle.builder()
                 .id(entity.getId())
+                .companyId(entity.getCompanyId())
                 .licensePlate(entity.getLicensePlate())
                 .brand(entity.getBrand())
                 .model(entity.getModel())

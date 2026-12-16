@@ -13,6 +13,9 @@ public interface VehicleRepository {
 
     List<Vehicle> findAll();
 
+    /** Vehículos de una empresa. */
+    List<Vehicle> findByCompanyId(UUID companyId);
+
     Vehicle save(Vehicle vehicle);
 
     Optional<Vehicle> findById(UUID id);

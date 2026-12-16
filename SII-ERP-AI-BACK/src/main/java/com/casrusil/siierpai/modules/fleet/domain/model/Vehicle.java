@@ -11,6 +11,8 @@ import java.util.UUID;
 public class Vehicle {
 
     private final UUID id;
+    /** Empresa dueña del vehículo (null solo en registros antiguos sin asignar). */
+    private final UUID companyId;
     private final String licensePlate;
     private final String brand;
     private final String model;
@@ -24,6 +26,7 @@ public class Vehicle {
 
     private Vehicle(Builder builder) {
         this.id = Objects.requireNonNull(builder.id, "Vehicle ID cannot be null");
+        this.companyId = builder.companyId;
         this.licensePlate = Objects.requireNonNull(builder.licensePlate, "License plate cannot be null");
         this.brand = builder.brand;
         this.model = builder.model;
@@ -68,6 +71,10 @@ public class Vehicle {
 
     public UUID getId() {
         return id;
+    }
+
+    public UUID getCompanyId() {
+        return companyId;
     }
 
     public String getLicensePlate() {
@@ -118,6 +125,7 @@ public class Vehicle {
 
     public static class Builder {
         private UUID id;
+        private UUID companyId;
         private String licensePlate;
         private String brand;
         private String model;
@@ -131,6 +139,11 @@ public class Vehicle {
 
         public Builder id(UUID id) {
             this.id = id;
+            return this;
+        }
+
+        public Builder companyId(UUID companyId) {
+            this.companyId = companyId;
             return this;
         }
 

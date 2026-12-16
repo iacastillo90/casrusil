@@ -10,5 +10,6 @@ import java.util.UUID;
 @Repository
 public interface VehicleJpaRepository extends JpaRepository<VehicleEntity, UUID> {
     Optional<VehicleEntity> findByRfidTag(String rfidTag);
+    java.util.List<VehicleEntity> findByCompanyId(UUID companyId);
     Optional<VehicleEntity> findByLicensePlate(String licensePlate);
 }
