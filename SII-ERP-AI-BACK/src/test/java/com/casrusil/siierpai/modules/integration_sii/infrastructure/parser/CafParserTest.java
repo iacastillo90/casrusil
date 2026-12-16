@@ -9,11 +9,11 @@ import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class CafParserTest {
+public class CafParserTest {
 
     private final CafParser parser = new CafParser();
 
-    static String cafXml(String prologo) throws Exception {
+    public static String cafXml(String prologo) throws Exception {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
         kpg.initialize(1024);
         String key = Base64.getEncoder().encodeToString(kpg.generateKeyPair().getPrivate().getEncoded());

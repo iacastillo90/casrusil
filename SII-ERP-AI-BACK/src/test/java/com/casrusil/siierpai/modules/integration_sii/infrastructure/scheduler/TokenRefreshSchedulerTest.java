@@ -41,6 +41,9 @@ class TokenRefreshSchedulerTest {
     private Pkcs12Handler pkcs12Handler;
 
     @Mock
+    private com.casrusil.siierpai.modules.sso.domain.port.out.CompanyCertificateRepository certificateRepository;
+
+    @Mock
     private SiiCertificate siiCertificate;
 
     private TokenRefreshScheduler tokenRefreshScheduler;
@@ -51,11 +54,13 @@ class TokenRefreshSchedulerTest {
                 authenticateSiiUseCase,
                 tokenRepository,
                 companyRepository,
-                pkcs12Handler);
+                pkcs12Handler,
+                certificateRepository);
 
         // Set certificate configuration
         ReflectionTestUtils.setField(tokenRefreshScheduler, "defaultCertPath", "/test/cert.p12");
         ReflectionTestUtils.setField(tokenRefreshScheduler, "defaultCertPassword", "test-password");
+        ReflectionTestUtils.setField(tokenRefreshScheduler, "allowSharedFallback", true);
     }
 
     @Test

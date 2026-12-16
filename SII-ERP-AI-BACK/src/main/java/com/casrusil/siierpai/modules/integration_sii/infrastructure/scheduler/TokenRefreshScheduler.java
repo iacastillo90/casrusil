@@ -38,15 +38,23 @@ public class TokenRefreshScheduler {
     @Value("${sii.certificate.password:}")
     private String defaultCertPassword;
 
+    /** Ver DteSenderService: el certificado común es solo para desarrollo y pruebas. */
+    @Value("${sii.certificate.allow-shared-fallback:false}")
+    private boolean allowSharedFallback;
+
+    private final com.casrusil.siierpai.modules.sso.domain.port.out.CompanyCertificateRepository certificateRepository;
+
     public TokenRefreshScheduler(
             AuthenticateSiiUseCase authenticateSiiUseCase,
             SiiTokenRepository tokenRepository,
             CompanyRepository companyRepository,
-            Pkcs12Handler pkcs12Handler) {
+            Pkcs12Handler pkcs12Handler,
+            com.casrusil.siierpai.modules.sso.domain.port.out.CompanyCertificateRepository certificateRepository) {
         this.authenticateSiiUseCase = authenticateSiiUseCase;
         this.tokenRepository = tokenRepository;
         this.companyRepository = companyRepository;
         this.pkcs12Handler = pkcs12Handler;
+        this.certificateRepository = certificateRepository;
     }
 
     /**
@@ -67,6 +75,12 @@ public class TokenRefreshScheduler {
             for (Company company : activeCompanies) {
                 if (!company.isActive()) {
                     logger.debug("Skipping inactive company: {}", company.getId());
+                    continue;
+                }
+
+                if (!hasCertificate(company.getId())) {
+                    // Sin certificado no hay token que pedir: no es un error de la empresa.
+                    logger.debug("Company {} has no SII certificate, skipping", company.getId());
                     continue;
                 }
 
@@ -121,14 +135,25 @@ public class TokenRefreshScheduler {
      * For MVP, uses default certificate. In production, load company-specific cert.
      */
     private SiiCertificate loadCertificateForCompany(CompanyId companyId) {
-        // TODO: In production, load company-specific certificate from database or
-        // secure storage
-        if (defaultCertPath == null || defaultCertPath.isEmpty()) {
-            throw new IllegalStateException(
-                    "No SII certificate configured. Set sii.certificate.path in application.properties");
+        // Primero el certificado de la empresa. Antes se usaba uno solo, el de la
+        // configuración, para todas las empresas.
+        var own = certificateRepository.findByCompanyId(companyId.value());
+        if (own.isPresent()) {
+            try (java.io.ByteArrayInputStream bis = new java.io.ByteArrayInputStream(own.get().getCertificateData())) {
+                return pkcs12Handler.loadCertificate(bis, own.get().getPassword());
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException("No se pudo leer el certificado de la empresa " + companyId, e);
+            }
         }
+        if (allowSharedFallback && defaultCertPath != null && !defaultCertPath.isEmpty()) {
+            return pkcs12Handler.loadCertificate(defaultCertPath, defaultCertPassword);
+        }
+        throw new IllegalStateException("La empresa " + companyId + " no tiene certificado del SII");
+    }
 
-        return pkcs12Handler.loadCertificate(defaultCertPath, defaultCertPassword);
+    private boolean hasCertificate(CompanyId companyId) {
+        return certificateRepository.findByCompanyId(companyId.value()).isPresent()
+                || (allowSharedFallback && defaultCertPath != null && !defaultCertPath.isEmpty());
     }
 
     /**

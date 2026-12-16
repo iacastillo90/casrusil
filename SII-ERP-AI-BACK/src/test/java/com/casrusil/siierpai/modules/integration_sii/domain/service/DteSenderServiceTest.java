@@ -91,6 +91,7 @@ class DteSenderServiceTest {
         // Set default certificate path for testing
         ReflectionTestUtils.setField(dteSenderService, "defaultCertPath", "/test/cert.p12");
         ReflectionTestUtils.setField(dteSenderService, "defaultCertPassword", "test-password");
+        ReflectionTestUtils.setField(dteSenderService, "allowSharedFallback", true);
     }
 
     @Test
@@ -106,7 +107,7 @@ class DteSenderServiceTest {
 
         // Mocks for new dependencies
         when(cafRepository.findActiveForFolio(any(), anyString(), anyLong()))
-                .thenReturn(Optional.of(mock(com.casrusil.siierpai.modules.integration_sii.domain.model.Caf.class)));
+                .thenReturn(Optional.of(cafFor(invoice)));
         when(tedGenerator.generateTedXml(any(), any())).thenReturn("<TED>...</TED>");
         when(dteXmlBuilder.buildDte(any(), anyString())).thenReturn("<DTE>...</DTE>");
         when(envioDteBuilder.wrap(anyString(), any(), anyString(), anyString())).thenReturn("<EnvioDTE>...</EnvioDTE>");
@@ -138,7 +139,7 @@ class DteSenderServiceTest {
 
         // Mocks for dependencies called before token check
         when(cafRepository.findActiveForFolio(any(), anyString(), anyLong()))
-                .thenReturn(Optional.of(mock(com.casrusil.siierpai.modules.integration_sii.domain.model.Caf.class)));
+                .thenReturn(Optional.of(cafFor(invoice)));
         when(tedGenerator.generateTedXml(any(), any())).thenReturn("<TED>...</TED>");
         when(dteXmlBuilder.buildDte(any(), anyString())).thenReturn("<DTE>...</DTE>");
         when(envioDteBuilder.wrap(anyString(), any(), anyString(), anyString())).thenReturn("<EnvioDTE>...</EnvioDTE>");
@@ -166,7 +167,7 @@ class DteSenderServiceTest {
 
         // Mocks for dependencies called before token check
         when(cafRepository.findActiveForFolio(any(), anyString(), anyLong()))
-                .thenReturn(Optional.of(mock(com.casrusil.siierpai.modules.integration_sii.domain.model.Caf.class)));
+                .thenReturn(Optional.of(cafFor(invoice)));
         when(tedGenerator.generateTedXml(any(), any())).thenReturn("<TED>...</TED>");
         when(dteXmlBuilder.buildDte(any(), anyString())).thenReturn("<DTE>...</DTE>");
         when(envioDteBuilder.wrap(anyString(), any(), anyString(), anyString())).thenReturn("<EnvioDTE>...</EnvioDTE>");
@@ -193,7 +194,7 @@ class DteSenderServiceTest {
         when(pkcs12Handler.loadCertificate(anyString(), anyString())).thenReturn(siiCertificate);
 
         when(cafRepository.findActiveForFolio(any(), anyString(), anyLong()))
-                .thenReturn(Optional.of(mock(com.casrusil.siierpai.modules.integration_sii.domain.model.Caf.class)));
+                .thenReturn(Optional.of(cafFor(invoice)));
         when(tedGenerator.generateTedXml(any(), any())).thenReturn("<TED>...</TED>");
         when(dteXmlBuilder.buildDte(any(), anyString())).thenReturn("<DTE version=\"1.0\">...</DTE>");
         when(envioDteBuilder.wrap(anyString(), any(), anyString(), anyString())).thenReturn("<EnvioDTE>...</EnvioDTE>");
@@ -209,6 +210,38 @@ class DteSenderServiceTest {
         // Then
         assertTrue(result);
         verify(dteXmlBuilder).buildDte(eq(invoice), anyString());
+    }
+
+    private static com.casrusil.siierpai.modules.integration_sii.domain.model.Caf cafFor(Invoice invoice) {
+        return new com.casrusil.siierpai.modules.integration_sii.domain.model.Caf(
+                "<AUTORIZACION/>", 1L, 1000L, null, "33", invoice.getIssuerRut());
+    }
+
+    @Test
+    void noEnviaSiElRutEmisorNoEsElDelCafDeLaEmpresa() {
+        CompanyId companyId = new CompanyId(UUID.randomUUID());
+        Invoice invoice = createTestInvoice(companyId);
+        when(cafRepository.findActiveForFolio(any(), anyString(), anyLong()))
+                .thenReturn(Optional.of(new com.casrusil.siierpai.modules.integration_sii.domain.model.Caf(
+                        "<AUTORIZACION/>", 1L, 1000L, null, "33", "11111111-1")));
+
+        assertFalse(dteSenderService.sendInvoice(invoice, companyId));
+        verifyNoInteractions(siiUploadClient);
+    }
+
+    @Test
+    void noUsaElCertificadoComunSiNoEstaPermitido() {
+        ReflectionTestUtils.setField(dteSenderService, "allowSharedFallback", false);
+        CompanyId companyId = new CompanyId(UUID.randomUUID());
+        Invoice invoice = createTestInvoice(companyId);
+        when(cafRepository.findActiveForFolio(any(), anyString(), anyLong())).thenReturn(Optional.of(cafFor(invoice)));
+        when(tedGenerator.generateTedXml(any(), any())).thenReturn("<TED/>");
+        when(dteXmlBuilder.buildDte(any(), anyString())).thenReturn("<DTE/>");
+        when(certificateRepository.findByCompanyId(any())).thenReturn(Optional.empty());
+
+        assertFalse(dteSenderService.sendInvoice(invoice, companyId));
+        verify(pkcs12Handler, never()).loadCertificate(anyString(), anyString());
+        verifyNoInteractions(siiUploadClient);
     }
 
     private Invoice createTestInvoice(CompanyId companyId) {

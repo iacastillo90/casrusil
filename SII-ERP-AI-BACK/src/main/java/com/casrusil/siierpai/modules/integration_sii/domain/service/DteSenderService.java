@@ -42,6 +42,14 @@ public class DteSenderService {
     @Value("${sii.certificate.password:}")
     private String defaultCertPassword;
 
+    /**
+     * Permite usar el certificado común de la configuración cuando la empresa no
+     * tiene el suyo. Solo para desarrollo y pruebas: en producción cada empresa
+     * firma con su propio certificado (o con el de su representante).
+     */
+    @Value("${sii.certificate.allow-shared-fallback:false}")
+    private boolean allowSharedFallback;
+
     private final com.casrusil.siierpai.modules.integration_sii.infrastructure.adapter.out.rest.SiiUploadClient siiUploadClient;
     private final com.casrusil.siierpai.modules.sso.domain.port.out.CompanyCertificateRepository certificateRepository;
 
@@ -83,6 +91,13 @@ public class DteSenderService {
                     .findActiveForFolio(companyId, tipoDteStr, invoice.getFolio())
                     .orElseThrow(() -> new IllegalStateException(
                             "No active CAF found for DTE " + tipoDteStr + " Folio " + invoice.getFolio()));
+
+            // El RUT emisor del documento debe ser el de la empresa dueña del CAF
+            // (validado al subirlo). Antes se tomaba del documento sin comparar.
+            if (!com.casrusil.siierpai.shared.domain.valueobject.Rut.sameRut(invoice.getIssuerRut(), caf.rutEmisor())) {
+                throw new IllegalStateException("El RUT emisor " + invoice.getIssuerRut()
+                        + " no coincide con el RUT del CAF de la empresa");
+            }
 
             // 2. Generate TED
             String tedXml = tedGenerator.generateTedXml(invoice, caf);
@@ -152,7 +167,7 @@ public class DteSenderService {
         }
 
         // 2. Fallback to properties (MVP)
-        if (defaultCertPath != null && !defaultCertPath.isEmpty()) {
+        if (allowSharedFallback && defaultCertPath != null && !defaultCertPath.isEmpty()) {
             logger.warn("Using default fallback certificate for company {} (Not configured in DB)", companyId);
             return pkcs12Handler.loadCertificate(defaultCertPath, defaultCertPassword);
         }

@@ -40,6 +40,7 @@ public class SiiIntegrationController {
     private final DownloadRcvUseCase downloadRcvUseCase;
     private final Pkcs12Handler pkcs12Handler;
     private final com.casrusil.siierpai.shared.domain.event.EventPublisher eventPublisher;
+    private final com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository companyRepository;
 
     @Value("${sii.test.cert.path:}")
     private String certPath;
@@ -50,15 +51,17 @@ public class SiiIntegrationController {
     public SiiIntegrationController(AuthenticateSiiUseCase authenticateSiiUseCase,
             DownloadRcvUseCase downloadRcvUseCase,
             Pkcs12Handler pkcs12Handler,
-            com.casrusil.siierpai.shared.domain.event.EventPublisher eventPublisher) {
+            com.casrusil.siierpai.shared.domain.event.EventPublisher eventPublisher,
+            com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository companyRepository) {
         this.authenticateSiiUseCase = authenticateSiiUseCase;
         this.downloadRcvUseCase = downloadRcvUseCase;
         this.pkcs12Handler = pkcs12Handler;
         this.eventPublisher = eventPublisher;
+        this.companyRepository = companyRepository;
     }
 
     @PostMapping("/fetch-rcv")
-    public ResponseEntity<List<RcvData>> fetchRcv(@RequestParam String rutEmpresa,
+    public ResponseEntity<List<RcvData>> fetchRcv(@RequestParam(required = false) String rutEmpresa,
             @RequestParam String period,
             @RequestParam(defaultValue = "true") boolean isPurchase) {
 
@@ -67,12 +70,16 @@ public class SiiIntegrationController {
                     "SII Certificate not configured. Set sii.test.cert.path and sii.test.cert.password");
         }
 
-        CompanyId companyId;
-        try {
-            companyId = CompanyContext.requireCompanyId();
-        } catch (IllegalStateException e) {
-            // Fallback for testing without auth context
-            companyId = new CompanyId(java.util.UUID.randomUUID());
+        // La empresa sale del JWT y el RUT de su ficha. Antes el RUT venía del cliente
+        // (se podía bajar el registro de otra empresa y guardarlo en la propia) y, sin
+        // contexto, se usaba una empresa al azar.
+        CompanyId companyId = CompanyContext.requireCompanyId();
+        String companyRut = companyRepository.findById(companyId)
+                .orElseThrow(() -> new IllegalStateException("Empresa no encontrada"))
+                .getRut();
+        if (rutEmpresa != null && !rutEmpresa.isBlank()
+                && !com.casrusil.siierpai.shared.domain.valueobject.Rut.sameRut(rutEmpresa, companyRut)) {
+            throw new IllegalArgumentException("Solo se puede descargar el RCV del RUT de la empresa (" + companyRut + ").");
         }
 
         // 1. Load Certificate
@@ -84,9 +91,9 @@ public class SiiIntegrationController {
         // 3. Download RCV
         List<RcvData> rcvData;
         if (isPurchase) {
-            rcvData = downloadRcvUseCase.downloadPurchaseRegister(token, companyId, rutEmpresa, period);
+            rcvData = downloadRcvUseCase.downloadPurchaseRegister(token, companyId, companyRut, period);
         } else {
-            rcvData = downloadRcvUseCase.downloadSalesRegister(token, companyId, rutEmpresa, period);
+            rcvData = downloadRcvUseCase.downloadSalesRegister(token, companyId, companyRut, period);
         }
 
         // 4. Publish Event
