@@ -52,9 +52,12 @@ public class PurchaseOrder {
     }
 
     public void markAsReceived() {
-        if (this.status == PurchaseOrderStatus.SENT || this.status == PurchaseOrderStatus.PARTIALLY_RECEIVED) {
-            this.status = PurchaseOrderStatus.RECEIVED;
+        if (this.status != PurchaseOrderStatus.SENT && this.status != PurchaseOrderStatus.PARTIALLY_RECEIVED) {
+            // Antes se ignoraba en silencio: una orden en borrador o ya recibida quedaba igual sin aviso.
+            throw new IllegalStateException("Solo se puede recibir una orden enviada al proveedor (estado actual: "
+                    + this.status + ")");
         }
+        this.status = PurchaseOrderStatus.RECEIVED;
     }
 
     public UUID getId() { return id; }

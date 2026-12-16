@@ -26,6 +26,9 @@ public class PurchaseOrderLineEntity {
     @Column(name = "total_amount", nullable = false)
     private BigDecimal totalAmount;
 
+    @Column(name = "inventory_product_id")
+    private Long inventoryProductId;
+
     protected PurchaseOrderLineEntity() {}
 
     public PurchaseOrderLineEntity(UUID id, UUID productId, String description, BigDecimal quantity,
@@ -37,6 +40,9 @@ public class PurchaseOrderLineEntity {
         this.unitPrice = unitPrice;
         this.totalAmount = totalAmount;
     }
+
+    public Long getInventoryProductId() { return inventoryProductId; }
+    public void setInventoryProductId(Long inventoryProductId) { this.inventoryProductId = inventoryProductId; }
 
     // Getters and Setters
     public UUID getId() { return id; }

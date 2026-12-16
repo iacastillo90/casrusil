@@ -44,7 +44,8 @@ public class PurchaseOrderController {
         CompanyId companyId = CompanyContext.getCompanyId();
         
         List<PurchaseOrderLine> lines = request.lines().stream()
-                .map(l -> new PurchaseOrderLine(UUID.randomUUID(), l.productId(), l.description(), l.quantity(), l.unitPrice()))
+                .map(l -> new PurchaseOrderLine(UUID.randomUUID(), l.productId(), l.description(), l.quantity(), l.unitPrice(),
+                        l.inventoryProductId()))
                 .collect(Collectors.toList());
 
         PurchaseOrder po = purchaseOrderUseCase.createPurchaseOrder(
@@ -69,16 +70,22 @@ public class PurchaseOrderController {
     }
 
     public record CreatePurchaseOrderRequest(
-            String supplierRut,
-            String supplierName,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 12) String supplierRut,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 200) String supplierName,
             LocalDate expectedDeliveryDate,
-            List<CreatePurchaseOrderLineRequest> lines
+            @jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max = 200)
+            List<@Valid CreatePurchaseOrderLineRequest> lines
     ) {}
 
+    /**
+     * @param inventoryProductId producto del inventario que entra a bodega al recibir la orden
+     *                           (vacío para servicios u otros gastos)
+     */
     public record CreatePurchaseOrderLineRequest(
             UUID productId,
-            String description,
-            BigDecimal quantity,
-            BigDecimal unitPrice
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 255) String description,
+            @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive BigDecimal quantity,
+            @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.PositiveOrZero BigDecimal unitPrice,
+            Long inventoryProductId
     ) {}
 }

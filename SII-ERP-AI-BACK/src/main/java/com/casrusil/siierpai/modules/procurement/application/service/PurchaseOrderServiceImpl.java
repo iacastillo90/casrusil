@@ -16,9 +16,12 @@ import java.util.UUID;
 public class PurchaseOrderServiceImpl implements PurchaseOrderUseCase {
 
     private final PurchaseOrderRepository purchaseOrderRepository;
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
-    public PurchaseOrderServiceImpl(PurchaseOrderRepository purchaseOrderRepository) {
+    public PurchaseOrderServiceImpl(PurchaseOrderRepository purchaseOrderRepository,
+            org.springframework.context.ApplicationEventPublisher eventPublisher) {
         this.purchaseOrderRepository = purchaseOrderRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -53,7 +56,11 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderUseCase {
     public PurchaseOrder markAsReceived(UUID id) {
         PurchaseOrder po = getPurchaseOrder(id);
         po.markAsReceived();
-        // TODO: Emit Domain Event to notify Inventory to increase stock and Accounts Payable to record debt.
-        return purchaseOrderRepository.save(po);
+        PurchaseOrder saved = purchaseOrderRepository.save(po);
+        // Inventario registra la entrada a bodega dentro de esta misma transacción: si un producto no
+        // existe, la recepción se revierte. La cuenta por pagar NO nace aquí sino de la factura del
+        // proveedor (RCV), que ya genera su asiento; contabilizarla también aquí la duplicaría.
+        eventPublisher.publishEvent(new com.casrusil.siierpai.modules.procurement.domain.event.PurchaseOrderReceivedEvent(saved));
+        return saved;
     }
 }

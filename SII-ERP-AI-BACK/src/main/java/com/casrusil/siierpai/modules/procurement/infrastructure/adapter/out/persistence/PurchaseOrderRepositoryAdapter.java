@@ -45,10 +45,13 @@ public class PurchaseOrderRepositoryAdapter implements PurchaseOrderRepository {
 
     private PurchaseOrderEntity toEntity(PurchaseOrder domain) {
         List<PurchaseOrderLineEntity> lineEntities = domain.getLines().stream()
-                .map(l -> new PurchaseOrderLineEntity(
-                        l.getId(), l.getProductId(), l.getDescription(),
-                        l.getQuantity(), l.getUnitPrice(), l.getTotalAmount()
-                )).collect(Collectors.toList());
+                .map(l -> {
+                    PurchaseOrderLineEntity e = new PurchaseOrderLineEntity(
+                            l.getId(), l.getProductId(), l.getDescription(),
+                            l.getQuantity(), l.getUnitPrice(), l.getTotalAmount());
+                    e.setInventoryProductId(l.getInventoryProductId());
+                    return e;
+                }).collect(Collectors.toList());
 
         return new PurchaseOrderEntity(
                 domain.getId(),
@@ -67,7 +70,7 @@ public class PurchaseOrderRepositoryAdapter implements PurchaseOrderRepository {
         List<PurchaseOrderLine> lines = entity.getLines().stream()
                 .map(l -> new PurchaseOrderLine(
                         l.getId(), l.getProductId(), l.getDescription(),
-                        l.getQuantity(), l.getUnitPrice()
+                        l.getQuantity(), l.getUnitPrice(), l.getInventoryProductId()
                 )).collect(Collectors.toList());
 
         return new PurchaseOrder(

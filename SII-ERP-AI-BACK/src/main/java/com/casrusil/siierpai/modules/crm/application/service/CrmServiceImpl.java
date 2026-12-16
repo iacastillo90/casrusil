@@ -20,10 +20,13 @@ public class CrmServiceImpl implements CrmUseCase {
 
     private final LeadRepository leadRepository;
     private final QuoteRepository quoteRepository;
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
-    public CrmServiceImpl(LeadRepository leadRepository, QuoteRepository quoteRepository) {
+    public CrmServiceImpl(LeadRepository leadRepository, QuoteRepository quoteRepository,
+            org.springframework.context.ApplicationEventPublisher eventPublisher) {
         this.leadRepository = leadRepository;
         this.quoteRepository = quoteRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -58,10 +61,22 @@ public class CrmServiceImpl implements CrmUseCase {
     public Quote acceptQuote(UUID quoteId) {
         Quote quote = com.casrusil.siierpai.shared.infrastructure.context.TenantGuard.requireOwned(quoteRepository.findById(quoteId), Quote::getCompanyId, "Cotización");
         quote.markAsAccepted();
-        
-        // TODO: In a real system, emit an event here to trigger the Invoice Generation in Invoicing Module
-        
-        return quoteRepository.save(quote);
+        Quote saved = quoteRepository.save(quote);
+
+        // El negocio queda ganado en el embudo.
+        if (quote.getLeadId() != null) {
+            leadRepository.findById(quote.getLeadId())
+                    .filter(lead -> lead.getCompanyId().equals(quote.getCompanyId()))
+                    .ifPresent(lead -> {
+                        lead.updateStatus(LeadStatus.WON);
+                        leadRepository.save(lead);
+                    });
+        }
+        // La factura NO se crea sola: una factura electrónica necesita folio del CAF, firma y envío al
+        // SII, y contabilizarla antes de emitirla adelantaría la venta. Se publica el evento para que
+        // facturación la ofrezca como borrador a partir de la cotización.
+        eventPublisher.publishEvent(new com.casrusil.siierpai.modules.crm.domain.event.QuoteAcceptedEvent(this, saved));
+        return saved;
     }
 
     @Override

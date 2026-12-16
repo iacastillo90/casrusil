@@ -45,10 +45,19 @@ public class Quote {
     }
 
     public void markAsAccepted() {
+        if (!"DRAFT".equals(status) && !"SENT".equals(status)) {
+            throw new IllegalStateException("La cotización ya está " + status);
+        }
+        if (expirationDate != null && expirationDate.isBefore(LocalDate.now())) {
+            throw new IllegalStateException("La cotización venció el " + expirationDate + "; emite una nueva");
+        }
         this.status = "ACCEPTED";
     }
 
     public void markAsRejected() {
+        if ("ACCEPTED".equals(status)) {
+            throw new IllegalStateException("No se puede rechazar una cotización ya aceptada");
+        }
         this.status = "REJECTED";
     }
 
