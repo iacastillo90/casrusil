@@ -19,10 +19,13 @@ public class BankingSyncServiceImpl implements BankingSyncUseCase {
 
     private final BankConnectionRepository connectionRepository;
     private final BankTransactionRepository transactionRepository;
+    private final com.casrusil.siierpai.modules.bankingsync.domain.port.out.OpenBankingClient openBankingClient;
 
-    public BankingSyncServiceImpl(BankConnectionRepository connectionRepository, BankTransactionRepository transactionRepository) {
+    public BankingSyncServiceImpl(BankConnectionRepository connectionRepository, BankTransactionRepository transactionRepository,
+            com.casrusil.siierpai.modules.bankingsync.domain.port.out.OpenBankingClient openBankingClient) {
         this.connectionRepository = connectionRepository;
         this.transactionRepository = transactionRepository;
+        this.openBankingClient = openBankingClient;
     }
 
     @Override
@@ -40,16 +43,27 @@ public class BankingSyncServiceImpl implements BankingSyncUseCase {
     @Override
     @Transactional
     public void syncTransactions(CompanyId companyId) {
+        // Antes se insertaban dos movimientos inventados en la base real en cada
+        // sincronización. Ahora se usa el proveedor bancario y, si no está
+        // configurado, se avisa en vez de fabricar datos.
+        if (!openBankingClient.isConfigured()) {
+            throw new IllegalStateException(
+                    "La sincronización bancaria no está configurada: falta la credencial del proveedor bancario.");
+        }
         List<BankConnection> connections = connectionRepository.findByCompanyId(companyId);
-        
+        java.util.Set<String> known = new java.util.HashSet<>();
+        for (BankTransaction existing : transactionRepository.findByCompanyId(companyId)) {
+            known.add(existing.getAccountNumber() + "|" + existing.getTransactionId());
+        }
+
         for (BankConnection conn : connections) {
-            // Mock API Sync from Open Banking provider
-            BankTransaction tx1 = BankTransaction.create(companyId, conn.getBankName(), conn.getAccountNumber(), UUID.randomUUID().toString(), LocalDateTime.now().minusDays(1), "Pago Proveedores", new BigDecimal("-150000"));
-            BankTransaction tx2 = BankTransaction.create(companyId, conn.getBankName(), conn.getAccountNumber(), UUID.randomUUID().toString(), LocalDateTime.now(), "Abono Cliente", new BigDecimal("500000"));
-            
-            transactionRepository.save(tx1);
-            transactionRepository.save(tx2);
-            
+            for (BankTransaction tx : openBankingClient.fetchTransactions(companyId, conn.getBankName(), conn.getAccountNumber())) {
+                // Volver a sincronizar no duplica movimientos ya importados.
+                if (known.add(tx.getAccountNumber() + "|" + tx.getTransactionId())) {
+                    transactionRepository.save(tx);
+                }
+            }
+
             conn.setLastSync(LocalDateTime.now().toString());
             connectionRepository.save(conn);
         }

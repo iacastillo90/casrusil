@@ -54,6 +54,7 @@ public class ComplianceController {
     private final AcuseReciboScheduler acuseScheduler;
     private final TaxParameterJpaRepository taxRepo;
     private final com.casrusil.siierpai.modules.accounting.domain.service.FinancialHealthService financialHealthService;
+    private final com.casrusil.siierpai.modules.bankingsync.domain.port.out.BankTransactionRepository bankTransactionRepository;
 
     public ComplianceController(
             SiiAuditorService siiAuditorService,
@@ -64,7 +65,8 @@ public class ComplianceController {
             BalanceSheetService balanceSheetService,
             AcuseReciboScheduler acuseScheduler,
             TaxParameterJpaRepository taxRepo,
-            com.casrusil.siierpai.modules.accounting.domain.service.FinancialHealthService financialHealthService) {
+            com.casrusil.siierpai.modules.accounting.domain.service.FinancialHealthService financialHealthService,
+            com.casrusil.siierpai.modules.bankingsync.domain.port.out.BankTransactionRepository bankTransactionRepository) {
         this.siiAuditorService = siiAuditorService;
         this.anomalyDetectionService = anomalyDetectionService;
         this.f29CalculatorService = f29CalculatorService;
@@ -74,6 +76,7 @@ public class ComplianceController {
         this.acuseScheduler = acuseScheduler;
         this.taxRepo = taxRepo;
         this.financialHealthService = financialHealthService;
+        this.bankTransactionRepository = bankTransactionRepository;
     }
 
     @GetMapping("/dashboard")
@@ -116,15 +119,7 @@ public class ComplianceController {
             // 🆕 FERRARI ENGINE: Green Passport
             GreenPassportDTO greenPassport = calculateGreenPassport(companyId, selectedPeriod);
 
-            // 🆕 FERRARI ENGINE: Bank Reconciliation Stats (mockeado - banking module removido)
-            // El banking module fue removido para evitar conflicto de entidades con bankingsync.
-            // Las estadísticas de conciliación deben implementarse con un nuevo servicio.
-            int totalTxns = 100;  // Mock - replaced banking module
-            int reconciledCount = 85;
-            int pendingCount = 15;
-            double reconRate = 0.85;
-            ReconciliationStatsDTO reconciliationStats = new ReconciliationStatsDTO(
-                    totalTxns, reconciledCount, pendingCount, reconRate, 0.88);
+            ReconciliationStatsDTO reconciliationStats = reconciliationStats(companyId, selectedPeriod);
 
             List<AnomalyWarning> acuseAlerts = acuseScheduler.getPendingAlerts(companyId);
             TaxParameterEntity taxParams = taxRepo.findById("YEAR_2024").orElse(null);
@@ -215,5 +210,23 @@ public class ComplianceController {
         }
 
         return Math.max(0, Math.min(100, score));
+    }
+
+    /**
+     * Estadísticas de conciliación a partir de los movimientos bancarios reales
+     * del período (antes eran valores fijos 100/85/15).
+     */
+    private ReconciliationStatsDTO reconciliationStats(CompanyId companyId, YearMonth period) {
+        var txns = bankTransactionRepository.findByCompanyId(companyId).stream()
+                .filter(t -> t.getTransactionDate() != null
+                        && YearMonth.from(t.getTransactionDate()).equals(period))
+                .filter(t -> !"IGNORED".equals(t.getStatus()))
+                .toList();
+        int total = txns.size();
+        int reconciled = (int) txns.stream().filter(t -> "RECONCILED".equals(t.getStatus())).count();
+        int pending = total - reconciled;
+        double rate = total == 0 ? 0.0 : (double) reconciled / total;
+        // No hay conciliación automática con puntaje de confianza: se informa 0.
+        return new ReconciliationStatsDTO(total, reconciled, pending, rate, 0.0);
     }
 }

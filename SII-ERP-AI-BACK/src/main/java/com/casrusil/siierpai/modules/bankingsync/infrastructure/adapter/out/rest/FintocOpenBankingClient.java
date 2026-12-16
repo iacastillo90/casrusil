@@ -29,6 +29,11 @@ public class FintocOpenBankingClient implements OpenBankingClient {
     }
 
     @Override
+    public boolean isConfigured() {
+        return fintocApiKey != null && !fintocApiKey.isBlank() && !"default_key".equals(fintocApiKey);
+    }
+
+    @Override
     public List<BankTransaction> fetchTransactions(CompanyId companyId, String bankName, String accountNumber) {
         logger.info("Fetching real transactions from Fintoc for account {} at {}", accountNumber, bankName);
         
