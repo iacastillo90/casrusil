@@ -16,9 +16,9 @@ import { authService } from "../services/auth.service";
 
 const registerSchema = z.object({
     rut: z.string().refine(validateRut, "RUT inválido"),
-    razonSocial: z.string().min(1, "Razón Social requerida"),
+    razonSocial: z.string().min(1, "Razón Social requerida").max(200, "Máximo 200 caracteres"),
     email: z.string().email("Email inválido"),
-    password: z.string().min(6, "Contraseña debe tener al menos 6 caracteres"),
+    password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres").max(72, "La contraseña puede tener hasta 72 caracteres"),
     confirmPassword: z.string()
 }).refine((data) => data.password === data.confirmPassword, {
     message: "Las contraseñas no coinciden",

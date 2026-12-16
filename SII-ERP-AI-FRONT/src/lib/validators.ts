@@ -4,14 +4,14 @@ import { validateRut } from './formatters';
 // Auth schemas
 export const loginSchema = z.object({
     email: z.string().email('Email inválido'),
-    password: z.string().min(6, 'Mínimo 6 caracteres'),
+    password: z.string().min(1, 'Ingresa tu contraseña'),
 });
 
 export const registerSchema = z.object({
     rut: z.string().refine(validateRut, 'RUT inválido'),
-    razonSocial: z.string().min(3, 'Mínimo 3 caracteres'),
+    razonSocial: z.string().min(3, 'Mínimo 3 caracteres').max(200, 'Máximo 200 caracteres'),
     email: z.string().email('Email inválido'),
-    password: z.string().min(8, 'Mínimo 8 caracteres'),
+    password: z.string().min(8, 'Mínimo 8 caracteres').max(72, 'Máximo 72 caracteres'),
     confirmPassword: z.string(),
 }).refine((data) => data.password === data.confirmPassword, {
     message: 'Las contraseñas no coinciden',

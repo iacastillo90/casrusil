@@ -22,6 +22,16 @@ describe('validators', () => {
         expect(distintas.success).toBe(false);
     });
 
+    it('registerSchema pide claves de 8 a 72 caracteres, como el backend', () => {
+        const base = { rut: '76.086.428-5', razonSocial: 'Empresa SpA', email: 'a@b.cl' };
+        const corta = 'a'.repeat(7);
+        const larga = 'a'.repeat(73);
+        expect(registerSchema.safeParse({ ...base, password: corta, confirmPassword: corta }).success).toBe(false);
+        expect(registerSchema.safeParse({ ...base, password: larga, confirmPassword: larga }).success).toBe(false);
+        const justa = 'a'.repeat(72);
+        expect(registerSchema.safeParse({ ...base, password: justa, confirmPassword: justa }).success).toBe(true);
+    });
+
     it('invoiceSchema exige al menos una línea con precio positivo', () => {
         const base = {
             type: 33, folio: 1, issuerRut: '76086428-5', recipientRut: '12345678-5',

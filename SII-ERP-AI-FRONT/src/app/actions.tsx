@@ -33,21 +33,24 @@ export async function submitUserMessage(content: string): Promise<ClientMessage>
     // Use next/headers to extract the auth cookie/token
     const { cookies } = await import('next/headers');
     const cookieStore = await cookies();
-    const sessionId = cookieStore.get('JSESSIONID')?.value || cookieStore.get('token')?.value || '';
+    // El backend autentica con el JWT de la cookie httpOnly `access_token`.
+    const accessToken = cookieStore.get('access_token')?.value || '';
+    const authHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (accessToken) {
+        authHeaders['Authorization'] = `Bearer ${accessToken}`;
+    }
 
     let backendResponse = "Error de comunicación con el asistente (Backend)";
     
     try {
-        const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1';
+        // Esta acción corre en el servidor: una URL relativa como /api/v1 no sirve aquí.
+        const baseUrl = `${process.env.BACKEND_INTERNAL_URL || 'http://localhost:8080'}/api/v1`;
         
         // Asumiendo que primero creamos una conversación o usamos una genérica
         // Por simplicidad, enviaremos directo asumiendo un conversationId 'default' o iniciaremos una.
         const convResponse = await fetch(`${baseUrl}/ai/conversations`, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Cookie': `token=${sessionId}; JSESSIONID=${sessionId}` // Pass session context
-            }
+            headers: authHeaders
         });
         
         if (convResponse.ok) {
@@ -55,10 +58,7 @@ export async function submitUserMessage(content: string): Promise<ClientMessage>
             
             const msgResponse = await fetch(`${baseUrl}/ai/conversations/${conversation.id}/messages`, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Cookie': `token=${sessionId}; JSESSIONID=${sessionId}`
-                },
+                headers: authHeaders,
                 body: JSON.stringify({ content })
             });
             

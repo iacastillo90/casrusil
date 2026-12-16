@@ -24,4 +24,7 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITLEAKS_CONFIG: .gitleaks.toml
+          # Sin token la acción consulta la API sin autenticar, llega al límite
+          # de peticiones y termina pidiendo licencia aunque no la necesite.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         # Falla el pipeline si detecta secretos.
