@@ -38,8 +38,9 @@ public class UserInvitationService implements InviteUserUseCase {
     @Override
     @Transactional
     public UserInvitation inviteUser(String email, CompanyId companyId, String role) {
-        // TODO: Check if user already exists or already invited? For MVP we just create
-        // new invite.
+        if (userRepository.findByEmail(email).isPresent()) {
+            throw new IllegalStateException("Ya existe un usuario con el correo " + email + ".");
+        }
 
         UserInvitation invitation = UserInvitation.create(email, companyId, role);
         UserInvitation savedInvitation = invitationRepository.save(invitation);

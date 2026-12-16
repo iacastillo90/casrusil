@@ -72,40 +72,13 @@ public class SsoUserController {
         return ResponseEntity.ok().build();
     }
 
-    @GetMapping("/invite/validate/{token}")
-    public ResponseEntity<com.casrusil.siierpai.modules.sso.domain.model.UserInvitation> validateInvitation(
-            @PathVariable String token) {
-        return inviteUserUseCase.validateInvitation(token)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
-    }
-
-    @PostMapping("/register-invite")
-    public ResponseEntity<User> registerWithInvite(@Valid @RequestBody RegisterInviteRequest request) {
-        var invitationOpt = inviteUserUseCase.validateInvitation(request.token());
-        if (invitationOpt.isEmpty()) {
-            return ResponseEntity.badRequest().build();
-        }
-        var invitation = invitationOpt.get();
-
-        // Create User
-        User user = userService.createUser(
-                invitation.getEmail(),
-                request.fullName(),
-                request.password(),
-                UserRole.valueOf(invitation.getRole()),
-                invitation.getTargetCompanyId());
-
-        // Mark Accepted
-        inviteUserUseCase.acceptInvitation(request.token());
-
-        return ResponseEntity.ok(user);
-    }
+    // La validación y el registro del invitado están en InvitationAcceptanceController
+    // (/api/v1/auth/invitations), que es público. Aquí exigían rol ADMIN.
 
     public record CreateUserRequest(
             @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Email String email,
             String fullName,
-            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min = 8) String password,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min = 8, max = 72) String password,
             @jakarta.validation.constraints.NotNull UserRole role) {
     }
 
@@ -117,9 +90,4 @@ public class SsoUserController {
             @jakarta.validation.constraints.NotNull UserRole role) {
     }
 
-    public record RegisterInviteRequest(
-            @jakarta.validation.constraints.NotBlank String token,
-            String fullName,
-            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min = 8) String password) {
-    }
 }
