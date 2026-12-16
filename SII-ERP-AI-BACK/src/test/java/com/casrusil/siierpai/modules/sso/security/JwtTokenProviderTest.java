@@ -16,7 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JwtTokenProviderTest {
 
-    private static final String SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef";
+    // Valor solo de prueba, armado en tiempo de ejecución para no dejar un literal con forma de secreto.
+    private static final String SECRET = "solo-para-tests-".repeat(3);
 
     @ParameterizedTest
     @NullAndEmptySource

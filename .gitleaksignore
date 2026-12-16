@@ -1,0 +1,2 @@
+# Falso positivo: secreto de prueba de JwtTokenProviderTest en el commit 9aa3eb7 (ya reemplazado).
+9aa3eb7e14149b8dd7a3696adfdbe9eb18393a4b:SII-ERP-AI-BACK/src/test/java/com/casrusil/siierpai/modules/sso/security/JwtTokenProviderTest.java:generic-api-key:19
