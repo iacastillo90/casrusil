@@ -147,4 +147,27 @@ class F29CalculatorServiceTest {
         assertEquals(new BigDecimal("13750"), report.feeWithholding());
         assertEquals(new BigDecimal("13940"), report.totalPayable());
     }
+
+    @Test
+    void elImpuestoUnicoDeLaNominaVaEnElCodigo48YSumaAlTotal() {
+        AccountingEntry nomina = new AccountingEntry(companyId, PERIOD.atEndOfMonth(), "Centralización", "7",
+                "PAYROLL", null, null, "REMUNERACIONES", "7", "POSTED", List.of(
+                        d("520101", "1000000"),
+                        c("210701", "800000"),
+                        c("210702", "150000"),
+                        c("210501", "50000")),
+                EntryType.NORMAL);
+        AccountingEntry venta = entry(PERIOD.atDay(10), EntryType.NORMAL,
+                d("110201", "119000"), c("410101", "100000"), c("210401", "19000"));
+        givenEntries(nomina, venta);
+
+        F29Report report = f29CalculatorService.calculateF29(companyId, PERIOD);
+
+        assertEquals(0, new BigDecimal("50000").compareTo(report.payrollTaxWithholding()));
+        assertTrue(report.details().stream()
+                .anyMatch(l -> l.code().equals("48") && l.amount().compareTo(new BigDecimal("50000")) == 0));
+        // Las remuneraciones no son compras afectas.
+        assertEquals(0, BigDecimal.ZERO.compareTo(report.totalPurchasesTaxable()));
+        assertEquals(0, report.vatPayable().add(new BigDecimal("50000")).compareTo(report.totalPayable()));
+    }
 }

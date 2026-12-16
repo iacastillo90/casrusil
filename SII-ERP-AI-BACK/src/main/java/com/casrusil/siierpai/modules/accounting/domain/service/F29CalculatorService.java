@@ -36,6 +36,9 @@ public class F29CalculatorService {
     private static final String VENTAS_NACIONALES = AccountConstants.VENTAS_NACIONALES; // Taxable sales
     private static final String VENTAS_EXENTAS = AccountConstants.VENTAS_EXENTAS; // Exempt sales
     private static final String COSTO_VENTAS = AccountConstants.COSTO_VENTAS; // Cost of sales (matches Listener)
+    private static final String RETENCION_IMPUESTO_UNICO = AccountConstants.RETENCIONES_SEGUNDA_CATEGORIA;
+    /** Tipo de referencia de la centralización de remuneraciones (PayrollAccountingListener). */
+    private static final String PAYROLL_REFERENCE = "PAYROLL";
 
     private final AccountingEntryRepository accountingEntryRepository;
     private final FeeReceiptRepository feeReceiptRepository;
@@ -76,6 +79,7 @@ public class F29CalculatorService {
         BigDecimal totalPurchasesExempt = BigDecimal.ZERO;
         BigDecimal vatDebit = BigDecimal.ZERO;
         BigDecimal vatCredit = BigDecimal.ZERO;
+        BigDecimal payrollTaxWithholding = BigDecimal.ZERO;
         List<String> evidenceIds = new ArrayList<>();
 
         for (AccountingEntry entry : entries) {
@@ -102,6 +106,15 @@ public class F29CalculatorService {
             for (AccountingEntryLine line : entry.getLines()) {
                 String accountCode = line.accountCode();
 
+                if (accountCode.equals(RETENCION_IMPUESTO_UNICO)) {
+                    // Impuesto único retenido en la centralización de remuneraciones del mes (código 48).
+                    // El pago del F29 (cargo a la cuenta) no resta: es la retención del período.
+                    if (PAYROLL_REFERENCE.equals(entry.getReferenceType())) {
+                        payrollTaxWithholding = payrollTaxWithholding.add(line.credit()).subtract(line.debit());
+                    }
+                    continue;
+                }
+
                 if (accountCode.equals(IVA_DEBITO_FISCAL)) {
                     // VAT collected on sales (Liability: Credit + / Debit -)
                     // If IS_DEBIT (NC), subtract.
@@ -120,7 +133,8 @@ public class F29CalculatorService {
                         totalSalesTaxable = totalSalesTaxable.add(line.credit()).subtract(line.debit());
                     }
 
-                } else if (accountCode.startsWith("5")) {
+                } else if (accountCode.startsWith("5") && !PAYROLL_REFERENCE.equals(entry.getReferenceType())) {
+                    // Las remuneraciones no son compras: no entran a las compras afectas.
                     // CLASS 5: EXPENSES (GASTOS) (Debit + / Credit -)
                     totalPurchasesTaxable = totalPurchasesTaxable.add(line.debit()).subtract(line.credit());
                 }
@@ -156,7 +170,8 @@ public class F29CalculatorService {
         // Calculate final total to pay
         BigDecimal vatToPay = vatPayable.max(BigDecimal.ZERO);
         BigDecimal recoverable = vatPayable.min(BigDecimal.ZERO).abs();
-        BigDecimal totalPayable = vatToPay.add(feeWithholding);
+        BigDecimal singleTax = payrollTaxWithholding.max(BigDecimal.ZERO);
+        BigDecimal totalPayable = vatToPay.add(feeWithholding).add(singleTax);
 
         // Generar detalle de líneas SII
         List<F29Report.F29Line> details = new ArrayList<>();
@@ -187,6 +202,9 @@ public class F29CalculatorService {
         if (feeWithholding.compareTo(BigDecimal.ZERO) > 0) {
             details.add(new F29Report.F29Line("151", String.format("Retención Honorarios (%s%%)", bheRate.toPlainString()), feeWithholding));
         }
+        if (singleTax.compareTo(BigDecimal.ZERO) > 0) {
+            details.add(new F29Report.F29Line("48", "Impuesto Único de Segunda Categoría (remuneraciones)", singleTax));
+        }
 
         return new F29Report(
                 period,
@@ -201,7 +219,8 @@ public class F29CalculatorService {
                 feeWithholding,
                 totalPayable,
                 details,
-                evidenceIds);
+                evidenceIds,
+                singleTax);
     }
 
     /**

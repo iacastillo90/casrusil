@@ -20,7 +20,19 @@ public record F29Report(
         BigDecimal feeWithholding,
         BigDecimal totalPayable,
         List<F29Line> details,
-        List<String> evidenceIds) {
+        List<String> evidenceIds,
+        /** Impuesto único de segunda categoría retenido en las remuneraciones (código 48). */
+        BigDecimal payrollTaxWithholding) {
+
+    /** Sin retenciones de remuneraciones. */
+    public F29Report(YearMonth period, BigDecimal totalSalesTaxable, BigDecimal totalSalesExempt,
+            BigDecimal totalPurchasesTaxable, BigDecimal totalPurchasesExempt, BigDecimal vatDebit,
+            BigDecimal vatCredit, BigDecimal vatPayable, BigDecimal vatRecoverable, BigDecimal feeWithholding,
+            BigDecimal totalPayable, List<F29Line> details, List<String> evidenceIds) {
+        this(period, totalSalesTaxable, totalSalesExempt, totalPurchasesTaxable, totalPurchasesExempt, vatDebit,
+                vatCredit, vatPayable, vatRecoverable, feeWithholding, totalPayable, details, evidenceIds,
+                BigDecimal.ZERO);
+    }
 
     public F29Report {
         if (vatPayable == null) {
@@ -37,8 +49,11 @@ public record F29Report(
         if (feeWithholding == null) {
             feeWithholding = BigDecimal.ZERO;
         }
+        if (payrollTaxWithholding == null) {
+            payrollTaxWithholding = BigDecimal.ZERO;
+        }
         if (totalPayable == null) {
-            totalPayable = vatPayable.add(feeWithholding).subtract(vatRecoverable);
+            totalPayable = vatPayable.add(feeWithholding).add(payrollTaxWithholding).subtract(vatRecoverable);
             if (totalPayable.compareTo(BigDecimal.ZERO) < 0)
                 totalPayable = BigDecimal.ZERO;
         }
