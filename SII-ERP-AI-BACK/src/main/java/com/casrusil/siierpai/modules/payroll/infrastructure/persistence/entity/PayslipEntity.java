@@ -60,6 +60,30 @@ public class PayslipEntity {
     
     @Column(precision = 19, scale = 4)
     private BigDecimal netSalary;
+
+    @Column(name = "employee_ref")
+    private Long employeeRef;
+
+    @Column(name = "pension_taxable_base", precision = 19, scale = 4)
+    private BigDecimal pensionTaxableBase;
+
+    @Column(name = "unemployment_taxable_base", precision = 19, scale = 4)
+    private BigDecimal unemploymentTaxableBase;
+
+    @Column(name = "employer_sis", precision = 19, scale = 4)
+    private BigDecimal employerSis;
+
+    @Column(name = "employer_pension", precision = 19, scale = 4)
+    private BigDecimal employerPension;
+
+    @Column(name = "employer_unemployment", precision = 19, scale = 4)
+    private BigDecimal employerUnemployment;
+
+    @Column(name = "employer_mutual", precision = 19, scale = 4)
+    private BigDecimal employerMutual;
+
+    @Column(name = "employer_cost", precision = 19, scale = 4)
+    private BigDecimal employerCost;
     
     @CreatedDate
     @Column(updatable = false)

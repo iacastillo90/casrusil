@@ -1,30 +1,45 @@
 package com.casrusil.siierpai.modules.payroll.application.service;
 
+import com.casrusil.siierpai.modules.payroll.domain.dto.EmployeeRequest;
+import com.casrusil.siierpai.modules.payroll.domain.dto.EmployeeResponse;
+import com.casrusil.siierpai.modules.payroll.domain.dto.PayrollPeriodRequest;
+import com.casrusil.siierpai.modules.payroll.domain.dto.PayrollPeriodResponse;
 import com.casrusil.siierpai.modules.payroll.domain.dto.PayrollProcessRequest;
 import com.casrusil.siierpai.modules.payroll.domain.dto.PayslipResponse;
+import com.casrusil.siierpai.modules.payroll.domain.model.ContractType;
 import com.casrusil.siierpai.modules.payroll.domain.model.Employee;
 import com.casrusil.siierpai.modules.payroll.domain.model.PayrollPeriod;
 import com.casrusil.siierpai.modules.payroll.domain.model.Payslip;
 import com.casrusil.siierpai.modules.payroll.domain.port.EmployeeRepositoryPort;
 import com.casrusil.siierpai.modules.payroll.domain.port.PayrollPeriodRepositoryPort;
 import com.casrusil.siierpai.modules.payroll.domain.port.PayslipRepositoryPort;
+import com.casrusil.siierpai.modules.payroll.domain.service.ChileanPayrollCalculator;
+import com.casrusil.siierpai.modules.payroll.domain.service.PayrollParameters;
+import com.casrusil.siierpai.modules.payroll.infrastructure.config.PayrollParametersProvider;
 import com.casrusil.siierpai.modules.payroll.infrastructure.previred.PreviredFileGenerator;
-import com.casrusil.siierpai.shared.domain.event.PayrollCalculatedEvent;
-import lombok.RequiredArgsConstructor;
+import com.casrusil.siierpai.shared.domain.event.PayrollPeriodClosedEvent;
+import com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException;
+import com.casrusil.siierpai.shared.domain.valueobject.Rut;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.YearMonth;
-import java.util.Collections;
 import java.util.List;
-import java.util.UUID;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
+/**
+ * Remuneraciones: trabajadores, períodos, cálculo de liquidaciones, archivo Previred y cierre.
+ *
+ * <p>Flujo: se abre el período con UF, UTM e ingreso mínimo del mes; se calcula (se puede
+ * recalcular cuantas veces haga falta mientras esté abierto, sin duplicar liquidaciones); se
+ * exporta Previred desde las liquidaciones guardadas; y al cerrar se publica
+ * {@link PayrollPeriodClosedEvent}, que genera el asiento contable una sola vez.
+ */
 @Service
-@RequiredArgsConstructor
 public class PayrollServiceImpl implements PayrollUseCase {
 
     private final EmployeeRepositoryPort employeeRepository;
@@ -32,181 +47,288 @@ public class PayrollServiceImpl implements PayrollUseCase {
     private final PayslipRepositoryPort payslipRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final PreviredFileGenerator previredFileGenerator;
+    private final PayrollParametersProvider parametersProvider;
+    private final PayslipPdfExporter pdfExporter;
 
-    private static final BigDecimal AFP_RATE = new BigDecimal("0.1144"); // Average AFP rate approx 11.44%
-    private static final BigDecimal HEALTH_RATE = new BigDecimal("0.07"); // 7% Fonasa standard
-    private static final BigDecimal UNEMPLOYMENT_RATE = new BigDecimal("0.006"); // 0.6% AFC for permanent contracts
+    public PayrollServiceImpl(EmployeeRepositoryPort employeeRepository,
+            PayrollPeriodRepositoryPort periodRepository,
+            PayslipRepositoryPort payslipRepository,
+            ApplicationEventPublisher eventPublisher,
+            PreviredFileGenerator previredFileGenerator,
+            PayrollParametersProvider parametersProvider,
+            PayslipPdfExporter pdfExporter) {
+        this.employeeRepository = employeeRepository;
+        this.periodRepository = periodRepository;
+        this.payslipRepository = payslipRepository;
+        this.eventPublisher = eventPublisher;
+        this.previredFileGenerator = previredFileGenerator;
+        this.parametersProvider = parametersProvider;
+        this.pdfExporter = pdfExporter;
+    }
+
+    // ---------------------------------------------------------------- trabajadores
+
+    @Override
+    public List<EmployeeResponse> listEmployees(String companyId) {
+        PayrollParameters params = parametersProvider.current();
+        return employeeRepository.findAllByCompanyId(companyId).stream()
+                .map(e -> toResponse(e, params))
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public EmployeeResponse createEmployee(EmployeeRequest request, String companyId) {
+        String rut = validRut(request.rut());
+        boolean duplicated = employeeRepository.findAllByCompanyId(companyId).stream()
+                .anyMatch(e -> Rut.sameRut(e.getRut(), rut));
+        if (duplicated) {
+            throw new IllegalStateException("Ya existe un trabajador con el RUT " + rut + " en la empresa.");
+        }
+        Employee employee = Employee.builder().companyId(companyId).active(true).build();
+        apply(employee, request, rut);
+        return toResponse(employeeRepository.save(employee), parametersProvider.current());
+    }
+
+    @Override
+    @Transactional
+    public EmployeeResponse updateEmployee(Long id, EmployeeRequest request, String companyId) {
+        Employee employee = requireEmployee(id, companyId);
+        String rut = validRut(request.rut());
+        boolean duplicated = employeeRepository.findAllByCompanyId(companyId).stream()
+                .anyMatch(e -> !e.getId().equals(id) && Rut.sameRut(e.getRut(), rut));
+        if (duplicated) {
+            throw new IllegalStateException("Ya existe otro trabajador con el RUT " + rut + " en la empresa.");
+        }
+        apply(employee, request, rut);
+        return toResponse(employeeRepository.save(employee), parametersProvider.current());
+    }
+
+    @Override
+    @Transactional
+    public EmployeeResponse deactivateEmployee(Long id, String companyId) {
+        Employee employee = requireEmployee(id, companyId);
+        employee.setActive(false);
+        return toResponse(employeeRepository.save(employee), parametersProvider.current());
+    }
+
+    // ---------------------------------------------------------------- períodos
+
+    @Override
+    public List<PayrollPeriodResponse> listPeriods(String companyId) {
+        return periodRepository.findAllByCompanyId(companyId).stream().map(this::toResponse).toList();
+    }
+
+    @Override
+    @Transactional
+    public PayrollPeriodResponse openPeriod(PayrollPeriodRequest request, String companyId) {
+        YearMonth ym = YearMonth.of(request.year(), request.month());
+        PayrollPeriod period = periodRepository.findByPeriodAndCompanyId(ym, companyId)
+                .orElseGet(() -> PayrollPeriod.builder().companyId(companyId).period(ym).isClosed(false).build());
+        if (period.isClosed()) {
+            throw new IllegalStateException("El período " + ym + " ya está cerrado.");
+        }
+        period.setUfValue(request.ufValue());
+        period.setUtmValue(request.utmValue());
+        period.setMinimumWage(request.minimumWage());
+        return toResponse(periodRepository.save(period));
+    }
+
+    @Override
+    @Transactional
+    public PayrollPeriodResponse closePeriod(PayrollProcessRequest request, String companyId) {
+        PayrollPeriod period = requireOpenPeriod(request, companyId);
+        List<Payslip> payslips = payslipRepository.findByPeriodIdAndCompanyId(period.getId(), companyId);
+        if (payslips.isEmpty()) {
+            throw new IllegalStateException("Calcula la nómina de " + period.getPeriod() + " antes de cerrarla.");
+        }
+        period.setClosed(true);
+        PayrollPeriod saved = periodRepository.save(period);
+
+        eventPublisher.publishEvent(new PayrollPeriodClosedEvent(
+                companyId,
+                saved.getId(),
+                saved.getPeriod(),
+                sum(payslips, Payslip::getTaxableIncome),
+                sum(payslips, Payslip::getNonTaxableIncome),
+                sum(payslips, Payslip::getAfpDiscount),
+                sum(payslips, Payslip::getHealthDiscount),
+                sum(payslips, Payslip::getUnemploymentInsurance),
+                sum(payslips, Payslip::getSingleTax),
+                sum(payslips, Payslip::getNetSalary),
+                sum(payslips, Payslip::getEmployerSis)
+                        .add(sum(payslips, Payslip::getEmployerPension))
+                        .add(sum(payslips, Payslip::getEmployerUnemployment))
+                        .add(sum(payslips, Payslip::getEmployerMutual))));
+        return toResponse(saved);
+    }
+
+    // ---------------------------------------------------------------- liquidaciones
 
     @Override
     @Transactional
     public List<PayslipResponse> calculatePayrollForPeriod(PayrollProcessRequest request, String companyId) {
-        YearMonth ym = YearMonth.of(request.getYear(), request.getMonth());
-        
-        PayrollPeriod period = periodRepository.findByPeriodAndCompanyId(ym, companyId)
-                .orElseThrow(() -> new RuntimeException("Payroll period not configured or not found"));
-
-        if (period.isClosed()) {
-            throw new RuntimeException("Payroll period is already closed");
+        PayrollPeriod period = requireOpenPeriod(request, companyId);
+        PayrollParameters params = parametersProvider.current();
+        List<Employee> employees = employeeRepository.findAllByCompanyId(companyId).stream()
+                .filter(Employee::isActive)
+                .toList();
+        if (employees.isEmpty()) {
+            throw new IllegalStateException("La empresa no tiene trabajadores activos para calcular la nómina.");
         }
 
-        List<Employee> employees = employeeRepository.findAllByCompanyId(companyId);
-
-        List<Payslip> calculatedPayslips = employees.stream()
-                .map(emp -> calculatePayslip(emp, period))
+        // Recalcular reemplaza las liquidaciones anteriores del período (antes se duplicaban).
+        payslipRepository.deleteByPeriodIdAndCompanyId(period.getId(), companyId);
+        Map<Long, Employee> byId = employees.stream().collect(Collectors.toMap(Employee::getId, e -> e));
+        return employees.stream()
+                .map(e -> ChileanPayrollCalculator.calculate(e, period, params))
                 .map(payslipRepository::save)
-                .collect(Collectors.toList());
+                .map(p -> toResponse(p, byId.get(p.getEmployeeRef()), period))
+                .toList();
+    }
 
-        List<PayslipResponse> responses = calculatedPayslips.stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
-
-        // --- EVENT PUBLICATION ---
-        BigDecimal totalNet = calculatedPayslips.stream().map(Payslip::getNetSalary).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalTaxable = calculatedPayslips.stream().map(Payslip::getTaxableIncome).reduce(BigDecimal.ZERO, BigDecimal::add);
-        
-        eventPublisher.publishEvent(new PayrollCalculatedEvent(
-                companyId,
-                period.getPeriod(),
-                Collections.emptyMap(), // Can be expanded to group total AFP, Total Fonasa
-                totalNet,
-                totalTaxable
-        ));
-        
-        return responses;
+    @Override
+    public List<PayslipResponse> getPeriodPayslips(PayrollProcessRequest request, String companyId) {
+        PayrollPeriod period = requirePeriod(request, companyId);
+        Map<Long, Employee> employees = employeesById(companyId);
+        return payslipRepository.findByPeriodIdAndCompanyId(period.getId(), companyId).stream()
+                .map(p -> toResponse(p, employees.get(p.getEmployeeRef()), period))
+                .toList();
     }
 
     @Override
     public byte[] generatePreviredFile(PayrollProcessRequest request, String companyId) {
-        YearMonth ym = YearMonth.of(request.getYear(), request.getMonth());
-
-        PayrollPeriod period = periodRepository.findByPeriodAndCompanyId(ym, companyId)
-                .orElseThrow(() -> new RuntimeException("Payroll period not configured or not found"));
-
-        List<Employee> employees = employeeRepository.findAllByCompanyId(companyId);
-
-        // Se genera una línea de 105 campos por trabajador con su liquidación del período.
-        StringBuilder sb = new StringBuilder();
-        for (Employee employee : employees) {
-            Payslip payslip = calculatePayslip(employee, period);
-            sb.append(previredFileGenerator.generateLine(employee, payslip, period));
-            sb.append("\r\n"); // PreviRed usa fin de línea CRLF.
+        PayrollPeriod period = requirePeriod(request, companyId);
+        List<Payslip> payslips = payslipRepository.findByPeriodIdAndCompanyId(period.getId(), companyId);
+        if (payslips.isEmpty()) {
+            throw new IllegalStateException("Calcula la nómina de " + period.getPeriod()
+                    + " antes de generar el archivo Previred.");
         }
-
-        // PreviRed espera codificación ISO-8859-1 (Latin-1), no UTF-8.
+        Map<Long, Employee> employees = employeesById(companyId);
+        StringBuilder sb = new StringBuilder();
+        for (Payslip payslip : payslips) {
+            Employee employee = employees.get(payslip.getEmployeeRef());
+            if (employee == null) {
+                continue;
+            }
+            sb.append(previredFileGenerator.generateLine(employee, payslip, period)).append("\r\n");
+        }
+        // Previred espera ISO-8859-1 y fin de línea CRLF.
         return sb.toString().getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
     }
 
     @Override
+    public byte[] payslipPdf(Long payslipId, String companyId) {
+        Payslip payslip = payslipRepository.findByIdAndCompanyId(payslipId, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Liquidación no encontrada"));
+        PayrollPeriod period = periodRepository.findByIdAndCompanyId(payslip.getPeriodId(), companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Período no encontrado"));
+        Employee employee = payslip.getEmployeeRef() != null
+                ? employeeRepository.findByIdAndCompanyId(payslip.getEmployeeRef(), companyId).orElse(null)
+                : null;
+        return pdfExporter.export(payslip, employee, period);
+    }
+
+    @Override
     public List<PayslipResponse> getEmployeePayslips(String employeeId, String companyId) {
-        return payslipRepository.findByEmployeeId(employeeId).stream()
+        String key = employeeId;
+        // Se acepta el id numérico del trabajador o el UUID derivado que guarda la liquidación.
+        if (employeeId != null && employeeId.chars().allMatch(Character::isDigit) && !employeeId.isEmpty()) {
+            key = ChileanPayrollCalculator.employeeUuid(Long.valueOf(employeeId)).toString();
+        }
+        return payslipRepository.findByEmployeeId(key).stream()
                 .filter(p -> companyId.equals(p.getCompanyId()))
-                .map(this::mapToResponse)
+                .map(p -> toResponse(p, null, null))
                 .collect(Collectors.toList());
     }
 
-    private Payslip calculatePayslip(Employee employee, PayrollPeriod period) {
-        BigDecimal baseSalary = employee.getBaseSalary();
-        
-        // Simplified Gratification (25% of base salary capped at 4.75 IMM)
-        BigDecimal gratification = baseSalary.multiply(new BigDecimal("0.25"));
-        BigDecimal taxableIncome = baseSalary.add(gratification);
-        
-        // Deductions
-        BigDecimal afpDiscount = taxableIncome.multiply(AFP_RATE).setScale(0, RoundingMode.HALF_UP);
-        
-        BigDecimal healthDiscount = employee.getHealthPercentage() != null ?
-                employee.getHealthPercentage().multiply(period.getUfValue()).setScale(0, RoundingMode.HALF_UP) :
-                taxableIncome.multiply(HEALTH_RATE).setScale(0, RoundingMode.HALF_UP);
+    // ---------------------------------------------------------------- apoyo
 
-        BigDecimal afcDiscount = taxableIncome.multiply(UNEMPLOYMENT_RATE).setScale(0, RoundingMode.HALF_UP);
-        
-        // Simplified tax calculation (Impuesto Único de Segunda Categoría)
-        BigDecimal singleTax = calculateSecondCategoryTax(taxableIncome.subtract(afpDiscount).subtract(healthDiscount).subtract(afcDiscount), period.getUtmValue());
-        
-        BigDecimal totalDiscounts = afpDiscount.add(healthDiscount).add(afcDiscount).add(singleTax);
-        BigDecimal netSalary = taxableIncome.subtract(totalDiscounts);
-
-        return Payslip.builder()
-                .companyId(employee.getCompanyId())
-                .employeeId(convertToUUID(employee.getId()))
-                .periodId(period.getId())
-                .baseSalary(baseSalary)
-                .gratification(gratification)
-                .taxableIncome(taxableIncome)
-                .nonTaxableIncome(BigDecimal.ZERO)
-                .afpDiscount(afpDiscount)
-                .healthDiscount(healthDiscount)
-                .unemploymentInsurance(afcDiscount)
-                .singleTax(singleTax)
-                .totalDiscounts(totalDiscounts)
-                .netSalary(netSalary)
-                .build();
+    private void apply(Employee employee, EmployeeRequest request, String rut) {
+        employee.setRut(rut);
+        employee.setFullName(request.fullName().trim());
+        employee.setBaseSalary(request.baseSalary());
+        employee.setAfp(request.afp().trim());
+        employee.setHealthSystem(request.healthSystem().trim().toUpperCase());
+        boolean isapre = employee.getHealthSystem().contains("ISAPRE");
+        employee.setHealthPercentage(isapre ? request.healthPlanUf() : null);
+        employee.setFamilyLoads(request.familyLoads() != null ? request.familyLoads() : 0);
+        employee.setContractType(ContractType.parse(request.contractType()).name());
+        employee.setNonTaxableAllowance(request.nonTaxableAllowance());
     }
-    
-    /**
-     * Tramos del Impuesto Único de Segunda Categoría (IUSC), mensual, expresados en UTM.
-     * Cada tramo: [límite inferior UTM, límite superior UTM, factor, cantidad a rebajar en UTM].
-     * El último tramo usa {@code null} como límite superior (sin tope).
-     *
-     * <p>Fórmula: {@code impuesto = baseTributable * factor - (rebajaUTM * valorUTM)}.
-     * Los factores y rebajas son los definidos por el SII para el IUSC.
-     */
-    private static final BigDecimal[][] IUSC_BRACKETS_UTM = {
-            // desde,  hasta,   factor,   rebaja(UTM)
-            { new BigDecimal("0"),    new BigDecimal("13.5"), new BigDecimal("0.0"),   new BigDecimal("0.0") },
-            { new BigDecimal("13.5"), new BigDecimal("30"),   new BigDecimal("0.04"),  new BigDecimal("0.54") },
-            { new BigDecimal("30"),   new BigDecimal("50"),   new BigDecimal("0.08"),  new BigDecimal("1.74") },
-            { new BigDecimal("50"),   new BigDecimal("70"),   new BigDecimal("0.135"), new BigDecimal("4.49") },
-            { new BigDecimal("70"),   new BigDecimal("90"),   new BigDecimal("0.23"),  new BigDecimal("11.14") },
-            { new BigDecimal("90"),   new BigDecimal("120"),  new BigDecimal("0.304"), new BigDecimal("17.80") },
-            { new BigDecimal("120"),  new BigDecimal("310"),  new BigDecimal("0.35"),  new BigDecimal("23.32") },
-            { new BigDecimal("310"),  null,                   new BigDecimal("0.40"),  new BigDecimal("38.82") },
-    };
 
-    /**
-     * Calcula el Impuesto Único de Segunda Categoría aplicando la tabla oficial de
-     * tramos del SII (en UTM). Reemplaza el cálculo "dummy" anterior.
-     *
-     * @param baseTributable base tributable mensual (renta imponible menos cotizaciones), en pesos
-     * @param utmValue       valor de la UTM del período, en pesos
-     * @return impuesto a retener, en pesos (nunca negativo)
-     */
-    private BigDecimal calculateSecondCategoryTax(BigDecimal baseTributable, BigDecimal utmValue) {
-        if (baseTributable == null || utmValue == null || baseTributable.signum() <= 0) {
-            return BigDecimal.ZERO;
+    private static String validRut(String rut) {
+        if (!Rut.isValid(rut)) {
+            throw new IllegalArgumentException("El RUT " + rut + " no es válido (revisa el dígito verificador).");
         }
+        return Rut.format(rut);
+    }
 
-        for (BigDecimal[] bracket : IUSC_BRACKETS_UTM) {
-            BigDecimal lowerPesos = bracket[0].multiply(utmValue);
-            BigDecimal upperPesos = (bracket[1] != null) ? bracket[1].multiply(utmValue) : null;
+    private Employee requireEmployee(Long id, String companyId) {
+        return employeeRepository.findByIdAndCompanyId(id, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Trabajador no encontrado"));
+    }
 
-            boolean inBracket = baseTributable.compareTo(lowerPesos) > 0
-                    && (upperPesos == null || baseTributable.compareTo(upperPesos) <= 0);
-            if (inBracket) {
-                BigDecimal factor = bracket[2];
-                BigDecimal rebajaPesos = bracket[3].multiply(utmValue);
-                BigDecimal tax = baseTributable.multiply(factor).subtract(rebajaPesos);
-                return tax.max(BigDecimal.ZERO).setScale(0, RoundingMode.HALF_UP);
-            }
+    private PayrollPeriod requirePeriod(PayrollProcessRequest request, String companyId) {
+        YearMonth ym = YearMonth.of(request.getYear(), request.getMonth());
+        return periodRepository.findByPeriodAndCompanyId(ym, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "El período " + ym + " no está abierto. Ábrelo con la UF, la UTM y el ingreso mínimo del mes."));
+    }
+
+    private PayrollPeriod requireOpenPeriod(PayrollProcessRequest request, String companyId) {
+        PayrollPeriod period = requirePeriod(request, companyId);
+        if (period.isClosed()) {
+            throw new IllegalStateException("El período " + period.getPeriod() + " ya está cerrado.");
         }
-        return BigDecimal.ZERO;
+        return period;
     }
 
-    /**
-     * Converts a Long employee ID to a UUID for consistency with the payslip model.
-     * Uses name-based UUID generation from the employee ID string representation.
-     */
-    private UUID convertToUUID(Long employeeId) {
-        return UUID.nameUUIDFromBytes(employeeId.toString().getBytes());
+    private Map<Long, Employee> employeesById(String companyId) {
+        return employeeRepository.findAllByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Employee::getId, e -> e));
     }
 
-    private PayslipResponse mapToResponse(Payslip payslip) {
+    private static BigDecimal sum(List<Payslip> payslips, Function<Payslip, BigDecimal> field) {
+        return payslips.stream().map(field).filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private EmployeeResponse toResponse(Employee e, PayrollParameters params) {
+        return new EmployeeResponse(e.getId(), e.getRut(), e.getFullName(), e.getBaseSalary(), e.getAfp(),
+                e.getHealthSystem(), e.getHealthPercentage(), e.getFamilyLoads(),
+                ContractType.parse(e.getContractType()).name(), e.getNonTaxableAllowance(), e.isActive(),
+                params.knowsAfp(e.getAfp()));
+    }
+
+    private PayrollPeriodResponse toResponse(PayrollPeriod p) {
+        return new PayrollPeriodResponse(p.getId(), p.getPeriod().toString(), p.getUfValue(), p.getUtmValue(),
+                p.getMinimumWage(), p.isClosed());
+    }
+
+    private PayslipResponse toResponse(Payslip p, Employee employee, PayrollPeriod period) {
+        BigDecimal employer = java.util.stream.Stream.of(p.getEmployerSis(), p.getEmployerPension(),
+                p.getEmployerUnemployment(), p.getEmployerMutual())
+                .filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         return PayslipResponse.builder()
-                .id(payslip.getId())
-                .taxableIncome(payslip.getTaxableIncome())
-                .nonTaxableIncome(payslip.getNonTaxableIncome())
-                .totalDiscounts(payslip.getTotalDiscounts())
-                .netSalary(payslip.getNetSalary())
+                .id(p.getId())
+                .employeeId(p.getEmployeeRef())
+                .employeeName(employee != null ? employee.getFullName() : null)
+                .rut(employee != null ? employee.getRut() : null)
+                .period(period != null ? period.getPeriod().toString() : null)
+                .baseSalary(p.getBaseSalary())
+                .gratification(p.getGratification())
+                .taxableIncome(p.getTaxableIncome())
+                .nonTaxableIncome(p.getNonTaxableIncome())
+                .afpDiscount(p.getAfpDiscount())
+                .healthDiscount(p.getHealthDiscount())
+                .unemploymentInsurance(p.getUnemploymentInsurance())
+                .singleTax(p.getSingleTax())
+                .totalDiscounts(p.getTotalDiscounts())
+                .netSalary(p.getNetSalary())
+                .employerContributions(employer)
+                .employerCost(p.getEmployerCost())
                 .build();
     }
 }

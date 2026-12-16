@@ -46,6 +46,9 @@ public class EmployeeRepositoryAdapter implements EmployeeRepositoryPort {
         entity.setHealthSystem(domain.getHealthSystem());
         entity.setHealthPercentage(domain.getHealthPercentage());
         entity.setFamilyLoads(domain.getFamilyLoads());
+        entity.setContractType(domain.getContractType());
+        entity.setNonTaxableAllowance(domain.getNonTaxableAllowance());
+        entity.setActive(domain.isActive());
         return entity;
     }
     
@@ -60,6 +63,9 @@ public class EmployeeRepositoryAdapter implements EmployeeRepositoryPort {
                 .healthSystem(entity.getHealthSystem())
                 .healthPercentage(entity.getHealthPercentage())
                 .familyLoads(entity.getFamilyLoads())
+                .contractType(entity.getContractType())
+                .nonTaxableAllowance(entity.getNonTaxableAllowance())
+                .active(entity.getActive() == null || entity.getActive())
                 .build();
     }
 }

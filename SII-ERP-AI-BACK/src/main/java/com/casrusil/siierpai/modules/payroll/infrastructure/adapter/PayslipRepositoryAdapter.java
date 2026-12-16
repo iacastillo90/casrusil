@@ -32,6 +32,16 @@ public class PayslipRepositoryAdapter implements PayslipRepositoryPort {
     }
 
     @Override
+    public java.util.Optional<Payslip> findByIdAndCompanyId(Long id, String companyId) {
+        return jpaRepository.findByIdAndCompanyId(id, companyId).map(this::mapToDomain);
+    }
+
+    @Override
+    public void deleteByPeriodIdAndCompanyId(Long periodId, String companyId) {
+        jpaRepository.deleteByPeriodIdAndCompanyId(periodId, companyId);
+    }
+
+    @Override
     public List<Payslip> findByEmployeeId(String employeeId) {
         try {
             UUID uuid = UUID.fromString(employeeId);
@@ -59,6 +69,14 @@ public class PayslipRepositoryAdapter implements PayslipRepositoryPort {
         entity.setSingleTax(domain.getSingleTax());
         entity.setTotalDiscounts(domain.getTotalDiscounts());
         entity.setNetSalary(domain.getNetSalary());
+        entity.setEmployeeRef(domain.getEmployeeRef());
+        entity.setPensionTaxableBase(domain.getPensionTaxableBase());
+        entity.setUnemploymentTaxableBase(domain.getUnemploymentTaxableBase());
+        entity.setEmployerSis(domain.getEmployerSis());
+        entity.setEmployerPension(domain.getEmployerPension());
+        entity.setEmployerUnemployment(domain.getEmployerUnemployment());
+        entity.setEmployerMutual(domain.getEmployerMutual());
+        entity.setEmployerCost(domain.getEmployerCost());
         return entity;
     }
     
@@ -78,6 +96,14 @@ public class PayslipRepositoryAdapter implements PayslipRepositoryPort {
                 .singleTax(entity.getSingleTax())
                 .totalDiscounts(entity.getTotalDiscounts())
                 .netSalary(entity.getNetSalary())
+                .employeeRef(entity.getEmployeeRef())
+                .pensionTaxableBase(entity.getPensionTaxableBase())
+                .unemploymentTaxableBase(entity.getUnemploymentTaxableBase())
+                .employerSis(entity.getEmployerSis())
+                .employerPension(entity.getEmployerPension())
+                .employerUnemployment(entity.getEmployerUnemployment())
+                .employerMutual(entity.getEmployerMutual())
+                .employerCost(entity.getEmployerCost())
                 .build();
     }
 }

@@ -28,6 +28,13 @@ public class PayrollPeriodRepositoryAdapter implements PayrollPeriodRepositoryPo
     }
 
     @Override
+    public java.util.List<PayrollPeriod> findAllByCompanyId(String companyId) {
+        return jpaRepository.findAllByCompanyIdOrderByPeriodDesc(companyId).stream()
+                .map(this::mapToDomain)
+                .toList();
+    }
+
+    @Override
     public Optional<PayrollPeriod> findByIdAndCompanyId(Long id, String companyId) {
         return jpaRepository.findByIdAndCompanyId(id, companyId).map(this::mapToDomain);
     }
@@ -39,6 +46,7 @@ public class PayrollPeriodRepositoryAdapter implements PayrollPeriodRepositoryPo
         entity.setPeriod(domain.getPeriod());
         entity.setUfValue(domain.getUfValue());
         entity.setUtmValue(domain.getUtmValue());
+        entity.setMinimumWage(domain.getMinimumWage());
         entity.setClosed(domain.isClosed());
         return entity;
     }
@@ -50,6 +58,7 @@ public class PayrollPeriodRepositoryAdapter implements PayrollPeriodRepositoryPo
                 .period(entity.getPeriod())
                 .ufValue(entity.getUfValue())
                 .utmValue(entity.getUtmValue())
+                .minimumWage(entity.getMinimumWage())
                 .isClosed(entity.isClosed())
                 .build();
     }

@@ -11,4 +11,5 @@ import java.util.Optional;
 public interface PayrollPeriodJpaRepository extends JpaRepository<PayrollPeriodEntity, Long> {
     Optional<PayrollPeriodEntity> findByPeriodAndCompanyId(YearMonth period, String companyId);
     Optional<PayrollPeriodEntity> findByIdAndCompanyId(Long id, String companyId);
+    java.util.List<PayrollPeriodEntity> findAllByCompanyIdOrderByPeriodDesc(String companyId);
 }

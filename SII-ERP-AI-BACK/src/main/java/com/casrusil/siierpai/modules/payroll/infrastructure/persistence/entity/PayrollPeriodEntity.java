@@ -20,8 +20,13 @@ public class PayrollPeriodEntity {
     
     @Column(nullable = false)
     private String companyId;
-    
-    @Column(nullable = false)
+
+    /**
+     * Mes de la nómina como texto "AAAA-MM". Antes se guardaba el objeto YearMonth serializado
+     * (bytea), ilegible desde SQL; la columna antigua {@code period} queda sin uso.
+     */
+    @Column(name = "period_month", length = 7, nullable = false)
+    @Convert(converter = YearMonthStringConverter.class)
     private YearMonth period;
     
     @Column(nullable = false, precision = 19, scale = 4)
@@ -29,6 +34,9 @@ public class PayrollPeriodEntity {
     
     @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal utmValue;
+
+    @Column(name = "minimum_wage", precision = 19, scale = 4)
+    private BigDecimal minimumWage;
     
     @Column(nullable = false)
     private boolean isClosed;

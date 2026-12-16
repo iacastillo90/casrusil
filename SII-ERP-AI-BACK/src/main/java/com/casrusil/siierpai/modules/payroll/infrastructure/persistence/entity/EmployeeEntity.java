@@ -44,6 +44,15 @@ public class EmployeeEntity {
     private BigDecimal healthPercentage;
     
     private Integer familyLoads;
+
+    @Column(name = "contract_type", length = 20)
+    private String contractType;
+
+    @Column(name = "non_taxable_allowance", precision = 19, scale = 4)
+    private BigDecimal nonTaxableAllowance;
+
+    @Column(name = "active")
+    private Boolean active;
     
     @CreatedDate
     @Column(updatable = false)

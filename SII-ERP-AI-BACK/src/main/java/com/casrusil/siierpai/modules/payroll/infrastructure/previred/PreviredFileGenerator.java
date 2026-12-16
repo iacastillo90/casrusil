@@ -76,7 +76,7 @@ public class PreviredFileGenerator {
         set(f, 18, "0");                        // Tipo de línea
 
         // ---- AFP: cotizaciones obligatorias (campos 19-27) ----
-        set(f, 20, intPeso(payslip.getTaxableIncome()));   // Renta imponible AFP
+        set(f, 20, intPeso(base(payslip.getPensionTaxableBase(), payslip.getTaxableIncome()))); // Renta imponible AFP (topada a 90 UF)
         set(f, 21, intPeso(payslip.getAfpDiscount()));     // Cotización obligatoria AFP
 
         // ---- Reforma de Pensiones: Rentabilidad Protegida (nuevos campos) ----
@@ -88,14 +88,19 @@ public class PreviredFileGenerator {
         boolean isFonasa = employee.getHealthSystem() == null
                 || employee.getHealthSystem().toUpperCase().contains("FONASA");
         set(f, 30, isFonasa ? "07" : "");       // Código institución de salud (07 = Fonasa)
-        set(f, 31, intPeso(payslip.getTaxableIncome())); // Renta imponible salud
+        set(f, 31, intPeso(base(payslip.getPensionTaxableBase(), payslip.getTaxableIncome()))); // Renta imponible salud (topada a 90 UF)
         set(f, 33, intPeso(payslip.getHealthDiscount())); // Cotización pactada / 7% legal
 
         // ---- Seguro de Cesantía (AFC) ----
-        set(f, 46, intPeso(payslip.getTaxableIncome()));   // Renta imponible AFC
+        set(f, 46, intPeso(base(payslip.getUnemploymentTaxableBase(), payslip.getTaxableIncome()))); // Renta imponible AFC (topada a 135,2 UF)
         set(f, 47, intPeso(payslip.getUnemploymentInsurance())); // Aporte trabajador AFC
 
         return String.join(SEP, f);
+    }
+
+    /** Base topada calculada en la liquidación; liquidaciones antiguas sin ese dato usan el imponible. */
+    private static BigDecimal base(BigDecimal capped, BigDecimal fallback) {
+        return capped != null ? capped : fallback;
     }
 
     /** Asigna un valor a un campo usando numeración 1-based (como el layout de PreviRed). */

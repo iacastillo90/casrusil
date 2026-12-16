@@ -107,6 +107,12 @@ public class ChileanChartOfAccountsSeeder {
                                 "Provisión para vacaciones del personal");
                 createAccount(accountRepository, companyId, "210602", "Provisión Gratificaciones", AccountType.LIABILITY,
                                 "Gratificaciones por pagar");
+                createAccount(accountRepository, companyId, "2107", "Remuneraciones y Cotizaciones por Pagar",
+                                AccountType.LIABILITY, "Obligaciones con el personal y las instituciones previsionales");
+                createAccount(accountRepository, companyId, "210701", "Remuneraciones por Pagar", AccountType.LIABILITY,
+                                "Líquido a pagar a los trabajadores");
+                createAccount(accountRepository, companyId, "210702", "Cotizaciones Previsionales por Pagar",
+                                AccountType.LIABILITY, "AFP, salud y seguro de cesantía a pagar vía Previred");
 
                 // PATRIMONIO (Equity)
                 createAccount(accountRepository, companyId, "3", "PATRIMONIO", AccountType.EQUITY, "Patrimonio total");
@@ -160,6 +166,8 @@ public class ChileanChartOfAccountsSeeder {
                                 "Sueldos y salarios");
                 createAccount(accountRepository, companyId, "520101", "Sueldos", AccountType.EXPENSE,
                                 "Sueldos del personal");
+                createAccount(accountRepository, companyId, "520102", "Leyes Sociales", AccountType.EXPENSE,
+                                "Aportes del empleador: SIS, reforma previsional, seguro de cesantía y mutual");
                 createAccount(accountRepository, companyId, "5202", "Honorarios", AccountType.EXPENSE,
                                 "Honorarios profesionales");
                 createAccount(accountRepository, companyId, "5203", "Arriendos", AccountType.EXPENSE,
