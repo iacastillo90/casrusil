@@ -1,5 +1,6 @@
 package com.casrusil.siierpai.modules.ai_assistant.application.service;
 
+import com.casrusil.siierpai.shared.test.BaseIntegrationTest;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.store.embedding.EmbeddingStore;
@@ -13,9 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest
-@ActiveProfiles("dev")
-class EmbeddingModelIntegrationTest {
+@org.springframework.test.context.TestPropertySource(properties = "langchain4j.rag.enabled=true")
+class EmbeddingModelIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private EmbeddingModel embeddingModel;

@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @org.springframework.test.context.TestPropertySource(properties = "spring.main.allow-bean-definition-overriding=true")
-public class SsoIntegrationTest {
+public class SsoIntegrationTest extends com.casrusil.siierpai.shared.test.BaseIntegrationTest {
 
         @Autowired
         private MockMvc mockMvc;
@@ -88,7 +88,7 @@ public class SsoIntegrationTest {
                                 null,
                                 null);
 
-                mockMvc.perform(put("/api/v1/companies/me")
+                mockMvc.perform(put("/api/v1/company/profile")
                                 .header("Authorization", "Bearer " + token)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(updateRequest)))

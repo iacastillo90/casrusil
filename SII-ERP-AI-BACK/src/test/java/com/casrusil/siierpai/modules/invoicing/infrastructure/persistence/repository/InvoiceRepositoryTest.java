@@ -1,5 +1,6 @@
 package com.casrusil.siierpai.modules.invoicing.infrastructure.persistence.repository;
 
+import com.casrusil.siierpai.shared.test.BaseIntegrationTest;
 import com.casrusil.siierpai.modules.invoicing.domain.model.Invoice;
 import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceLine;
 import com.casrusil.siierpai.modules.invoicing.domain.model.InvoiceType;
@@ -18,10 +19,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
-@ActiveProfiles("test")
 @Transactional
-class InvoiceRepositoryTest {
+class InvoiceRepositoryTest extends BaseIntegrationTest {
 
     @Autowired
     private InvoiceRepository invoiceRepository;
