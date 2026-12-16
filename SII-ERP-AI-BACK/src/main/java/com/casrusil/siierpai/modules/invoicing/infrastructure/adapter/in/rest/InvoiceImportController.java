@@ -14,8 +14,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -87,7 +85,9 @@ public class InvoiceImportController {
         // Esto evita condiciones de carrera y asegura que el 100% de las facturas pasen
         // CRITICAL: Usa transacción independiente para que persistan incluso si falla
         // una factura
-        ensureCriticalAccountsExistIsolated(new CompanyId(companyId));
+        // El plan de cuentas completo (idempotente) garantiza las cuentas que usan los asientos automáticos.
+        com.casrusil.siierpai.modules.accounting.infrastructure.seed.ChileanChartOfAccountsSeeder
+                .seedAccountsForCompany(currentCompany, accountRepository);
 
         int successCount = 0;
         int errorCount = 0;
@@ -214,86 +214,13 @@ public class InvoiceImportController {
     public record ImportResult(int successCount, int errorCount, String message) {
     }
 
-    /**
-     * 🔥 CRITICAL FIX: Transacción INDEPENDIENTE para crear cuentas
-     * 
-     * REQUIRES_NEW = Crea una nueva transacción, independiente de la transacción
-     * padre.
-     * Si falla la creación de una factura después, esta transacción YA está
-     * confirmada.
-     * 
-     * saveAndFlush = Fuerza escritura inmediata a la base de datos (no solo en
-     * memoria).
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void ensureCriticalAccountsExistIsolated(CompanyId companyId) {
-        String[] criticalCodes = {
-                "4.1.01.001", // Ventas
-                "2.1.01.001", // Proveedores
-                "1.1.05.001", // Clientes Nacionales (ACTIVO) - CRÍTICO PARA VENTAS
-                "1.1.03.001", // Existencias
-                "1.1.03.999", // Existencias por Clasificar (CRÍTICA)
-                "1.1.08.001", // IVA Crédito
-                "2.1.04.001", // IVA Débito
-                "5.1.03.025", // Gastos Generales
-                "5.9.99.999" // Gastos por Clasificar
-        };
-
-        for (String code : criticalCodes) {
-            try {
-                if (accountRepository.findByCode(companyId, code).isEmpty()) {
-                    logger.info("⚡ [PRE-FLIGHT] Creando cuenta crítica faltante: {}", code);
-                    createDefaultAccountIsolated(companyId, code);
-                }
-            } catch (Exception e) {
-                logger.error("Error creando cuenta {}: {}", code, e.getMessage(), e);
-                // Continuar con las demás cuentas incluso si una falla
-            }
-        }
-    }
-
-    /**
-     * 🔥 CRITICAL FIX: Usa saveAndFlush para persistencia inmediata
-     * 
-     * Esto garantiza que la cuenta se escriba a la BD AHORA, no al final de la
-     * transacción.
-     */
-    private void createDefaultAccountIsolated(CompanyId companyId, String code) {
-        String name = switch (code) {
-            case "4.1.01.001" -> "Ventas Nacionales";
-            case "2.1.04.001" -> "IVA Débito Fiscal";
-            case "1.1.05.001" -> "Clientes Nacionales"; // <--- ESTO ES VITAL PARA VENTAS
-            case "2.1.01.001" -> "Proveedores Nacionales";
-            case "1.1.03.001" -> "Existencias";
-            case "1.1.03.999" -> "Existencias por Clasificar";
-            case "1.1.08.001" -> "IVA Crédito Fiscal";
-            case "5.1.03.025" -> "Gastos Generales";
-            case "5.9.99.999" -> "Gastos por Clasificar";
-            default -> "Cuenta Auto-Generada " + code;
-        };
-
-        com.casrusil.siierpai.modules.accounting.domain.model.AccountType type = code.startsWith("2")
-                ? com.casrusil.siierpai.modules.accounting.domain.model.AccountType.LIABILITY
-                : code.startsWith("1") ? com.casrusil.siierpai.modules.accounting.domain.model.AccountType.ASSET
-                        : code.startsWith("5")
-                                ? com.casrusil.siierpai.modules.accounting.domain.model.AccountType.EXPENSE
-                                : com.casrusil.siierpai.modules.accounting.domain.model.AccountType.REVENUE;
-
-        com.casrusil.siierpai.modules.accounting.domain.model.Account newAccount = new com.casrusil.siierpai.modules.accounting.domain.model.Account(
-                companyId, code, name, type, "Auto-generada por Importador (God Mode)");
-
-        // 🔥 CRITICAL: saveAndFlush en lugar de save
-        accountRepository.saveAndFlush(newAccount);
-        logger.info("✅ Cuenta {} creada y confirmada en BD", code);
-    }
 
     /**
      * 🧠 AUTO-ENROLLMENT: Registra al socio comercial automáticamente.
      * 
-     * REQUIRES_NEW = Transacción independiente para que el Partner persista
-     * incluso si falla la factura después.
+     * Se llama desde este mismo controlador, así que una anotación transaccional aquí no
+     * tendría efecto (el proxy de Spring no intercepta llamadas internas).
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void ensurePartnerExistsIsolated(CompanyId companyId, String rut, String name, boolean isSale) {
         if (rut == null || rut.isBlank() || "EMPRESA_PROPIA".equals(rut))
             return;

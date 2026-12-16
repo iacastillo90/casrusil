@@ -135,6 +135,7 @@ public class Invoice {
             String receiverRut,
             LocalDate date, BigDecimal netAmount, BigDecimal taxAmount, BigDecimal totalAmount,
             List<InvoiceLine> items) {
+        validateAmounts(netAmount, taxAmount, totalAmount, BigDecimal.ZERO);
         return new Invoice(UUID.randomUUID(), companyId, type, folio, issuerRut, receiverRut, null, date, date,
                 netAmount,
                 taxAmount, totalAmount, BigDecimal.ZERO, BigDecimal.ZERO, ORIGIN_SII, TransactionType.SALE,
@@ -148,6 +149,7 @@ public class Invoice {
             String receiverRut,
             LocalDate date, BigDecimal netAmount, BigDecimal taxAmount, BigDecimal totalAmount, String origin,
             TransactionType transactionType, List<InvoiceLine> items) {
+        validateAmounts(netAmount, taxAmount, totalAmount, BigDecimal.ZERO);
         return new Invoice(UUID.randomUUID(), companyId, type, folio, issuerRut, receiverRut, null, date, date,
                 netAmount,
                 taxAmount, totalAmount, BigDecimal.ZERO, BigDecimal.ZERO, origin, transactionType,
@@ -163,10 +165,42 @@ public class Invoice {
             BigDecimal fixedAssetAmount, BigDecimal commonUseVatAmount,
             String origin,
             TransactionType transactionType, List<InvoiceLine> items) {
+        validateAmounts(netAmount, taxAmount, totalAmount, fixedAssetAmount);
         return new Invoice(UUID.randomUUID(), companyId, type, folio, issuerRut, receiverRut, businessName, date, date,
                 netAmount,
                 taxAmount, totalAmount, fixedAssetAmount, commonUseVatAmount, origin, transactionType,
                 PaymentStatus.PENDING, items, "CLP");
+    }
+
+    /**
+     * Reglas de montos para documentos nuevos: ninguno negativo, el total cubre neto + IVA (la
+     * diferencia es monto exento o IVA no recuperable) y el activo fijo no supera el neto.
+     * Sin esto, un documento inconsistente generaba un asiento descuadrado que se descartaba en
+     * silencio y la factura quedaba sin contabilizar.
+     */
+    static void validateAmounts(BigDecimal net, BigDecimal tax, BigDecimal total, BigDecimal fixedAsset) {
+        if (net == null || tax == null || total == null) {
+            throw new IllegalArgumentException("Neto, IVA y total son obligatorios");
+        }
+        if (net.signum() < 0 || tax.signum() < 0 || total.signum() < 0
+                || (fixedAsset != null && fixedAsset.signum() < 0)) {
+            throw new IllegalArgumentException("Los montos de un documento no pueden ser negativos");
+        }
+        if (total.compareTo(net.add(tax)) < 0) {
+            throw new IllegalArgumentException(
+                    "El total (" + total + ") no puede ser menor que neto + IVA (" + net.add(tax) + ")");
+        }
+        if (fixedAsset != null && fixedAsset.compareTo(net) > 0) {
+            throw new IllegalArgumentException("El monto de activo fijo no puede superar el neto");
+        }
+    }
+
+    /** Monto exento o no recuperable: lo que el total tiene por sobre neto + IVA. */
+    public BigDecimal getExemptAmount() {
+        BigDecimal net = netAmount != null ? netAmount : BigDecimal.ZERO;
+        BigDecimal tax = taxAmount != null ? taxAmount : BigDecimal.ZERO;
+        BigDecimal total = totalAmount != null ? totalAmount : BigDecimal.ZERO;
+        return total.subtract(net).subtract(tax).max(BigDecimal.ZERO);
     }
 
     public UUID getId() {

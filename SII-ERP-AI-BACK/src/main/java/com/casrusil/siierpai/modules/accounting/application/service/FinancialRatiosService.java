@@ -62,8 +62,8 @@ public class FinancialRatiosService {
         // Activo Circulante: Todo lo que empieza con 1.1
         BigDecimal currentAssets = sumByPrefix(balances, "1.1");
 
-        // Existencias: Ajustado a 1.1.03 según tu Balance real
-        BigDecimal inventory = sumByPrefix(balances, "1.1.03");
+        // Existencias: grupo 1103 del plan de cuentas
+        BigDecimal inventory = sumByPrefix(balances, "1103");
 
         // Pasivo Circulante: Todo lo que empieza con 2.1 (convertir a positivo)
         BigDecimal currentLiabilities = sumByPrefix(balances, "2.1").abs();

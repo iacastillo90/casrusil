@@ -94,6 +94,11 @@ public class XaiManualTest {
             public void deleteByReferenceTypeAndPeriod(CompanyId companies, String referenceType,
                     java.time.LocalDate from, java.time.LocalDate to) {
             }
+
+            @Override
+            public boolean existsByReference(CompanyId companies, String referenceType, String referenceId) {
+                return false;
+            }
         };
 
         // Mock Anomaly Service

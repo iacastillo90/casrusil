@@ -1,5 +1,6 @@
 package com.casrusil.siierpai.modules.accounting.application.service;
 
+import com.casrusil.siierpai.modules.accounting.domain.model.AccountConstants;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntry;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntryLine;
 import com.casrusil.siierpai.modules.accounting.domain.model.FixedAsset;
@@ -22,8 +23,8 @@ public class DepreciationService {
     private final AccountingEntryService accountingEntryService;
 
     // Códigos de cuenta estándar chilenos
-    private static final String DEPRECIATION_EXPENSE_ACCOUNT = "520101"; // Gasto por Depreciación
-    private static final String ACCUMULATED_DEPRECIATION_ACCOUNT = "110901"; // Depreciación Acumulada
+    private static final String DEPRECIATION_EXPENSE_ACCOUNT = AccountConstants.DEPRECIACION_DEL_EJERCICIO; // antes 520101 = Sueldos
+    private static final String ACCUMULATED_DEPRECIATION_ACCOUNT = AccountConstants.DEPRECIACION_ACUMULADA;
 
     public DepreciationService(AccountingEntryService accountingEntryService) {
         this.accountingEntryService = accountingEntryService;

@@ -25,7 +25,7 @@ import java.util.List;
 public class PeriodClosingService {
 
     // Chilean Account Codes
-    private static final String UTILIDAD_EJERCICIO = "3302"; // Current period earnings
+    private static final String UTILIDAD_EJERCICIO = com.casrusil.siierpai.modules.accounting.domain.model.AccountConstants.UTILIDAD_DEL_EJERCICIO;
     private static final String REVENUE_PREFIX = "4"; // All revenue accounts start with 4
     private static final String EXPENSE_PREFIX = "5"; // All expense accounts start with 5
 
@@ -126,10 +126,10 @@ public class PeriodClosingService {
      * construir un asiento de cierre que salda cada cuenta individual.
      */
     private PeriodTotals computePeriodTotals(CompanyId companyId, YearMonth period) {
-        List<AccountingEntry> entries = accountingEntryRepository.findByCompanyId(companyId);
-
         LocalDate start = period.atDay(1);
         LocalDate end = period.atEndOfMonth();
+        List<AccountingEntry> entries = accountingEntryRepository.findByCompanyIdAndEntryDateBetween(companyId,
+                start, end);
 
         java.util.Map<String, BigDecimal> revenueByAccount = new java.util.TreeMap<>();
         java.util.Map<String, BigDecimal> expenseByAccount = new java.util.TreeMap<>();
@@ -141,10 +141,13 @@ public class PeriodClosingService {
             }
             for (AccountingEntryLine line : entry.getLines()) {
                 String accountCode = line.accountCode();
+                // Saldos netos: una nota de crédito (débito a ventas) o un reverso de gasto
+                // también cuentan. Antes solo se sumaban los créditos de ingresos y los débitos
+                // de gastos, y el resultado quedaba inflado.
                 if (accountCode.startsWith(REVENUE_PREFIX)) {
-                    revenueByAccount.merge(accountCode, line.credit(), BigDecimal::add);
+                    revenueByAccount.merge(accountCode, line.credit().subtract(line.debit()), BigDecimal::add);
                 } else if (accountCode.startsWith(EXPENSE_PREFIX)) {
-                    expenseByAccount.merge(accountCode, line.debit(), BigDecimal::add);
+                    expenseByAccount.merge(accountCode, line.debit().subtract(line.credit()), BigDecimal::add);
                 }
             }
         }
@@ -167,15 +170,19 @@ public class PeriodClosingService {
 
         // Saldar cada cuenta de ingresos (débito por su saldo acreedor).
         totals.revenueByAccount().forEach((account, balance) -> {
-            if (balance.signum() != 0) {
+            if (balance.signum() > 0) {
                 lines.add(AccountingEntryLine.debit(account, "Cierre de ingresos " + period, balance));
+            } else if (balance.signum() < 0) {
+                lines.add(AccountingEntryLine.credit(account, "Cierre de ingresos " + period, balance.abs()));
             }
         });
 
         // Saldar cada cuenta de gastos (crédito por su saldo deudor).
         totals.expenseByAccount().forEach((account, balance) -> {
-            if (balance.signum() != 0) {
+            if (balance.signum() > 0) {
                 lines.add(AccountingEntryLine.credit(account, "Cierre de gastos " + period, balance));
+            } else if (balance.signum() < 0) {
+                lines.add(AccountingEntryLine.debit(account, "Cierre de gastos " + period, balance.abs()));
             }
         });
 
@@ -191,8 +198,11 @@ public class PeriodClosingService {
             lines.add(AccountingEntryLine.debit(UTILIDAD_EJERCICIO, "Pérdida del Ejercicio " + period, profitLoss.abs()));
         }
 
+        // El asiento de cierre lleva la fecha del último día del período, no la del día en que
+        // se ejecuta el cierre (que suele caer en el mes siguiente).
         AccountingEntry closingEntry = new AccountingEntry(
                 companyId,
+                period.atEndOfMonth(),
                 "Closing Entry - " + period,
                 period.toString(),
                 "PERIOD_CLOSING",

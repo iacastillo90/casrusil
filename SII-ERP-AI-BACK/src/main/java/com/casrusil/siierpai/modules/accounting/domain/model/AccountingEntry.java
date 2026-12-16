@@ -65,12 +65,23 @@ public class AccountingEntry {
         validateDoubleEntry();
     }
 
-    // Constructor for creation with specific date OR reconstruction
+    // Constructor para crear un asiento con fecha específica
     public AccountingEntry(CompanyId companyId, java.time.LocalDate entryDate, String description, String referenceId,
             String referenceType, String taxPayerId, String taxPayerName, String documentType, String documentNumber,
             String status,
             List<AccountingEntryLine> lines, EntryType type) {
-        this.id = UUID.randomUUID();
+        this(UUID.randomUUID(), companyId, entryDate, description, referenceId, referenceType, taxPayerId,
+                taxPayerName, documentType, documentNumber, status, lines, type);
+    }
+
+    /**
+     * Reconstrucción desde persistencia conservando el id. Antes el adaptador generaba un id
+     * nuevo al leer, y volver a guardar un asiento leído lo duplicaba.
+     */
+    public AccountingEntry(UUID id, CompanyId companyId, java.time.LocalDate entryDate, String description,
+            String referenceId, String referenceType, String taxPayerId, String taxPayerName, String documentType,
+            String documentNumber, String status, List<AccountingEntryLine> lines, EntryType type) {
+        this.id = java.util.Objects.requireNonNull(id, "id");
         this.companyId = companyId;
         this.entryDate = entryDate;
         this.description = description;

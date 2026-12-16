@@ -34,8 +34,10 @@ public enum InvoiceType {
     FACTURA_ELECTRONICA(33, "Factura Electrónica"),
     /** Factura No Afecta o Exenta Electrónica (34) */
     FACTURA_NO_AFECTA_O_EXENTA_ELECTRONICA(34, "Factura Exenta"),
-    /** Boleta Electrónica (58) */
-    BOLETA_ELECTRONICA(58, "Boleta Electrónica"),
+    /** Boleta Electrónica (39). Antes figuraba con el código 58, que el SII no usa para boletas. */
+    BOLETA_ELECTRONICA(39, "Boleta Electrónica"),
+    /** Boleta No Afecta o Exenta Electrónica (41) */
+    BOLETA_EXENTA_ELECTRONICA(41, "Boleta Exenta Electrónica"),
     /** Liquidación Factura Electrónica (43) */
     LIQUIDACION_FACTURA_ELECTRONICA(43, "Liquidación Factura"),
     /** Factura de Compra Electrónica (46) */
@@ -53,6 +55,9 @@ public enum InvoiceType {
     /** Nota de Crédito de Exportación Electrónica (112) */
     NOTA_CREDITO_EXPORTACION_ELECTRONICA(112, "Nota Crédito Exp.");
 
+    /** Código con que se guardaban las boletas antes de corregirlo a 39. */
+    private static final int LEGACY_BOLETA_CODE = 58;
+
     private final int code;
     private final String description;
 
@@ -69,6 +74,11 @@ public enum InvoiceType {
         return description;
     }
 
+    /** Las notas de crédito anulan o rebajan un documento: su asiento va en sentido inverso. */
+    public boolean isCreditNote() {
+        return this == NOTA_CREDITO_ELECTRONICA || this == NOTA_CREDITO_EXPORTACION_ELECTRONICA;
+    }
+
     /**
      * Obtiene el tipo de factura a partir de su código numérico.
      *
@@ -77,6 +87,10 @@ public enum InvoiceType {
      * @throws IllegalArgumentException si el código no es válido.
      */
     public static InvoiceType fromCode(int code) {
+        if (code == LEGACY_BOLETA_CODE) {
+            // Filas guardadas antes de corregir el código de la boleta.
+            return BOLETA_ELECTRONICA;
+        }
         for (InvoiceType type : values()) {
             if (type.code == code) {
                 return type;

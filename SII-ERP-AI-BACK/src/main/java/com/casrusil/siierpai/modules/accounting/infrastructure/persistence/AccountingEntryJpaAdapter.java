@@ -43,11 +43,18 @@ public class AccountingEntryJpaAdapter implements AccountingEntryRepository {
                 jpaRepository.save(entity);
         }
 
+        /** Todas las fechas contables se interpretan en hora de Chile, al guardar y al consultar. */
+        private static final ZoneId CHILE_ZONE = ZoneId.of("America/Santiago");
+
+        @Override
+        public boolean existsByReference(CompanyId companyId, String referenceType, String referenceId) {
+                return jpaRepository.existsByCompanyIdAndReferenceTypeAndReferenceId(companyId.value(), referenceType,
+                                referenceId);
+        }
+
         @Override
         public List<AccountingEntry> findByCompanyId(CompanyId companyId) {
-                return jpaRepository.findByCompanyId(companyId.value()).stream()
-                                .map(this::toDomain)
-                                .collect(Collectors.toList());
+                return toDomain(companyId, jpaRepository.findByCompanyId(companyId.value()));
         }
 
         @Override
@@ -55,26 +62,20 @@ public class AccountingEntryJpaAdapter implements AccountingEntryRepository {
                         CompanyId companyId,
                         java.time.LocalDate from,
                         java.time.LocalDate to) {
-                // Convert LocalDate to Instant for JPA query
-                java.time.ZoneId chileZone = java.time.ZoneId.of("America/Santiago");
-                java.time.Instant startDate = from.atStartOfDay(chileZone).toInstant();
-                java.time.Instant endDate = to.atTime(java.time.LocalTime.MAX).atZone(chileZone).toInstant();
+                java.time.Instant startDate = from.atStartOfDay(CHILE_ZONE).toInstant();
+                java.time.Instant endDate = to.atTime(java.time.LocalTime.MAX).atZone(CHILE_ZONE).toInstant();
 
-                return jpaRepository.findByCompanyIdAndOccurredOnBetween(
+                return toDomain(companyId, jpaRepository.findByCompanyIdAndOccurredOnBetween(
                                 companyId.value(),
                                 startDate,
-                                endDate)
-                                .stream()
-                                .map(this::toDomain)
-                                .collect(Collectors.toList());
+                                endDate));
         }
 
         @Override
         public List<com.casrusil.siierpai.modules.accounting.domain.model.AccountMovement> findMovementsByAccount(
                         CompanyId companyId, String accountCode, java.time.LocalDate from, java.time.LocalDate to) {
-                java.time.Instant startDate = from.atStartOfDay(ZoneId.systemDefault()).toInstant();
-                java.time.Instant endDate = to.atTime(java.time.LocalTime.MAX).atZone(ZoneId.systemDefault())
-                                .toInstant();
+                java.time.Instant startDate = from.atStartOfDay(CHILE_ZONE).toInstant();
+                java.time.Instant endDate = to.atTime(java.time.LocalTime.MAX).atZone(CHILE_ZONE).toInstant();
 
                 return jpaRepository.findMovementsByAccount(companyId.value(), accountCode, startDate, endDate);
         }
@@ -89,8 +90,7 @@ public class AccountingEntryJpaAdapter implements AccountingEntryRepository {
 
                 // Convert LocalDate (Domain) to Instant (Entity)
                 // We use start of day at Chile zone to ensure correct date persistence
-                java.time.ZoneId chileZone = java.time.ZoneId.of("America/Santiago");
-                java.time.Instant occurredOn = entry.getEntryDate().atStartOfDay(chileZone).toInstant();
+                java.time.Instant occurredOn = entry.getEntryDate().atStartOfDay(CHILE_ZONE).toInstant();
 
                 return new AccountingEntryEntity(
                                 entry.getId(),
@@ -108,28 +108,35 @@ public class AccountingEntryJpaAdapter implements AccountingEntryRepository {
                                 entry.getType());
         }
 
-        private AccountingEntry toDomain(AccountingEntryEntity entity) {
+        /**
+         * Convierte una lista de entidades cargando los nombres de cuenta una sola vez por empresa
+         * (antes se hacía una consulta por cada línea de cada asiento).
+         */
+        private List<AccountingEntry> toDomain(CompanyId companyId, List<AccountingEntryEntity> entities) {
+                if (entities.isEmpty()) {
+                        return List.of();
+                }
+                java.util.Map<String, String> namesByCode = accountRepository.findAll(companyId).stream()
+                                .collect(Collectors.toMap(
+                                                com.casrusil.siierpai.modules.accounting.domain.model.Account::getCode,
+                                                com.casrusil.siierpai.modules.accounting.domain.model.Account::getName,
+                                                (a, b) -> a));
+                return entities.stream().map(e -> toDomain(e, namesByCode)).collect(Collectors.toList());
+        }
+
+        private AccountingEntry toDomain(AccountingEntryEntity entity, java.util.Map<String, String> namesByCode) {
                 List<AccountingEntryLine> lines = entity.getLines().stream()
-                                .map(line -> {
-                                        String accountName = accountRepository
-                                                        .findByCode(new CompanyId(entity.getCompanyId()),
-                                                                        line.getAccountCode())
-                                                        .map(com.casrusil.siierpai.modules.accounting.domain.model.Account::getName)
-                                                        .orElse("Unknown");
-                                        return new AccountingEntryLine(
-                                                        line.getAccountCode(),
-                                                        accountName,
-                                                        line.getDebit(),
-                                                        line.getCredit());
-                                })
+                                .map(line -> new AccountingEntryLine(
+                                                line.getAccountCode(),
+                                                namesByCode.getOrDefault(line.getAccountCode(), "Unknown"),
+                                                line.getDebit(),
+                                                line.getCredit()))
                                 .collect(Collectors.toList());
 
-                // Convert Instant (Entity) to LocalDate (Domain)
-                java.time.ZoneId chileZone = java.time.ZoneId.of("America/Santiago");
-                java.time.LocalDate entryDate = java.time.LocalDate.ofInstant(entity.getOccurredOn(),
-                                chileZone);
+                java.time.LocalDate entryDate = java.time.LocalDate.ofInstant(entity.getOccurredOn(), CHILE_ZONE);
 
                 return new AccountingEntry(
+                                entity.getId(),
                                 new CompanyId(entity.getCompanyId()),
                                 entryDate,
                                 entity.getDescription(),
@@ -164,10 +171,8 @@ public class AccountingEntryJpaAdapter implements AccountingEntryRepository {
         @Override
         public void deleteByReferenceTypeAndPeriod(CompanyId companyId, String referenceType, java.time.LocalDate from,
                         java.time.LocalDate to) {
-                java.time.ZoneId zone = java.time.ZoneId.systemDefault();
-                java.time.Instant startDate = from.atStartOfDay(zone).toInstant();
-                // End of day
-                java.time.Instant endDate = to.atTime(java.time.LocalTime.MAX).atZone(zone).toInstant();
+                java.time.Instant startDate = from.atStartOfDay(CHILE_ZONE).toInstant();
+                java.time.Instant endDate = to.atTime(java.time.LocalTime.MAX).atZone(CHILE_ZONE).toInstant();
 
                 jpaRepository.deleteByCompanyIdAndReferenceTypeAndOccurredOnBetween(
                                 companyId.value(),

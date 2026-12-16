@@ -33,6 +33,25 @@ class AccountingEntryServiceTest {
         @Mock
         private AccountRepository accountRepository;
 
+        @Mock
+        private com.casrusil.siierpai.modules.accounting.domain.port.out.ClosedPeriodRepository closedPeriodRepository;
+
+        @Test
+        void recordEntry_ShouldReject_WhenPeriodIsClosed() {
+                CompanyId companyId = CompanyId.random();
+                java.time.LocalDate date = java.time.LocalDate.of(2025, 3, 15);
+                AccountingEntry entry = new AccountingEntry(companyId, date, "GLOSS", "REF-9", "MANUAL", null, null,
+                                null, null, "POSTED",
+                                List.of(AccountingEntryLine.debit("110101", "Caja", new BigDecimal("100")),
+                                                AccountingEntryLine.credit("410101", "Ventas", new BigDecimal("100"))),
+                                EntryType.NORMAL);
+                when(closedPeriodRepository.exists(companyId, java.time.YearMonth.of(2025, 3))).thenReturn(true);
+
+                org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                                () -> accountingEntryService.recordEntry(entry));
+                verify(accountingEntryRepository, never()).save(any());
+        }
+
         @Test
         void recordEntry_ShouldSaveEntry_WhenEntryIsValid() {
                 // Given

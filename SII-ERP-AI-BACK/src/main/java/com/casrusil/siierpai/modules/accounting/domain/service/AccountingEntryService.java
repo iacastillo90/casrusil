@@ -28,11 +28,14 @@ public class AccountingEntryService {
 
     private final AccountingEntryRepository accountingEntryRepository;
     private final AccountRepository accountRepository;
+    private final com.casrusil.siierpai.modules.accounting.domain.port.out.ClosedPeriodRepository closedPeriodRepository;
 
     public AccountingEntryService(AccountingEntryRepository accountingEntryRepository,
-            AccountRepository accountRepository) {
+            AccountRepository accountRepository,
+            com.casrusil.siierpai.modules.accounting.domain.port.out.ClosedPeriodRepository closedPeriodRepository) {
         this.accountingEntryRepository = accountingEntryRepository;
         this.accountRepository = accountRepository;
+        this.closedPeriodRepository = closedPeriodRepository;
     }
 
     /**
@@ -46,6 +49,14 @@ public class AccountingEntryService {
     public void recordEntry(AccountingEntry entry) {
         // The AccountingEntry constructor already validates the double-entry principle
         // (balanced debits/credits)
+
+        // Un período cerrado no admite asientos nuevos, venga de donde venga (facturas, DMS,
+        // remuneraciones, tesorería...). Antes el cierre solo se consultaba y no se aplicaba.
+        java.time.YearMonth period = java.time.YearMonth.from(entry.getEntryDate());
+        if (closedPeriodRepository.exists(entry.getCompanyId(), period)) {
+            throw new IllegalStateException("El período contable " + period
+                    + " está cerrado: no se pueden registrar asientos con esa fecha.");
+        }
 
         // Validate that all accounts exist and are active
         validateAccounts(entry);

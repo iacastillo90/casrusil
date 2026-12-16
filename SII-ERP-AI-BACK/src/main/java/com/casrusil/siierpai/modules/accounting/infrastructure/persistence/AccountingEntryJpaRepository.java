@@ -14,6 +14,8 @@ import java.time.Instant;
 public interface AccountingEntryJpaRepository extends JpaRepository<AccountingEntryEntity, UUID> {
     List<AccountingEntryEntity> findByCompanyId(UUID companyId);
 
+    boolean existsByCompanyIdAndReferenceTypeAndReferenceId(UUID companyId, String referenceType, String referenceId);
+
     /**
      * 🚀 FERRARI ENGINE: Encuentra asientos en un período específico.
      * 

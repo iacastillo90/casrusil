@@ -36,9 +36,9 @@ class InvoiceRepositoryTest extends BaseIntegrationTest {
                 "76123456-7",
                 "76987654-3",
                 LocalDate.now(),
-                new BigDecimal("1190"),
-                new BigDecimal("1000"),
-                new BigDecimal("190"),
+                new BigDecimal("1000"), // neto
+                new BigDecimal("190"), // IVA
+                new BigDecimal("1190"), // total
                 List.of(new InvoiceLine(1, "Item 1", "C1", BigDecimal.ONE, new BigDecimal("1000"),
                         new BigDecimal("1000"), "UN")));
 

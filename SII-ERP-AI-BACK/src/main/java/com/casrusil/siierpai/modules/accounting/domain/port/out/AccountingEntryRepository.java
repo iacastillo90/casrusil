@@ -37,6 +37,12 @@ public interface AccountingEntryRepository {
         void save(AccountingEntry entry);
 
         /**
+         * Indica si ya existe un asiento para el documento de origen (idempotencia de los
+         * asientos automáticos, por ejemplo al reprocesar un evento de factura).
+         */
+        boolean existsByReference(CompanyId companyId, String referenceType, String referenceId);
+
+        /**
          * Lista todos los asientos de una empresa.
          * 
          * @param companyId ID de la empresa

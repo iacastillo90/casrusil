@@ -1,7 +1,6 @@
 package com.casrusil.siierpai.modules.accounting.application.listener;
 
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountConstants;
-import com.casrusil.siierpai.modules.accounting.domain.model.AccountConstants;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntry;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import com.casrusil.siierpai.modules.accounting.domain.model.EntryType;
@@ -32,10 +31,10 @@ import java.util.UUID;
  * 3. Session Completed: Reconoce ingreso y registra costo de energía
  * 
  * Asiento típico al completar sesión:
- * DR: Clientes Carga (1.1.05.002) - Total a cobrar
- * CR: Ingresos por Carga (4.1.02.001) - Reconocimiento de ingreso
- * DR: Costo de Energía (5.1.02.001) - Costo de la energía consumida
- * CR: Proveedores Energía (2.1.02.001) - Deuda con proveedor eléctrico
+ * DR: Clientes Carga (110502) - Total a cobrar
+ * CR: Ingresos por Carga (410103) - Reconocimiento de ingreso
+ * DR: Costo de Energía (510201) - Costo de la energía consumida
+ * CR: Proveedores Energía (210102) - Deuda con proveedor eléctrico
  */
 @Component
 public class ChargingEventListener {
@@ -47,13 +46,13 @@ public class ChargingEventListener {
         private final com.casrusil.siierpai.modules.accounting.infrastructure.persistence.repository.FailedChargingEventJpaRepository failedChargingEventRepository;
 
         // Configuración desde application.properties
-        @Value("${ocpp.integration.accounting.revenue-account:4.1.02.001}")
+        @Value("${ocpp.integration.accounting.revenue-account:410103}")
         private String revenueAccount;
 
-        @Value("${ocpp.integration.accounting.receivables-account:1.1.05.002}")
+        @Value("${ocpp.integration.accounting.receivables-account:110502}")
         private String receivablesAccount;
 
-        @Value("${ocpp.integration.accounting.energy-cost-account:5.1.02.001}")
+        @Value("${ocpp.integration.accounting.energy-cost-account:510201}")
         private String energyCostAccount;
 
         // Precio por kWh (fallback si no hay pricing dinámico)

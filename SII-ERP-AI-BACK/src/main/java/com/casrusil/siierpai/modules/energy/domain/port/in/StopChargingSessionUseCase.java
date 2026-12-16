@@ -33,10 +33,10 @@ import java.math.BigDecimal;
  * de un asiento contable balanceado en el módulo de contabilidad:
  * 
  * <pre>
- * DEBE:  Clientes Carga (1.1.05.002)      - Total a cobrar
- * HABER: Ingresos por Carga (4.1.02.001)  - Reconocimiento de ingreso
- * DEBE:  Costo de Energía (5.1.02.001)    - Costo de la energía consumida
- * HABER: Proveedores Energía (2.1.02.001) - Deuda con proveedor eléctrico
+ * DEBE:  Clientes Carga (110502)      - Total a cobrar
+ * HABER: Ingresos por Carga (410103)  - Reconocimiento de ingreso
+ * DEBE:  Costo de Energía (510201)    - Costo de la energía consumida
+ * HABER: Proveedores Energía (210102) - Deuda con proveedor eléctrico
  * </pre>
  * 
  * <p>

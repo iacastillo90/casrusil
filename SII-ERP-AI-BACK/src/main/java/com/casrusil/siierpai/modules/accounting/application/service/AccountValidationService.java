@@ -26,9 +26,9 @@ public class AccountValidationService {
 
     // Cuentas que requieren documentación especial
     private static final Set<String> SPECIAL_ACCOUNTS = Set.of(
-            "2104", // Provisiones
-            "210402", // Provisión Vacaciones
-            "210403" // Provisión Gratificaciones
+            "2106", // Provisiones
+            "210601", // Provisión Vacaciones
+            "210602" // Provisión Gratificaciones
     );
 
     // Cuentas que no deben tener saldo negativo

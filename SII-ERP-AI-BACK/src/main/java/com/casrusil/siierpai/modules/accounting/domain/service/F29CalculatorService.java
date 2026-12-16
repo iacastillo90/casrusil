@@ -1,5 +1,6 @@
 package com.casrusil.siierpai.modules.accounting.domain.service;
 
+import com.casrusil.siierpai.modules.accounting.domain.model.AccountConstants;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntry;
 import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntryLine;
 import com.casrusil.siierpai.modules.accounting.domain.model.F29Report;
@@ -30,11 +31,11 @@ import java.math.RoundingMode;
 public class F29CalculatorService {
 
     // Chilean Account Codes (from ChileanChartOfAccountsSeeder)
-    private static final String IVA_DEBITO_FISCAL = "210401"; // VAT collected on sales
-    private static final String IVA_CREDITO_FISCAL = "110801"; // VAT paid on purchases
-    private static final String VENTAS_NACIONALES = "410101"; // Taxable sales
-    private static final String VENTAS_EXENTAS = "410102"; // Exempt sales
-    private static final String COSTO_VENTAS = "510101"; // Cost of sales (matches Listener)
+    private static final String IVA_DEBITO_FISCAL = AccountConstants.IVA_DEBITO; // VAT collected on sales
+    private static final String IVA_CREDITO_FISCAL = AccountConstants.IVA_CREDITO; // VAT paid on purchases
+    private static final String VENTAS_NACIONALES = AccountConstants.VENTAS_NACIONALES; // Taxable sales
+    private static final String VENTAS_EXENTAS = AccountConstants.VENTAS_EXENTAS; // Exempt sales
+    private static final String COSTO_VENTAS = AccountConstants.COSTO_VENTAS; // Cost of sales (matches Listener)
 
     private final AccountingEntryRepository accountingEntryRepository;
     private final FeeReceiptRepository feeReceiptRepository;
@@ -82,6 +83,11 @@ public class F29CalculatorService {
 
             // Filter by period
             if (entryDate.isBefore(start) || entryDate.isAfter(end)) {
+                continue;
+            }
+            // El asiento de cierre salda las cuentas de resultado: no es una venta ni una compra,
+            // y si se contara dejaría en cero las ventas del mes cerrado.
+            if (entry.getType() == com.casrusil.siierpai.modules.accounting.domain.model.EntryType.CLOSING) {
                 continue;
             }
             String evidence = String.format("Date: %s | Desc: %s | Ref: %s %s | ID: %s",

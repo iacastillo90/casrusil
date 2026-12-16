@@ -34,7 +34,7 @@ public class CashManagementService {
 
     private void createAccountingEntry(CashTransaction transaction) {
         List<AccountingEntryLine> lines = new ArrayList<>();
-        String cashAccount = "110101"; // Caja
+        String cashAccount = com.casrusil.siierpai.modules.accounting.domain.model.AccountConstants.CAJA;
 
         BigDecimal convertedAmount = transaction.getAmount().multiply(transaction.getExchangeRate());
 
@@ -69,13 +69,11 @@ public class CashManagementService {
     }
 
     private String determineAccountFromCategory(String category, boolean isExpense) {
-        // Simple mapping logic
-        if ("SALES".equalsIgnoreCase(category))
-            return "310101"; // Ventas
-        if ("OFFICE_SUPPLIES".equalsIgnoreCase(category))
-            return "510102"; // Gastos de Oficina
-        if ("SERVICES".equalsIgnoreCase(category))
-            return "510103"; // Servicios
-        return isExpense ? "510199" : "310199"; // Other Expense / Other Revenue
+        // Movimientos de caja sin documento tributario: ingresos a "Otros Ingresos" y egresos a
+        // "Gastos Generales". Antes un ingreso "SALES" se abonaba a Capital Pagado (310101) y el
+        // resto iba a cuentas que no existen en el plan.
+        return isExpense
+                ? com.casrusil.siierpai.modules.accounting.domain.model.AccountConstants.GASTOS_GENERALES
+                : com.casrusil.siierpai.modules.accounting.domain.model.AccountConstants.OTROS_INGRESOS;
     }
 }

@@ -50,14 +50,36 @@ public class ChileanChartOfAccountsSeeder {
                 createAccount(accountRepository, companyId, "1102", "Banco", AccountType.ASSET, "Cuentas bancarias");
                 createAccount(accountRepository, companyId, "110201", "Banco Cuenta Corriente", AccountType.ASSET,
                                 "Cuenta corriente bancaria");
+                createAccount(accountRepository, companyId, "1103", "Existencias", AccountType.ASSET,
+                                "Inventarios");
+                createAccount(accountRepository, companyId, "110301", "Mercaderías", AccountType.ASSET,
+                                "Mercaderías para la venta");
+                createAccount(accountRepository, companyId, "110302", "Materias Primas", AccountType.ASSET,
+                                "Materias primas");
+                createAccount(accountRepository, companyId, "110303", "Productos Terminados", AccountType.ASSET,
+                                "Productos terminados");
+                createAccount(accountRepository, companyId, "110399", "Existencias por Clasificar", AccountType.ASSET,
+                                "Compras pendientes de clasificar");
                 createAccount(accountRepository, companyId, "1105", "Clientes", AccountType.ASSET,
                                 "Cuentas por cobrar a clientes");
                 createAccount(accountRepository, companyId, "110501", "Clientes Nacionales", AccountType.ASSET,
                                 "Cuentas por cobrar clientes nacionales");
+                createAccount(accountRepository, companyId, "110502", "Clientes Carga Eléctrica", AccountType.ASSET,
+                                "Cuentas por cobrar de sesiones de carga");
                 createAccount(accountRepository, companyId, "1108", "IVA Crédito Fiscal", AccountType.ASSET,
                                 "IVA por recuperar");
                 createAccount(accountRepository, companyId, "110801", "IVA Crédito Fiscal del Mes", AccountType.ASSET,
                                 "IVA crédito fiscal del período");
+                createAccount(accountRepository, companyId, "12", "ACTIVO FIJO", AccountType.ASSET,
+                                "Propiedades, plantas y equipos");
+                createAccount(accountRepository, companyId, "1201", "Maquinarias y Equipos", AccountType.ASSET,
+                                "Bienes del activo fijo");
+                createAccount(accountRepository, companyId, "120101", "Maquinarias y Equipos", AccountType.ASSET,
+                                "Maquinarias, equipos, muebles y vehículos");
+                createAccount(accountRepository, companyId, "1209", "Depreciación Acumulada", AccountType.ASSET,
+                                "Cuenta complementaria del activo fijo");
+                createAccount(accountRepository, companyId, "120901", "Depreciación Acumulada Activo Fijo", AccountType.ASSET,
+                                "Depreciación acumulada (saldo acreedor)");
 
                 // PASIVOS (Liabilities)
                 createAccount(accountRepository, companyId, "2", "PASIVO", AccountType.LIABILITY, "Pasivos totales");
@@ -67,6 +89,8 @@ public class ChileanChartOfAccountsSeeder {
                                 "Cuentas por pagar a proveedores");
                 createAccount(accountRepository, companyId, "210101", "Proveedores Nacionales", AccountType.LIABILITY,
                                 "Cuentas por pagar proveedores nacionales");
+                createAccount(accountRepository, companyId, "210102", "Proveedores de Energía", AccountType.LIABILITY,
+                                "Deuda con el proveedor eléctrico");
                 createAccount(accountRepository, companyId, "2104", "IVA Débito Fiscal", AccountType.LIABILITY,
                                 "IVA por pagar");
                 createAccount(accountRepository, companyId, "210401", "IVA Débito Fiscal del Mes",
@@ -81,6 +105,8 @@ public class ChileanChartOfAccountsSeeder {
                                 "Provisiones diversas");
                 createAccount(accountRepository, companyId, "210601", "Provisión Vacaciones", AccountType.LIABILITY,
                                 "Provisión para vacaciones del personal");
+                createAccount(accountRepository, companyId, "210602", "Provisión Gratificaciones", AccountType.LIABILITY,
+                                "Gratificaciones por pagar");
 
                 // PATRIMONIO (Equity)
                 createAccount(accountRepository, companyId, "3", "PATRIMONIO", AccountType.EQUITY, "Patrimonio total");
@@ -106,10 +132,14 @@ public class ChileanChartOfAccountsSeeder {
                                 "Ventas en el mercado nacional");
                 createAccount(accountRepository, companyId, "410102", "Ventas Exentas", AccountType.REVENUE,
                                 "Ventas exentas de IVA");
+                createAccount(accountRepository, companyId, "410103", "Ingresos por Carga Eléctrica", AccountType.REVENUE,
+                                "Venta de energía en electrolineras");
                 createAccount(accountRepository, companyId, "42", "INGRESOS NO OPERACIONALES", AccountType.REVENUE,
                                 "Otros ingresos");
                 createAccount(accountRepository, companyId, "4201", "Otros Ingresos", AccountType.REVENUE,
                                 "Ingresos diversos");
+                createAccount(accountRepository, companyId, "420101", "Otros Ingresos", AccountType.REVENUE,
+                                "Ingresos no operacionales");
 
                 // EGRESOS/COSTOS (Expenses)
                 createAccount(accountRepository, companyId, "5", "COSTOS Y GASTOS", AccountType.EXPENSE,
@@ -120,6 +150,10 @@ public class ChileanChartOfAccountsSeeder {
                                 "Costo directo de ventas");
                 createAccount(accountRepository, companyId, "510101", "Costo de Ventas General", AccountType.EXPENSE,
                                 "Costo de ventas general");
+                createAccount(accountRepository, companyId, "5102", "Costo de Energía", AccountType.EXPENSE,
+                                "Costo de la energía vendida");
+                createAccount(accountRepository, companyId, "510201", "Costo de Energía", AccountType.EXPENSE,
+                                "Energía comprada para reventa");
                 createAccount(accountRepository, companyId, "52", "GASTOS DE ADMINISTRACIÓN", AccountType.EXPENSE,
                                 "Gastos administrativos");
                 createAccount(accountRepository, companyId, "5201", "Remuneraciones", AccountType.EXPENSE,
@@ -137,12 +171,26 @@ public class ChileanChartOfAccountsSeeder {
                 createAccount(accountRepository, companyId, "520402", "Agua", AccountType.EXPENSE, "Consumo de agua");
                 createAccount(accountRepository, companyId, "520403", "Teléfono e Internet", AccountType.EXPENSE,
                                 "Servicios de comunicación");
+                createAccount(accountRepository, companyId, "5205", "Depreciación", AccountType.EXPENSE,
+                                "Depreciación del activo fijo");
+                createAccount(accountRepository, companyId, "520501", "Depreciación del Ejercicio", AccountType.EXPENSE,
+                                "Gasto por depreciación");
+                createAccount(accountRepository, companyId, "5209", "Otros Gastos de Administración", AccountType.EXPENSE,
+                                "Gastos generales");
+                createAccount(accountRepository, companyId, "520901", "Gastos Generales", AccountType.EXPENSE,
+                                "Arriendos, servicios y otros gastos");
                 createAccount(accountRepository, companyId, "53", "GASTOS DE VENTAS", AccountType.EXPENSE,
                                 "Gastos relacionados con ventas");
                 createAccount(accountRepository, companyId, "5301", "Publicidad", AccountType.EXPENSE,
                                 "Gastos de marketing y publicidad");
                 createAccount(accountRepository, companyId, "5302", "Comisiones de Venta", AccountType.EXPENSE,
                                 "Comisiones a vendedores");
+                createAccount(accountRepository, companyId, "59", "GASTOS POR CLASIFICAR", AccountType.EXPENSE,
+                                "Cuentas transitorias");
+                createAccount(accountRepository, companyId, "5999", "Gastos por Clasificar", AccountType.EXPENSE,
+                                "Gastos pendientes de clasificar");
+                createAccount(accountRepository, companyId, "599999", "Gastos por Clasificar", AccountType.EXPENSE,
+                                "Gastos pendientes de clasificar");
 
                 log.info("Chilean Chart of Accounts seeded successfully for company: {}", companyId.value());
         }
