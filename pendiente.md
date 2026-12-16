@@ -325,7 +325,7 @@ Se ha documentado como `// TODO: Obtener companyId desde estación → contrato 
 ### Para ejecutar en ambientes existentes
 1. Respaldar la base y correr `SII-ERP-AI-BACK/scripts/migraciones/2026-12-plan-de-cuentas-6-digitos.sql` (convierte códigos con puntos y boletas 58 → 39). Al arrancar, la app agrega las cuentas nuevas que falten a cada empresa.
 2. Definir `JWT_SECRET` (`openssl rand -hex 64`) y `APP_PLATFORM_ADMIN_COMPANY_IDS` en cada ambiente.
-3. Staging pasó de `ddl-auto=update` a `validate`: correr el `schema.sql` actualizado antes de desplegar.
+3. Staging pasó de `ddl-auto=update` a `validate`. Desde la fase 4 el esquema lo aplica Flyway al arrancar (`db/migration/V1__esquema_base.sql`, ex `schema.sql`); ver `SII-ERP-AI-BACK/scripts/migraciones/README.md`.
 
 ### Decisiones pendientes (negocio / contador)
 - **IVA de uso común:** hoy la proporcionalidad se aplica a todo el crédito fiscal; por ley corresponde solo al IVA de uso común (el campo `commonUseVatAmount` existe pero no se usa en el F29).
@@ -334,5 +334,5 @@ Se ha documentado como `// TODO: Obtener companyId desde estación → contrato 
 - **Reclasificación histórica:** movimientos de tesorería registrados contra Capital y depreciaciones contra Sueldos antes de esta rama no se corrigen solos.
 - **Módulo de energía:** el evento de carga sigue sin empresa dueña (ver limitación conocida).
 - **Liquidaciones:** falta vincular usuario ↔ empleado para que cada persona vea solo las suyas.
-- **Migraciones:** adoptar Flyway en vez de `schema.sql` idempotente.
+- **Migraciones:** ~~adoptar Flyway en vez de `schema.sql` idempotente~~ hecho en la fase 4 (línea base 0 + V1 idempotente).
 - **Front:** el modal de invitación usa el rol `VIEWER`, que el backend no tiene; la importación de CSV y de boletas de honorarios está comentada.

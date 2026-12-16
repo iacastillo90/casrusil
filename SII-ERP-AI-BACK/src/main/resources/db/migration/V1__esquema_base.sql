@@ -1,3 +1,16 @@
+-- =====================================================================================
+-- V1: esquema base de casrusil (línea base de Flyway, diciembre 2026).
+--
+-- Es el antiguo schema.sql, idempotente: todo usa IF NOT EXISTS o bloques DO que ignoran
+-- lo que ya existe. Por eso sirve para las dos situaciones:
+--   * Base vacía: Flyway lo ejecuta y crea todo.
+--   * Base existente sin historial de Flyway (el VPS): con baseline-on-migrate y
+--     baseline-version=0, Flyway marca la línea base en 0 y ejecuta este V1, que solo
+--     agrega lo que falte (columnas y tablas de las fases de diciembre).
+--
+-- NO EDITAR una vez desplegado: Flyway guarda su checksum. Cada cambio nuevo del esquema
+-- va en un archivo nuevo V2__..., V3__... en esta misma carpeta.
+-- =====================================================================================
 
 CREATE SCHEMA IF NOT EXISTS accounting;
 

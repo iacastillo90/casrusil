@@ -14,8 +14,8 @@ import org.testcontainers.utility.DockerImageName;
  *
  * Levanta una sola vez por JVM un PostgreSQL 16 con pgvector (la misma imagen
  * que docker-compose) y un Redis, y los comparte entre todas las clases de test.
- * Así el contexto de Spring se cachea y el schema.sql real de producción se
- * ejecuta contra PostgreSQL de verdad, no contra H2.
+ * Así el contexto de Spring se cachea y las migraciones de Flyway de producción se
+ * ejecutan contra PostgreSQL de verdad, no contra H2.
  *
  * No se usa @Container: los contenedores se arrancan en un bloque estático
  * (patrón singleton) para que no se detengan entre clases mientras Spring
