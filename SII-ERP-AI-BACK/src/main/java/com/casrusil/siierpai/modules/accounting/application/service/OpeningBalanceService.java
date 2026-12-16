@@ -14,16 +14,37 @@ import java.util.stream.Collectors;
 @Service
 public class OpeningBalanceService {
 
+    static final String REFERENCE_ID = "OPENING-BAL";
+    static final String REFERENCE_TYPE = "OPENING";
+
     private final AccountingEntryService accountingEntryService;
     private final AccountRepository accountRepository;
+    private final com.casrusil.siierpai.modules.accounting.domain.port.out.AccountingEntryRepository accountingEntryRepository;
 
-    public OpeningBalanceService(AccountingEntryService accountingEntryService, AccountRepository accountRepository) {
+    public OpeningBalanceService(AccountingEntryService accountingEntryService, AccountRepository accountRepository,
+            com.casrusil.siierpai.modules.accounting.domain.port.out.AccountingEntryRepository accountingEntryRepository) {
         this.accountingEntryService = accountingEntryService;
         this.accountRepository = accountRepository;
+        this.accountingEntryRepository = accountingEntryRepository;
     }
 
     @Transactional
     public void setOpeningBalance(CompanyId companyId, List<OpeningBalanceItem> items) {
+        setOpeningBalance(companyId, items, null);
+    }
+
+    /**
+     * Registra el asiento de apertura una sola vez por empresa.
+     *
+     * @param entryDate fecha del asiento; si es null se usa la fecha de hoy
+     */
+    @Transactional
+    public void setOpeningBalance(CompanyId companyId, List<OpeningBalanceItem> items, java.time.LocalDate entryDate) {
+        // Subir el balance dos veces duplicaba todos los saldos.
+        if (accountingEntryRepository.existsByReference(companyId, REFERENCE_TYPE, REFERENCE_ID)) {
+            throw new IllegalStateException(
+                    "La empresa ya tiene un asiento de apertura. Anúlalo antes de cargar otro balance.");
+        }
         // 1. Crear cuentas faltantes
         for (OpeningBalanceItem item : items) {
             ensureAccountExists(companyId, item);
@@ -34,19 +55,17 @@ public class OpeningBalanceService {
 
         for (OpeningBalanceItem item : items) {
             String code = item.accountCode();
-            // Normalizar montos
-            BigDecimal net = item.debit().subtract(item.credit());
-            BigDecimal amount = net.abs();
-
-            char firstDigit = code.charAt(0);
-            BigDecimal debit = BigDecimal.ZERO;
-            BigDecimal credit = BigDecimal.ZERO;
-
-            if (firstDigit == '1' || firstDigit == '5' || firstDigit == '6') {
-                debit = amount;
-            } else {
-                credit = amount;
+            BigDecimal debitIn = item.debit() == null ? BigDecimal.ZERO : item.debit();
+            BigDecimal creditIn = item.credit() == null ? BigDecimal.ZERO : item.credit();
+            // El lado lo da el saldo neto, no la clase de la cuenta. Antes las cuentas 1, 5
+            // y 6 iban siempre al debe y el resto al haber: una cuenta reguladora (por
+            // ejemplo, depreciación acumulada, saldo acreedor en clase 1) quedaba invertida.
+            BigDecimal net = debitIn.subtract(creditIn);
+            if (net.signum() == 0) {
+                continue;
             }
+            BigDecimal debit = net.signum() > 0 ? net : BigDecimal.ZERO;
+            BigDecimal credit = net.signum() < 0 ? net.negate() : BigDecimal.ZERO;
 
             String name = (item.accountName() != null) ? item.accountName() : "Saldo Inicial";
             builder.addLine(code, name, debit, credit);
@@ -54,11 +73,11 @@ public class OpeningBalanceService {
 
         if (builder.isBalanced()) {
             AccountingEntry entry = new AccountingEntry(
-                    companyId, java.time.LocalDate.now(), "Asiento de Apertura (Corregido)", "OPENING-BAL",
-                    "OPENING", null, null, null, null, "POSTED", builder.build(), EntryType.OPENING);
+                    companyId, entryDate != null ? entryDate : java.time.LocalDate.now(), "Asiento de Apertura",
+                    REFERENCE_ID, REFERENCE_TYPE, null, null, null, null, "POSTED", builder.build(), EntryType.OPENING);
             accountingEntryService.recordEntry(entry);
         } else {
-            throw new IllegalArgumentException("El Asiento de Apertura no cuadra (" + builder.isBalanced() + ")");
+            throw new IllegalArgumentException("El asiento de apertura no cuadra: el total del debe y del haber debe ser igual.");
         }
     }
 

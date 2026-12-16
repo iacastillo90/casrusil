@@ -93,25 +93,27 @@ public class AccountingController {
 
     @PostMapping("/opening-balance/upload")
     public ResponseEntity<java.util.Map<String, Object>> uploadOpeningBalance(
-            @RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+            @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @RequestParam(value = "date", required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date) {
         CompanyId companyId = CompanyContext.requireCompanyId();
         try {
             List<com.casrusil.siierpai.modules.accounting.application.service.OpeningBalanceService.OpeningBalanceItem> items = balanceSheetParser
                     .parseTsv(file.getInputStream());
-            openingBalanceService.setOpeningBalance(companyId, items);
+            openingBalanceService.setOpeningBalance(companyId, items, date);
             return ResponseEntity
                     .ok(java.util.Map.of("message", "Opening balance imported successfully", "count", items.size()));
         } catch (java.io.IOException e) {
-            return ResponseEntity.internalServerError()
-                    .body(java.util.Map.of("error", "Failed to parse file: " + e.getMessage()));
+            return ResponseEntity.badRequest()
+                    .body(java.util.Map.of("error", "No se pudo leer el archivo del balance."));
         }
     }
 
     @PostMapping("/opening-balance")
     public ResponseEntity<Void> setOpeningBalance(
-            @Valid @RequestBody List<com.casrusil.siierpai.modules.accounting.application.service.OpeningBalanceService.OpeningBalanceItem> items) {
+            @Valid @RequestBody List<com.casrusil.siierpai.modules.accounting.application.service.OpeningBalanceService.OpeningBalanceItem> items,
+            @RequestParam(value = "date", required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date) {
         CompanyId companyId = CompanyContext.requireCompanyId();
-        openingBalanceService.setOpeningBalance(companyId, items);
+        openingBalanceService.setOpeningBalance(companyId, items, date);
         return ResponseEntity.ok().build();
     }
 
