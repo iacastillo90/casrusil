@@ -1776,3 +1776,24 @@ ALTER TABLE sso.companies ADD COLUMN IF NOT EXISTS verification_note character v
 ALTER TABLE sso.companies ADD COLUMN IF NOT EXISTS verified_at timestamp(6) with time zone;
 ALTER TABLE sso.companies ADD COLUMN IF NOT EXISTS authority_declared_at timestamp(6) with time zone;
 ALTER TABLE sso.companies ADD COLUMN IF NOT EXISTS activity_start_date date;
+-- Borradores de factura (por ejemplo, al aceptar una cotización). Nunca se emiten solos.
+CREATE TABLE IF NOT EXISTS public.invoice_drafts (
+    id uuid NOT NULL PRIMARY KEY,
+    company_id uuid NOT NULL,
+    source_type character varying(30) NOT NULL,
+    source_id uuid,
+    created_at timestamp(6) with time zone NOT NULL,
+    receiver_rut character varying(20),
+    receiver_name character varying(255),
+    status character varying(20) NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_invoice_drafts_source
+    ON public.invoice_drafts (company_id, source_type, source_id);
+CREATE TABLE IF NOT EXISTS public.invoice_draft_lines (
+    draft_id uuid NOT NULL REFERENCES public.invoice_drafts(id) ON DELETE CASCADE,
+    line_number integer NOT NULL,
+    description character varying(500) NOT NULL,
+    quantity numeric(19,4) NOT NULL,
+    unit_price numeric(19,4) NOT NULL,
+    PRIMARY KEY (draft_id, line_number)
+);

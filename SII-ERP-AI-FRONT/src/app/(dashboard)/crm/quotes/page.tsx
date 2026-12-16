@@ -6,6 +6,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Plus, Check, X } from 'lucide-react';
 import { Quote } from '@/features/crm/services/crm.service';
+import { InvoiceDraftsPanel } from '@/features/invoicing/components/InvoiceDraftsPanel';
 
 export default function CrmQuotesPage() {
     const { data: quotes, isLoading } = useQuotes();
@@ -21,7 +22,7 @@ export default function CrmQuotesPage() {
             <div className="flex justify-between items-center">
                 <div>
                     <h2 className="text-2xl font-bold tracking-tight">Cotizaciones</h2>
-                    <p className="text-muted-foreground">Emite presupuestos y conviértelos en facturas automáticamente.</p>
+                    <p className="text-muted-foreground">Emite presupuestos; al aprobarlos se prepara un borrador de factura para revisar.</p>
                 </div>
                 <Button>
                     <Plus className="mr-2 h-4 w-4" />
@@ -84,7 +85,7 @@ export default function CrmQuotesPage() {
                                                             disabled={acceptQuote.isPending}
                                                         >
                                                             <Check className="mr-1 h-3 w-3" />
-                                                            Aprobar y Facturar
+                                                            Aprobar
                                                         </Button>
                                                         <Button 
                                                             variant="destructive" 
@@ -106,6 +107,8 @@ export default function CrmQuotesPage() {
                     )}
                 </CardContent>
             </Card>
+
+            <InvoiceDraftsPanel />
         </div>
     );
 }

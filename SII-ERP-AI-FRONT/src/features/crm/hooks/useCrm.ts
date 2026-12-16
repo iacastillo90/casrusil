@@ -51,6 +51,8 @@ export const useAcceptQuote = () => {
         mutationFn: (id: string) => crmService.acceptQuote(id),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['crm-quotes'] });
+            // Al aceptar se prepara un borrador de factura.
+            queryClient.invalidateQueries({ queryKey: ['invoice-drafts'] });
         }
     });
 };
