@@ -24,7 +24,7 @@ public class PeriodAuditLogRepositoryAdapter implements PeriodAuditLogRepository
 
     @Override
     public Optional<PeriodAuditLog> findByPeriodAndCompanyId(YearMonth period, String companyId) {
-        return jpaRepository.findByPeriodAndCompanyId(period, companyId).map(this::mapToDomain);
+        return jpaRepository.findFirstByPeriodAndCompanyIdOrderByAuditDateDesc(period, companyId).map(this::mapToDomain);
     }
     
     private PeriodAuditLogEntity mapToEntity(PeriodAuditLog domain) {

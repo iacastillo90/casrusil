@@ -9,5 +9,6 @@ import java.util.Optional;
 
 @Repository
 public interface PeriodAuditLogJpaRepository extends JpaRepository<PeriodAuditLogEntity, Long> {
-    Optional<PeriodAuditLogEntity> findByPeriodAndCompanyId(YearMonth period, String companyId);
+    // Se puede auditar varias veces el mismo mes: vale la auditoría más reciente.
+    Optional<PeriodAuditLogEntity> findFirstByPeriodAndCompanyIdOrderByAuditDateDesc(YearMonth period, String companyId);
 }

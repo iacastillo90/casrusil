@@ -174,10 +174,12 @@ public class AccountingController {
     @PostMapping("/periods/close")
     public ResponseEntity<ClosedPeriod> closePeriod(
             @RequestParam String period,
-            @RequestParam String userId) {
+            @RequestParam(required = false) String userId) {
         CompanyId companyId = CompanyContext.requireCompanyId();
         YearMonth yearMonth = parsePeriod(period);
-        UserId user = new UserId(java.util.UUID.fromString(userId));
+        // Quien cierra es el usuario del JWT. El parámetro userId se ignora (se mantiene
+        // opcional por compatibilidad): antes permitía atribuir el cierre a otra persona.
+        UserId user = com.casrusil.siierpai.shared.infrastructure.context.UserContext.requireAuthenticatedUserId();
         ClosedPeriod closedPeriod = periodClosingService.closePeriod(companyId, yearMonth, user);
         return ResponseEntity.ok(closedPeriod);
     }

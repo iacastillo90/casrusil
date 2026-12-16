@@ -22,6 +22,24 @@ public class UserContext {
         return USER_NAME.isBound() ? USER_NAME.get() : null;
     }
 
+    /**
+     * Usuario autenticado de la petición actual, tomado del JWT ya validado
+     * (SecurityFilter lo deja como principal). Nunca se debe aceptar del cliente.
+     *
+     * @throws org.springframework.security.access.AccessDeniedException si no hay sesión
+     */
+    public static UserId requireAuthenticatedUserId() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof UserId userId) {
+            return userId;
+        }
+        UserId scoped = getUserId();
+        if (scoped != null) {
+            return scoped;
+        }
+        throw new org.springframework.security.access.AccessDeniedException("No hay un usuario autenticado");
+    }
+
     public static void runInUserContext(UserId userId, String userName, Runnable action) {
         ScopedValue.where(USER_ID, userId)
                 .where(USER_NAME, userName)
