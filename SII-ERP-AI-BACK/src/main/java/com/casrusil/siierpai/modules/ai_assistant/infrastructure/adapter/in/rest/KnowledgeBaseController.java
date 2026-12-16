@@ -59,10 +59,14 @@ public class KnowledgeBaseController {
         if (file == null || file.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("error", "El archivo esta vacio"));
         }
+        if (category == null || !category.matches("[A-Z0-9_]{1,40}")) {
+            return ResponseEntity.badRequest().body(Map.of("error",
+                    "La categoría debe usar mayúsculas, números o guion bajo (máximo 40)"));
+        }
 
         try {
             byte[] bytes = file.getBytes();
-            String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "documento";
+            String originalName = safeFileName(file.getOriginalFilename());
             String storageKey = "knowledge/" + companyId.value() + "/" + UUID.randomUUID() + "-" + originalName;
 
             // 1. Persistir el archivo original en MinIO.
@@ -79,8 +83,31 @@ public class KnowledgeBaseController {
                     "message", "Documento almacenado e indexado en la base de conocimiento"));
         } catch (Exception e) {
             return ResponseEntity.internalServerError()
-                    .body(Map.of("error", "No se pudo procesar el documento: " + e.getMessage()));
+                    .body(Map.of("error", "No se pudo procesar el documento"));
         }
+    }
+
+    /**
+     * Deja solo el nombre del archivo, sin carpetas ni caracteres raros, para que no pueda
+     * escapar del prefijo de la empresa en el almacenamiento ({@code ../}) ni romper la clave.
+     */
+    static String safeFileName(String original) {
+        if (original == null || original.isBlank()) {
+            return "documento";
+        }
+        String name = original.replace('\\', '/');
+        name = name.substring(name.lastIndexOf('/') + 1);
+        name = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC)
+                .replaceAll("[^\\p{L}\\p{N}._ -]", "_")
+                .replaceAll("\\.{2,}", ".")
+                .strip();
+        while (name.startsWith(".")) {
+            name = name.substring(1);
+        }
+        if (name.length() > 120) {
+            name = name.substring(name.length() - 120);
+        }
+        return name.isBlank() ? "documento" : name;
     }
 
     /**

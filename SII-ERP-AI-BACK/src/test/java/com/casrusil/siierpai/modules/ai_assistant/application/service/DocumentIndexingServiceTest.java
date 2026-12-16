@@ -84,7 +84,11 @@ class DocumentIndexingServiceTest {
         EmbeddingMatch<TextSegment> match2 = new EmbeddingMatch<>(0.8, "id2", new Embedding(new float[] { 0.1f }),
                 segment2);
 
-        when(embeddingStore.findRelevant(queryEmbedding, 10)).thenReturn(List.of(match1, match2));
+        // El almacén recibe el filtro por empresa; aun si devolviera un resultado ajeno,
+        // la segunda verificación lo descarta.
+        var requestCaptor = org.mockito.ArgumentCaptor.forClass(dev.langchain4j.store.embedding.EmbeddingSearchRequest.class);
+        when(embeddingStore.search(requestCaptor.capture()))
+                .thenReturn(new dev.langchain4j.store.embedding.EmbeddingSearchResult<>(List.of(match1, match2)));
 
         // When
         List<TextSegment> results = documentIndexingService.search(query, companyId, 10);
@@ -92,6 +96,11 @@ class DocumentIndexingServiceTest {
         // Then
         assertEquals(1, results.size());
         assertEquals("Result 1", results.get(0).text());
+        var request = requestCaptor.getValue();
+        assertEquals(10, request.maxResults());
+        org.junit.jupiter.api.Assertions.assertNotNull(request.filter(), "La búsqueda debe filtrar por empresa");
+        assertEquals(new dev.langchain4j.store.embedding.filter.comparison.IsEqualTo("companyId",
+                companyId.value().toString()), request.filter());
     }
 
     private Invoice createTestInvoice(CompanyId companyId) {

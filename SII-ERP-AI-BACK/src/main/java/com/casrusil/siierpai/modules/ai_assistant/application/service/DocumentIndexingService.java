@@ -10,7 +10,9 @@ import dev.langchain4j.data.document.splitter.DocumentSplitters;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
+import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingStore;
+import static dev.langchain4j.store.embedding.filter.MetadataFilterBuilder.metadataKey;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -136,10 +138,18 @@ public class DocumentIndexingService {
             // Generate embedding for query
             Embedding queryEmbedding = embeddingModel.embed(query).content();
 
-            // Search in embedding store
-            var results = embeddingStore.findRelevant(queryEmbedding, maxResults);
+            // El filtro por empresa va dentro de la búsqueda: así el top-K se calcula solo
+            // sobre los documentos de esta empresa (antes se tomaba el top-K global y luego
+            // se filtraba, con lo que una empresa podía quedarse sin resultados).
+            int limit = Math.max(1, Math.min(maxResults, 20));
+            var request = EmbeddingSearchRequest.builder()
+                    .queryEmbedding(queryEmbedding)
+                    .maxResults(limit)
+                    .filter(metadataKey("companyId").isEqualTo(companyId.value().toString()))
+                    .build();
+            var results = embeddingStore.search(request).matches();
 
-            // Filter by company ID and extract text segments
+            // Segunda verificación, por si un almacén ignora el filtro.
             return results.stream()
                     .filter(match -> {
                         String storedCompanyId = match.embedded().metadata().getString("companyId");
