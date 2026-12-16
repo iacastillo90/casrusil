@@ -143,9 +143,9 @@ public class F29CalculatorService {
         BigDecimal vatPayable = vatDebit.subtract(usableVatCredit);
 
         // Fetch Tax Parameters
-        BigDecimal bheRate = taxParameterRepository.findById("YEAR_2024")
-                .map(TaxParameterEntity::getBheRetentionRate)
-                .orElse(new BigDecimal("13.75"));
+        // Tasa legal de retención de honorarios del año del período (Ley 21.133).
+        BigDecimal bheRate = com.casrusil.siierpai.modules.fees.domain.util.RetentionRateCalculator
+                .getPercent(java.time.Year.of(period.getYear()));
 
         // Sum Fee Retentions for the period
         List<FeeReceipt> fees = feeReceiptRepository.findByCompanyIdAndIssueDateBetween(companyId, start, end);
@@ -185,7 +185,7 @@ public class F29CalculatorService {
         }
 
         if (feeWithholding.compareTo(BigDecimal.ZERO) > 0) {
-            details.add(new F29Report.F29Line("151", String.format("Retención Honorarios (%s%%)", bheRate), feeWithholding));
+            details.add(new F29Report.F29Line("151", String.format("Retención Honorarios (%s%%)", bheRate.toPlainString()), feeWithholding));
         }
 
         return new F29Report(

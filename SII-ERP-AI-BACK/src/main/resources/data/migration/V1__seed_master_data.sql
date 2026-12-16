@@ -336,7 +336,7 @@ END $$;
 INSERT INTO tax_parameters (id, utm_value, uf_value, bhe_retention_rate)
 VALUES
     ('YEAR_2024', 64793, 36900, 13.75),
-    ('YEAR_2025', 66000, 37500, 13.75)
+    ('YEAR_2025', 66000, 37500, 14.50)
 ON CONFLICT (id) DO NOTHING;
 
 -- ============================================================================

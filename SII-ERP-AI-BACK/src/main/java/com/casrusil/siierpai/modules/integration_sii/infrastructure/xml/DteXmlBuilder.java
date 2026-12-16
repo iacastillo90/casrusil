@@ -51,13 +51,8 @@ public class DteXmlBuilder {
 
         sb.append("<Totales>");
         sb.append("<MntNeto>").append(invoice.getNetAmount()).append("</MntNeto>");
-        // Leer tasa IVA desde parámetros tributarios configurados (default: 19%)
+        // IVA general del DL 825, art. 14.
         String tasaIva = "19";
-        if (taxParamRepo != null) {
-            tasaIva = taxParamRepo.findById("YEAR_2024")
-                .map(p -> "19") // IVA rate from tax parameters (bheRetentionRate is BHE specific)
-                .orElse("19");
-        }
         sb.append("<TasaIVA>").append(tasaIva).append("</TasaIVA>");
         sb.append("<IVA>").append(invoice.getTaxAmount()).append("</IVA>");
         sb.append("<MntTotal>").append(invoice.getTotalAmount()).append("</MntTotal>");

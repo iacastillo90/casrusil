@@ -36,6 +36,30 @@ public class CafJpaAdapter implements CafRepository {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
+    public Optional<Long> allocateNextFolio(CompanyId companyId, String tipoDte, long minimumFolio) {
+        for (CafEntity e : jpaRepo.lockByCompanyId(companyId.value().toString())) {
+            String tipo;
+            try {
+                tipo = cafParser.parse(e.getXmlContent()).tipoDte();
+            } catch (Exception ex) {
+                continue; // CAF ilegible: no se usa para timbrar
+            }
+            if (!tipoDte.equals(tipo)) {
+                continue;
+            }
+            long current = e.getCurrentFolio() != null ? e.getCurrentFolio() : e.getInitialFolio();
+            long folio = Math.max(current, Math.max(minimumFolio, e.getInitialFolio()));
+            if (folio <= e.getFinalFolio()) {
+                e.setCurrentFolio(folio + 1);
+                jpaRepo.save(e);
+                return Optional.of(folio);
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
     public Optional<Caf> findActiveForFolio(CompanyId companyId, String tipoDte, Long folio) {
         // Solo los CAF de la empresa, del tipo de documento pedido y que cubran el folio.
         return jpaRepo.findByCompanyId(companyId.value().toString()).stream()

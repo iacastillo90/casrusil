@@ -19,10 +19,14 @@ public class PosTransactionListener {
     private static final Logger logger = LoggerFactory.getLogger(PosTransactionListener.class);
     private final CreateInvoiceUseCase createInvoiceUseCase;
     private final com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceRepository invoiceRepository;
+    private final com.casrusil.siierpai.modules.integration_sii.domain.port.out.CafRepository cafRepository;
 
-    public PosTransactionListener(CreateInvoiceUseCase createInvoiceUseCase, com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceRepository invoiceRepository) {
+    public PosTransactionListener(CreateInvoiceUseCase createInvoiceUseCase,
+            com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceRepository invoiceRepository,
+            com.casrusil.siierpai.modules.integration_sii.domain.port.out.CafRepository cafRepository) {
         this.createInvoiceUseCase = createInvoiceUseCase;
         this.invoiceRepository = invoiceRepository;
+        this.cafRepository = cafRepository;
     }
 
     @EventListener
@@ -35,10 +39,16 @@ public class PosTransactionListener {
             BigDecimal netAmount = totalAmount.divide(new BigDecimal("1.19"), 0, RoundingMode.HALF_UP);
             BigDecimal vatAmount = totalAmount.subtract(netAmount);
             
-            Long nextFolio = invoiceRepository.findMaxFolioByCompanyIdAndTypeCode(
-                event.getTransaction().getCompanyId(), 
-                InvoiceType.BOLETA_ELECTRONICA.getCode()
-            ) + 1;
+            // El folio sale del CAF de boletas (tipo 39) autorizado por el SII, nunca de "máximo + 1":
+            // un folio sin CAF no se puede timbrar ni informar.
+            int tipo = InvoiceType.BOLETA_ELECTRONICA.getCode();
+            Long maxUsed = invoiceRepository.findMaxFolioByCompanyIdAndTypeCode(
+                event.getTransaction().getCompanyId(), tipo);
+            long minimum = (maxUsed == null ? 0L : maxUsed) + 1;
+            Long nextFolio = cafRepository.allocateNextFolio(
+                event.getTransaction().getCompanyId(), String.valueOf(tipo), minimum)
+                .orElseThrow(() -> new IllegalStateException(
+                    "No hay folios de boleta (CAF tipo 39) disponibles: carga un CAF nuevo desde el SII"));
 
             Invoice invoice = Invoice.create(
                 event.getTransaction().getCompanyId(),

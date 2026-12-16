@@ -122,7 +122,7 @@ public class ComplianceController {
             ReconciliationStatsDTO reconciliationStats = reconciliationStats(companyId, selectedPeriod);
 
             List<AnomalyWarning> acuseAlerts = acuseScheduler.getPendingAlerts(companyId);
-            TaxParameterEntity taxParams = taxRepo.findById("YEAR_2024").orElse(null);
+            TaxParameterEntity taxParams = taxRepo.findById("YEAR_" + selectedPeriod.getYear()).orElse(null);
 
             return ResponseEntity.ok(new ComplianceDashboardDTO(
                     siiReport,

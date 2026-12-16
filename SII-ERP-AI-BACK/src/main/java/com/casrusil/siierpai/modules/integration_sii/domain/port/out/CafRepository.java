@@ -9,4 +9,10 @@ public interface CafRepository {
     void save(CompanyId companyId, Caf caf);
 
     Optional<Caf> findActiveForFolio(CompanyId companyId, String tipoDte, Long folio);
+
+    /**
+     * Toma el siguiente folio autorizado del tipo de documento, no menor que {@code minimumFolio},
+     * y lo marca como usado. Vacío si no queda ningún CAF con folios disponibles.
+     */
+    Optional<Long> allocateNextFolio(CompanyId companyId, String tipoDte, long minimumFolio);
 }

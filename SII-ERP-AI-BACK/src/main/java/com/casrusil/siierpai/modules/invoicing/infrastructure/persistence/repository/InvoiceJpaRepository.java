@@ -29,5 +29,7 @@ public interface InvoiceJpaRepository extends JpaRepository<InvoiceEntity, UUID>
 
         void deleteByCompanyIdAndDateBetween(UUID companyId, java.time.LocalDate start, java.time.LocalDate end);
 
-        Long findMaxFolioByCompanyIdAndTypeCode(UUID companyId, Integer typeCode);
+        @org.springframework.data.jpa.repository.Query("select coalesce(max(i.folio), 0) from InvoiceEntity i where i.companyId = :companyId and i.typeCode = :typeCode")
+        Long findMaxFolioByCompanyIdAndTypeCode(@org.springframework.data.repository.query.Param("companyId") UUID companyId,
+                        @org.springframework.data.repository.query.Param("typeCode") Integer typeCode);
 }
