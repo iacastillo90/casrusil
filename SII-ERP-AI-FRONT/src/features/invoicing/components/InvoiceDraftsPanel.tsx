@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { FileCheck2, Pencil, Plus, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { useDiscardInvoiceDraft, useInvoiceDrafts, useUpdateInvoiceDraft } from "../hooks/useInvoiceDrafts";
 import { draftTotals, InvoiceDraft, InvoiceDraftLine } from "../services/invoiceDraft.service";
 
@@ -69,8 +70,8 @@ function DraftEditor({ draft, onClose }: { draft: InvoiceDraft; onClose: () => v
 }
 
 /**
- * Borradores de factura creados al aceptar cotizaciones. Se revisan y editan aquí; la factura
- * definitiva se emite aparte, después de la revisión final.
+ * Borradores de factura creados al aceptar cotizaciones. Se revisan y editan aquí; "Emitir" abre
+ * el formulario de factura precargado, y al emitir el borrador queda cerrado.
  */
 export function InvoiceDraftsPanel() {
     const { data: drafts, isLoading } = useInvoiceDrafts();
@@ -104,6 +105,11 @@ export function InvoiceDraftsPanel() {
                                 <span className="font-medium">{clp(draft.totalAmount)}</span>
                                 <Button variant="outline" size="sm" onClick={() => setEditing(draft.id)}>
                                     <Pencil className="mr-1 h-3 w-3" /> Revisar
+                                </Button>
+                                <Button asChild size="sm">
+                                    <Link href={`/invoices/new?draftId=${draft.id}`}>
+                                        <FileCheck2 className="mr-1 h-3 w-3" /> Emitir
+                                    </Link>
                                 </Button>
                                 <Button variant="ghost" size="sm" disabled={discard.isPending}
                                     onClick={() => discard.mutate(draft.id, {

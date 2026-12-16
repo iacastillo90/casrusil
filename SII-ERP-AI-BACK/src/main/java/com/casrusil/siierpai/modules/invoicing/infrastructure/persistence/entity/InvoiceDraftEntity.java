@@ -45,6 +45,9 @@ public class InvoiceDraftEntity {
     @Column(name = "status", nullable = false, length = 20)
     private String status;
 
+    @Column(name = "issued_invoice_id")
+    private UUID issuedInvoiceId;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "invoice_draft_lines", joinColumns = @JoinColumn(name = "draft_id"))
     @OrderColumn(name = "line_number")
@@ -91,6 +94,13 @@ public class InvoiceDraftEntity {
         this.lines = new ArrayList<>(lines);
     }
 
+    public InvoiceDraftEntity(UUID id, UUID companyId, String sourceType, UUID sourceId, Instant createdAt,
+            String receiverRut, String receiverName, String status, List<LineEmbeddable> lines,
+            UUID issuedInvoiceId) {
+        this(id, companyId, sourceType, sourceId, createdAt, receiverRut, receiverName, status, lines);
+        this.issuedInvoiceId = issuedInvoiceId;
+    }
+
     public UUID getId() { return id; }
     public UUID getCompanyId() { return companyId; }
     public String getSourceType() { return sourceType; }
@@ -100,4 +110,5 @@ public class InvoiceDraftEntity {
     public String getReceiverName() { return receiverName; }
     public String getStatus() { return status; }
     public List<LineEmbeddable> getLines() { return lines; }
+    public UUID getIssuedInvoiceId() { return issuedInvoiceId; }
 }

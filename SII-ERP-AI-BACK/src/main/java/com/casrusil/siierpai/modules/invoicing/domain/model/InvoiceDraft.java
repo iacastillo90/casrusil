@@ -49,9 +49,16 @@ public class InvoiceDraft {
     private String receiverName;
     private List<Line> lines;
     private Status status;
+    private UUID issuedInvoiceId;
 
     public InvoiceDraft(UUID id, CompanyId companyId, String sourceType, UUID sourceId, Instant createdAt,
             String receiverRut, String receiverName, List<Line> lines, Status status) {
+        this(id, companyId, sourceType, sourceId, createdAt, receiverRut, receiverName, lines, status, null);
+    }
+
+    public InvoiceDraft(UUID id, CompanyId companyId, String sourceType, UUID sourceId, Instant createdAt,
+            String receiverRut, String receiverName, List<Line> lines, Status status, UUID issuedInvoiceId) {
+        this.issuedInvoiceId = issuedInvoiceId;
         this.id = id;
         this.companyId = companyId;
         this.sourceType = sourceType;
@@ -89,11 +96,17 @@ public class InvoiceDraft {
     }
 
     public void markIssued() {
-        requireDraft();
-        this.status = Status.ISSUED;
+        markIssued(null);
     }
 
-    private void requireDraft() {
+    /** Marca el borrador como emitido y guarda la factura que salió de él. */
+    public void markIssued(UUID invoiceId) {
+        requireDraft();
+        this.status = Status.ISSUED;
+        this.issuedInvoiceId = invoiceId;
+    }
+
+    public void requireDraft() {
         if (status != Status.DRAFT) {
             throw new IllegalStateException("El borrador ya no se puede modificar (estado " + status + ").");
         }
@@ -120,4 +133,5 @@ public class InvoiceDraft {
     public String getReceiverName() { return receiverName; }
     public List<Line> getLines() { return lines; }
     public Status getStatus() { return status; }
+    public UUID getIssuedInvoiceId() { return issuedInvoiceId; }
 }

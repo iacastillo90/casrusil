@@ -21,6 +21,7 @@ export interface InvoiceDraft {
     netAmount: number;
     taxAmount: number;
     totalAmount: number;
+    issuedInvoiceId?: string | null;
 }
 
 export interface UpdateInvoiceDraftRequest {
@@ -34,6 +35,10 @@ export const invoiceDraftService = {
     list: async (): Promise<InvoiceDraft[]> => {
         const { data } = await api.get<InvoiceDraft[]>('/invoice-drafts');
         return data ?? [];
+    },
+    get: async (id: string): Promise<InvoiceDraft> => {
+        const { data } = await api.get<InvoiceDraft>(`/invoice-drafts/${id}`);
+        return data;
     },
     update: async (id: string, body: UpdateInvoiceDraftRequest): Promise<InvoiceDraft> => {
         const { data } = await api.put<InvoiceDraft>(`/invoice-drafts/${id}`, {

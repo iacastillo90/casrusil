@@ -46,10 +46,13 @@ public class InvoiceController {
         private final CreateInvoiceUseCase createInvoiceUseCase;
         private final SearchInvoicesUseCase searchInvoicesUseCase;
         private final InvoiceDispatchService invoiceDispatchService;
+        private final com.casrusil.siierpai.modules.invoicing.application.service.InvoiceIssuanceService invoiceIssuanceService;
 
         public InvoiceController(CreateInvoiceUseCase createInvoiceUseCase,
                         SearchInvoicesUseCase searchInvoicesUseCase,
-                        InvoiceDispatchService invoiceDispatchService) {
+                        InvoiceDispatchService invoiceDispatchService,
+                        com.casrusil.siierpai.modules.invoicing.application.service.InvoiceIssuanceService invoiceIssuanceService) {
+                this.invoiceIssuanceService = invoiceIssuanceService;
                 this.createInvoiceUseCase = createInvoiceUseCase;
                 this.searchInvoicesUseCase = searchInvoicesUseCase;
                 this.invoiceDispatchService = invoiceDispatchService;
@@ -58,26 +61,22 @@ public class InvoiceController {
         @PostMapping
         public ResponseEntity<Invoice> createInvoice(@Valid @RequestBody CreateInvoiceRequest request) {
                 CompanyId companyId = CompanyContext.requireCompanyId();
-                Invoice invoice = Invoice.create(
-                                companyId,
-                                InvoiceType.fromCode(request.tipoDte()),
-                                request.folio(),
-                                request.rutEmisor(),
-                                request.rutReceptor() != null ? request.rutReceptor() : "66.666.666-6", // Fallback or
-                                                                                                        // require it
-                                request.razonSocialEmisor(),
-                                request.fechaEmision(),
-                                request.montoNeto(),
-                                request.montoIva(),
-                                request.montoTotal(),
-                                BigDecimal.ZERO, // Fixed Asset
-                                BigDecimal.ZERO, // Common Use VAT
-                                Invoice.ORIGIN_MANUAL,
-                                com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType.SALE, // Default to
-                                                                                                           // Sale?
-                                request.lines().stream().map(this::mapLine).collect(Collectors.toList()));
-
-                return ResponseEntity.ok(createInvoiceUseCase.createInvoice(invoice));
+                // Folio desde el CAF y emisor desde la empresa cuando no vienen; si sale de un
+                // borrador, la factura y el borrador "emitido" se guardan juntos.
+                return ResponseEntity.ok(invoiceIssuanceService.issue(companyId,
+                                new com.casrusil.siierpai.modules.invoicing.application.service.InvoiceIssuanceService.IssueCommand(
+                                                InvoiceType.fromCode(request.tipoDte()),
+                                                request.folio(),
+                                                request.rutEmisor(),
+                                                request.razonSocialEmisor(),
+                                                request.rutReceptor(),
+                                                request.razonSocialReceptor(),
+                                                request.fechaEmision(),
+                                                request.montoNeto(),
+                                                request.montoIva(),
+                                                request.montoTotal(),
+                                                request.lines().stream().map(this::mapLine).collect(Collectors.toList()),
+                                                request.draftId())));
         }
 
         @GetMapping
@@ -107,20 +106,23 @@ public class InvoiceController {
                         @Max(value = 112, message = "Tipo DTE máximo es 112")
                         Integer tipoDte,
 
-                        @NotNull(message = "El folio es obligatorio")
+                        /** Opcional: si no viene, se toma el siguiente folio del CAF. */
                         @Positive(message = "El folio debe ser un número positivo")
                         Long folio,
 
-                        @NotBlank(message = "El RUT del emisor es obligatorio")
+                        /** Opcional: si no viene, es el RUT de la empresa. */
                         @Pattern(regexp = "^\\d{1,8}-[\\dkK]$", message = "Formato de RUT inválido (ej: 12345678-9)")
                         String rutEmisor,
 
                         @Pattern(regexp = "^\\d{1,8}-[\\dkK]$", message = "Formato de RUT receptor inválido")
                         String rutReceptor,
 
-                        @NotBlank(message = "La razón social del emisor es obligatoria")
+                        /** Opcional: si no viene, es la razón social de la empresa. */
                         @Size(max = 100, message = "Razón social máxima de 100 caracteres")
                         String razonSocialEmisor,
+
+                        @Size(max = 100, message = "Razón social del receptor máxima de 100 caracteres")
+                        String razonSocialReceptor,
 
                         @NotNull(message = "La fecha de emisión es obligatoria")
                         LocalDate fechaEmision,
@@ -139,7 +141,10 @@ public class InvoiceController {
 
                         @NotNull(message = "Las líneas de la factura son obligatorias")
                         @Size(min = 1, message = "Debe incluir al menos una línea de detalle")
-                        List<InvoiceLineRequest> lines) {
+                        List<InvoiceLineRequest> lines,
+
+                        /** Borrador del que sale la factura (opcional): queda marcado como emitido. */
+                        UUID draftId) {
         }
 
         public record InvoiceLineRequest(

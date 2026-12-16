@@ -45,7 +45,8 @@ public class InvoiceDraftJpaAdapter implements InvoiceDraftRepository {
                 d.getCreatedAt(), d.getReceiverRut(), d.getReceiverName(), d.getStatus().name(),
                 d.getLines().stream()
                         .map(l -> new InvoiceDraftEntity.LineEmbeddable(l.description(), l.quantity(), l.unitPrice()))
-                        .toList());
+                        .toList(),
+                d.getIssuedInvoiceId());
     }
 
     private InvoiceDraft toDomain(InvoiceDraftEntity e) {
@@ -54,6 +55,7 @@ public class InvoiceDraftJpaAdapter implements InvoiceDraftRepository {
                 e.getLines().stream()
                         .map(l -> new InvoiceDraft.Line(l.getDescription(), l.getQuantity(), l.getUnitPrice()))
                         .toList(),
-                InvoiceDraft.Status.valueOf(e.getStatus()));
+                InvoiceDraft.Status.valueOf(e.getStatus()),
+                e.getIssuedInvoiceId());
     }
 }

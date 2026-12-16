@@ -4,6 +4,13 @@ import { invoiceDraftService, UpdateInvoiceDraftRequest } from '../services/invo
 export const useInvoiceDrafts = () =>
     useQuery({ queryKey: ['invoice-drafts'], queryFn: invoiceDraftService.list });
 
+export const useInvoiceDraft = (id: string | null) =>
+    useQuery({
+        queryKey: ['invoice-drafts', id],
+        queryFn: () => invoiceDraftService.get(id as string),
+        enabled: !!id,
+    });
+
 export const useUpdateInvoiceDraft = () => {
     const queryClient = useQueryClient();
     return useMutation({

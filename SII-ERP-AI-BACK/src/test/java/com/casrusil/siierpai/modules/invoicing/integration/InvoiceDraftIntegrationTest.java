@@ -86,4 +86,56 @@ class InvoiceDraftIntegrationTest extends BaseIntegrationTest {
                                 + "\"lines\":[{\"description\":\"Y\",\"quantity\":1,\"unitPrice\":1}]}"))
                 .andExpect(status().isConflict());
     }
+
+    @Test
+    void emitirDesdeElBorradorLoMarcaEmitidoYNoDejaEmitirloDosVeces() throws Exception {
+        String token = register("77000038-6", "ventas@emitir.cl");
+
+        String quote = mockMvc.perform(post("/api/v1/crm/quotes").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"clientRut\":\"76086428-5\",\"clientName\":\"Cliente SpA\","
+                                + "\"expirationDate\":\"2099-12-31\",\"lines\":[{\"description\":\"Mantención\","
+                                + "\"quantity\":1,\"unitPrice\":100000}]}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String quoteId = objectMapper.readTree(quote).get("id").asText();
+        mockMvc.perform(post("/api/v1/crm/quotes/" + quoteId + "/accept").header("Authorization", token))
+                .andExpect(status().isOk());
+        String draftId = objectMapper.readTree(mockMvc.perform(get("/api/v1/invoice-drafts")
+                        .header("Authorization", token))
+                .andReturn().getResponse().getContentAsString()).get(0).get("id").asText();
+
+        String invoiceJson = "{\"tipoDte\":33,\"folio\":501,\"rutEmisor\":\"77000038-6\","
+                + "\"rutReceptor\":\"76086428-5\",\"razonSocialEmisor\":\"Empresa 77000038-6\","
+                + "\"fechaEmision\":\"2026-12-15\",\"montoNeto\":100000,\"montoIva\":19000,"
+                + "\"montoTotal\":119000,\"lines\":[{\"description\":\"Mantención\",\"quantity\":1,"
+                + "\"unitPrice\":100000,\"totalAmount\":100000}],\"draftId\":\"" + draftId + "\"}";
+        // Sin folio y sin CAF cargado no se emite, y el borrador sigue pendiente.
+        mockMvc.perform(post("/api/v1/invoices").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invoiceJson.replace("\"folio\":501,", "")))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/api/v1/invoice-drafts/" + draftId).header("Authorization", token))
+                .andExpect(jsonPath("$.status").value("DRAFT"));
+
+        String invoice = mockMvc.perform(post("/api/v1/invoices").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content(invoiceJson))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String invoiceId = objectMapper.readTree(invoice).get("id").asText();
+
+        mockMvc.perform(get("/api/v1/invoice-drafts/" + draftId).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ISSUED"))
+                .andExpect(jsonPath("$.issuedInvoiceId").value(invoiceId));
+
+        // El mismo borrador no se factura dos veces, y la segunda factura no queda guardada.
+        mockMvc.perform(post("/api/v1/invoices").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content(invoiceJson.replace("501", "502")))
+                .andExpect(status().isConflict());
+        JsonNode invoices = objectMapper.readTree(mockMvc.perform(get("/api/v1/invoices")
+                        .header("Authorization", token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(invoices).hasSize(1);
+    }
 }

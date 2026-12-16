@@ -48,6 +48,20 @@ public class InvoiceDraftService {
         return repository.save(draft);
     }
 
+    /** Falla con 409 si el borrador ya se emitió o se descartó. */
+    public InvoiceDraft requireIssuable(CompanyId companyId, UUID id) {
+        InvoiceDraft draft = get(companyId, id);
+        draft.requireDraft();
+        return draft;
+    }
+
+    @Transactional
+    public InvoiceDraft markIssued(CompanyId companyId, UUID id, UUID invoiceId) {
+        InvoiceDraft draft = get(companyId, id);
+        draft.markIssued(invoiceId);
+        return repository.save(draft);
+    }
+
     @Transactional
     public InvoiceDraft discard(CompanyId companyId, UUID id) {
         InvoiceDraft draft = get(companyId, id);

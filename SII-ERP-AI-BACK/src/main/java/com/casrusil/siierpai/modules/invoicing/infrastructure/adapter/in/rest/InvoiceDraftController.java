@@ -75,7 +75,7 @@ public class InvoiceDraftController {
 
     public record DraftResponse(UUID id, String sourceType, UUID sourceId, Instant createdAt, String status,
             String receiverRut, String receiverName, List<LineResponse> lines, BigDecimal netAmount,
-            BigDecimal taxAmount, BigDecimal totalAmount) {
+            BigDecimal taxAmount, BigDecimal totalAmount, UUID issuedInvoiceId) {
 
         static DraftResponse of(InvoiceDraft d) {
             return new DraftResponse(d.getId(), d.getSourceType(), d.getSourceId(), d.getCreatedAt(),
@@ -83,7 +83,7 @@ public class InvoiceDraftController {
                     d.getLines().stream()
                             .map(l -> new LineResponse(l.description(), l.quantity(), l.unitPrice(), l.total()))
                             .toList(),
-                    d.netAmount(), d.taxAmount(), d.totalAmount());
+                    d.netAmount(), d.taxAmount(), d.totalAmount(), d.getIssuedInvoiceId());
         }
     }
 }

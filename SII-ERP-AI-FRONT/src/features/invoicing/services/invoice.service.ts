@@ -86,6 +86,15 @@ export const invoiceService = {
     },
 
     /**
+     * Emite una factura de venta. El folio sale del CAF y el emisor de la empresa (backend).
+     * Si viene de un borrador, el borrador queda emitido.
+     */
+    issueInvoice: async (request: IssueInvoiceRequest): Promise<Invoice> => {
+        const { data } = await api.post<InvoiceApiDto>('/invoices', request);
+        return mapInvoice(data);
+    },
+
+    /**
      * Actualiza una factura existente.
      */
     updateInvoice: async (id: string, invoice: Partial<Invoice> & { lines: any[] }): Promise<Invoice> => {
@@ -93,3 +102,58 @@ export const invoiceService = {
         return mapInvoice(data);
     },
 };
+
+/** Cuerpo de POST /invoices tal como lo valida el backend. */
+export interface IssueInvoiceRequest {
+    tipoDte: number;
+    rutReceptor?: string;
+    razonSocialReceptor?: string;
+    fechaEmision: string;
+    montoNeto: number;
+    montoIva: number;
+    montoTotal: number;
+    lines: { description: string; quantity: number; unitPrice: number; totalAmount: number }[];
+    draftId?: string;
+}
+
+export interface IssueInvoiceForm {
+    type: 'FACTURA' | 'BOLETA';
+    clientRut: string;
+    clientName?: string;
+    lines: { description: string; quantity: number; unitPrice: number }[];
+}
+
+/** RUT sin puntos ni espacios y con la K en mayúscula (formato que acepta el backend). */
+export function normalizeRut(rut: string): string {
+    return rut.replace(/[.\s]/g, '').toUpperCase();
+}
+
+/** Fecha local en formato AAAA-MM-DD (no UTC: en Chile la noche ya es el día siguiente en UTC). */
+export function localIsoDate(date: Date): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Arma la solicitud con montos al peso y el IVA del 19 % sobre el neto, igual que el backend. */
+export function buildIssueInvoiceRequest(form: IssueInvoiceForm, today: Date, draftId?: string): IssueInvoiceRequest {
+    const lines = form.lines.map((l) => ({
+        description: l.description.trim(),
+        quantity: Number(l.quantity),
+        unitPrice: Number(l.unitPrice),
+        totalAmount: Math.round(Number(l.quantity) * Number(l.unitPrice)),
+    }));
+    const montoNeto = lines.reduce((sum, l) => sum + l.totalAmount, 0);
+    const montoIva = Math.round(montoNeto * 0.19);
+    const rut = normalizeRut(form.clientRut);
+    return {
+        tipoDte: form.type === 'BOLETA' ? 39 : 33,
+        rutReceptor: rut || undefined,
+        razonSocialReceptor: form.clientName?.trim() || undefined,
+        fechaEmision: localIsoDate(today),
+        montoNeto,
+        montoIva,
+        montoTotal: montoNeto + montoIva,
+        lines,
+        ...(draftId ? { draftId } : {}),
+    };
+}

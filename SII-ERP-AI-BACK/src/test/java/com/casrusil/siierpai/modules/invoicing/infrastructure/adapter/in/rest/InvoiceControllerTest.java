@@ -51,7 +51,13 @@ class InvoiceControllerTest {
         createInvoiceUseCase = mock(CreateInvoiceUseCase.class);
         searchInvoicesUseCase = mock(SearchInvoicesUseCase.class);
         InvoiceController controller = new InvoiceController(createInvoiceUseCase, searchInvoicesUseCase,
-                mock(InvoiceDispatchService.class));
+                mock(InvoiceDispatchService.class),
+                new com.casrusil.siierpai.modules.invoicing.application.service.InvoiceIssuanceService(
+                        createInvoiceUseCase,
+                        mock(com.casrusil.siierpai.modules.invoicing.application.service.InvoiceDraftService.class),
+                        mock(com.casrusil.siierpai.modules.integration_sii.domain.port.out.CafRepository.class),
+                        mock(com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceRepository.class),
+                        mock(com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository.class)));
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
@@ -59,10 +65,10 @@ class InvoiceControllerTest {
     }
 
     private InvoiceController.CreateInvoiceRequest request(String total, String net, String tax) {
-        return new InvoiceController.CreateInvoiceRequest(33, 123L, "76123456-7", "76987654-3", "Emisor SpA",
+        return new InvoiceController.CreateInvoiceRequest(33, 123L, "76123456-7", "76987654-3", "Emisor SpA", null,
                 LocalDate.of(2025, 10, 5), new BigDecimal(total), new BigDecimal(net), new BigDecimal(tax),
                 List.of(new InvoiceController.InvoiceLineRequest("Item 1", BigDecimal.ONE, new BigDecimal(net),
-                        new BigDecimal(net))));
+                        new BigDecimal(net))), null);
     }
 
     private void inCompany(ThrowingRunnable r) {
@@ -98,8 +104,8 @@ class InvoiceControllerTest {
     @Test
     void createInvoiceRechazaRequestInvalido() {
         InvoiceController.CreateInvoiceRequest sinFolio = new InvoiceController.CreateInvoiceRequest(33, null,
-                "76123456-7", "76987654-3", "Emisor SpA", LocalDate.of(2025, 10, 5), new BigDecimal("1190"),
-                new BigDecimal("1000"), new BigDecimal("190"), Collections.emptyList());
+                "76123456-7", "76987654-3", "Emisor SpA", null, LocalDate.of(2025, 10, 5), new BigDecimal("1190"),
+                new BigDecimal("1000"), new BigDecimal("190"), Collections.emptyList(), null);
 
         inCompany(() -> mockMvc.perform(post("/api/v1/invoices")
                 .contentType(MediaType.APPLICATION_JSON)
