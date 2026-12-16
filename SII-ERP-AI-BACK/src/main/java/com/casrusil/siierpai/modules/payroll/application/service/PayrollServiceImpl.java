@@ -49,6 +49,12 @@ public class PayrollServiceImpl implements PayrollUseCase {
     private final PreviredFileGenerator previredFileGenerator;
     private final PayrollParametersProvider parametersProvider;
     private final PayslipPdfExporter pdfExporter;
+    private com.casrusil.siierpai.modules.sso.domain.port.out.UserRepository userRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUserRepository(com.casrusil.siierpai.modules.sso.domain.port.out.UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
 
     public PayrollServiceImpl(EmployeeRepositoryPort employeeRepository,
             PayrollPeriodRepositoryPort periodRepository,
@@ -242,6 +248,69 @@ public class PayrollServiceImpl implements PayrollUseCase {
                 .collect(Collectors.toList());
     }
 
+    @Override
+    @Transactional
+    public EmployeeResponse linkUser(Long employeeId, String userId, String companyId) {
+        Employee employee = requireEmployee(employeeId, companyId);
+        if (userId == null || userId.isBlank()) {
+            employee.setUserId(null);
+            return toResponse(employeeRepository.save(employee), parametersProvider.current());
+        }
+        java.util.UUID uuid;
+        try {
+            uuid = java.util.UUID.fromString(userId.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("El usuario indicado no es válido.");
+        }
+        if (userRepository != null) {
+            boolean sameCompany = userRepository.findById(new com.casrusil.siierpai.shared.domain.valueobject.UserId(uuid))
+                    .filter(u -> u.getCompanyId() != null && companyId.equals(u.getCompanyId().getValue().toString()))
+                    .isPresent();
+            if (!sameCompany) {
+                throw new ResourceNotFoundException("Usuario no encontrado en esta empresa");
+            }
+        }
+        employeeRepository.findByUserIdAndCompanyId(uuid.toString(), companyId)
+                .filter(other -> !other.getId().equals(employeeId))
+                .ifPresent(other -> {
+                    throw new IllegalStateException("Ese usuario ya está vinculado al trabajador " + other.getFullName() + ".");
+                });
+        employee.setUserId(uuid.toString());
+        return toResponse(employeeRepository.save(employee), parametersProvider.current());
+    }
+
+    @Override
+    public List<PayslipResponse> myPayslips(String userId, String companyId) {
+        Employee employee = linkedEmployee(userId, companyId);
+        Map<Long, PayrollPeriod> closed = periodRepository.findAllByCompanyId(companyId).stream()
+                .filter(PayrollPeriod::isClosed)
+                .collect(Collectors.toMap(PayrollPeriod::getId, p -> p));
+        String key = ChileanPayrollCalculator.employeeUuid(employee.getId()).toString();
+        return payslipRepository.findByEmployeeId(key).stream()
+                .filter(p -> companyId.equals(p.getCompanyId()) && closed.containsKey(p.getPeriodId()))
+                .sorted(java.util.Comparator.comparing((Payslip p) -> closed.get(p.getPeriodId()).getPeriod()).reversed())
+                .map(p -> toResponse(p, employee, closed.get(p.getPeriodId())))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public byte[] myPayslipPdf(Long payslipId, String userId, String companyId) {
+        Employee employee = linkedEmployee(userId, companyId);
+        Payslip payslip = payslipRepository.findByIdAndCompanyId(payslipId, companyId)
+                .filter(p -> employee.getId().equals(p.getEmployeeRef()))
+                .orElseThrow(() -> new ResourceNotFoundException("Liquidación no encontrada"));
+        PayrollPeriod period = periodRepository.findByIdAndCompanyId(payslip.getPeriodId(), companyId)
+                .filter(PayrollPeriod::isClosed)
+                .orElseThrow(() -> new ResourceNotFoundException("Liquidación no encontrada"));
+        return pdfExporter.export(payslip, employee, period);
+    }
+
+    private Employee linkedEmployee(String userId, String companyId) {
+        return employeeRepository.findByUserIdAndCompanyId(userId, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Tu usuario no está vinculado a una ficha de trabajador. Pídele a RR.HH. que lo vincule."));
+    }
+
     // ---------------------------------------------------------------- apoyo
 
     private void apply(Employee employee, EmployeeRequest request, String rut) {
@@ -298,7 +367,7 @@ public class PayrollServiceImpl implements PayrollUseCase {
         return new EmployeeResponse(e.getId(), e.getRut(), e.getFullName(), e.getBaseSalary(), e.getAfp(),
                 e.getHealthSystem(), e.getHealthPercentage(), e.getFamilyLoads(),
                 ContractType.parse(e.getContractType()).name(), e.getNonTaxableAllowance(), e.isActive(),
-                params.knowsAfp(e.getAfp()));
+                params.knowsAfp(e.getAfp()), e.getUserId());
     }
 
     private PayrollPeriodResponse toResponse(PayrollPeriod p) {

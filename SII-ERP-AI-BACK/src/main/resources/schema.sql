@@ -1797,3 +1797,5 @@ CREATE TABLE IF NOT EXISTS public.invoice_draft_lines (
     unit_price numeric(19,4) NOT NULL,
     PRIMARY KEY (draft_id, line_number)
 );
+-- Autoservicio de liquidaciones: ficha del trabajador vinculada a su usuario.
+ALTER TABLE public.pay_employees ADD COLUMN IF NOT EXISTS user_id character varying(36);

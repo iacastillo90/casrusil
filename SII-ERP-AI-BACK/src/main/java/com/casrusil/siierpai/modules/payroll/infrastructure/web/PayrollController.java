@@ -46,6 +46,15 @@ public class PayrollController {
         return payrollUseCase.updateEmployee(id, request, currentCompanyId());
     }
 
+    /** Vincula la ficha con el usuario del trabajador para que vea sus liquidaciones; userId null desvincula. */
+    @PutMapping("/employees/{id}/user")
+    public EmployeeResponse linkUser(@PathVariable Long id, @RequestBody LinkUserRequest request) {
+        return payrollUseCase.linkUser(id, request.userId(), currentCompanyId());
+    }
+
+    public record LinkUserRequest(String userId) {
+    }
+
     @PostMapping("/employees/{id}/deactivate")
     public EmployeeResponse deactivateEmployee(@PathVariable Long id) {
         return payrollUseCase.deactivateEmployee(id, currentCompanyId());

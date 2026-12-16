@@ -35,6 +35,11 @@ public class EmployeeRepositoryAdapter implements EmployeeRepositoryPort {
                 .collect(Collectors.toList());
     }
     
+    @Override
+    public Optional<Employee> findByUserIdAndCompanyId(String userId, String companyId) {
+        return jpaRepository.findFirstByUserIdAndCompanyId(userId, companyId).map(this::mapToDomain);
+    }
+
     private EmployeeEntity mapToEntity(Employee domain) {
         EmployeeEntity entity = new EmployeeEntity();
         entity.setId(domain.getId());
@@ -49,6 +54,7 @@ public class EmployeeRepositoryAdapter implements EmployeeRepositoryPort {
         entity.setContractType(domain.getContractType());
         entity.setNonTaxableAllowance(domain.getNonTaxableAllowance());
         entity.setActive(domain.isActive());
+        entity.setUserId(domain.getUserId());
         return entity;
     }
     
@@ -66,6 +72,7 @@ public class EmployeeRepositoryAdapter implements EmployeeRepositoryPort {
                 .contractType(entity.getContractType())
                 .nonTaxableAllowance(entity.getNonTaxableAllowance())
                 .active(entity.getActive() == null || entity.getActive())
+                .userId(entity.getUserId())
                 .build();
     }
 }

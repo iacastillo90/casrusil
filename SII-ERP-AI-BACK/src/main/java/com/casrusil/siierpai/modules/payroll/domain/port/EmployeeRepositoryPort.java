@@ -8,4 +8,6 @@ public interface EmployeeRepositoryPort {
     Employee save(Employee employee);
     Optional<Employee> findByIdAndCompanyId(Long id, String companyId);
     List<Employee> findAllByCompanyId(String companyId);
+    /** Ficha del trabajador vinculada a un usuario del sistema, si existe. */
+    Optional<Employee> findByUserIdAndCompanyId(String userId, String companyId);
 }

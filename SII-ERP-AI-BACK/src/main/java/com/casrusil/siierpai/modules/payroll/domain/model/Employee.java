@@ -23,4 +23,6 @@ public class Employee {
     /** false cuando el trabajador ya no está en la empresa: no entra en la nómina. */
     @Builder.Default
     private boolean active = true;
+    /** Usuario del sistema que corresponde a este trabajador (autoservicio de liquidaciones). */
+    private String userId;
 }

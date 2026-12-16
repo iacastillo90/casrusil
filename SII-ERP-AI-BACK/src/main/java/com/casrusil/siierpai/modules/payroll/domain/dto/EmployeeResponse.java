@@ -14,5 +14,7 @@ public record EmployeeResponse(
         String contractType,
         BigDecimal nonTaxableAllowance,
         boolean active,
-        boolean afpRecognized) {
+        boolean afpRecognized,
+        /** Usuario vinculado para ver sus propias liquidaciones; null si no tiene. */
+        String userId) {
 }

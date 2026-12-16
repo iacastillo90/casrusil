@@ -11,4 +11,5 @@ import java.util.Optional;
 public interface EmployeeJpaRepository extends JpaRepository<EmployeeEntity, Long> {
     Optional<EmployeeEntity> findByIdAndCompanyId(Long id, String companyId);
     List<EmployeeEntity> findAllByCompanyId(String companyId);
+    Optional<EmployeeEntity> findFirstByUserIdAndCompanyId(String userId, String companyId);
 }

@@ -53,6 +53,9 @@ public class EmployeeEntity {
 
     @Column(name = "active")
     private Boolean active;
+
+    @Column(name = "user_id", length = 36)
+    private String userId;
     
     @CreatedDate
     @Column(updatable = false)

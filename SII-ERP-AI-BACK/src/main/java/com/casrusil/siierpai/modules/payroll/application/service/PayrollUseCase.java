@@ -24,4 +24,13 @@ public interface PayrollUseCase {
     byte[] generatePreviredFile(PayrollProcessRequest request, String companyId);
     byte[] payslipPdf(Long payslipId, String companyId);
     List<PayslipResponse> getEmployeePayslips(String employeeId, String companyId);
+
+    /** Vincula (o desvincula con userId null) la ficha del trabajador con un usuario de la misma empresa. */
+    EmployeeResponse linkUser(Long employeeId, String userId, String companyId);
+
+    /** Liquidaciones de períodos cerrados del trabajador vinculado al usuario. */
+    List<PayslipResponse> myPayslips(String userId, String companyId);
+
+    /** PDF de una liquidación propia de un período cerrado. */
+    byte[] myPayslipPdf(Long payslipId, String userId, String companyId);
 }
