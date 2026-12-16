@@ -9,24 +9,27 @@ export const usePushNotifications = () => {
 
         const connect = () => {
             try {
-                // Connect to real SSE endpoint. In a real app, pass the userId or token.
-                // For demo purposes, we pass userId=1
-                eventSource = new EventSource('http://localhost:8080/api/v1/notifications/subscribe?userId=1');
+                // Mismo origen: Next reenvía /api/v1 al backend y el navegador manda la
+                // cookie de sesión. El backend toma el usuario del JWT, no de la URL.
+                eventSource = new EventSource('/api/v1/notifications/subscribe');
 
                 eventSource.onopen = () => {
                     setIsConnected(true);
                 };
 
-                eventSource.onmessage = (event) => {
+                // El backend emite eventos con nombre "notification"; onmessage solo
+                // recibe los eventos sin nombre, por eso antes no llegaba ninguno.
+                eventSource.addEventListener('notification', (event) => {
+                    const raw = (event as MessageEvent<string>).data;
                     try {
-                        const data = JSON.parse(event.data);
+                        const data = JSON.parse(raw);
                         toast(data.title || 'Notificación', {
                             description: data.message || data.content,
                         });
-                    } catch (e) {
-                        console.error('Error parsing notification', e);
+                    } catch {
+                        toast('Notificación', { description: raw });
                     }
-                };
+                });
 
                 eventSource.onerror = () => {
                     setIsConnected(false);

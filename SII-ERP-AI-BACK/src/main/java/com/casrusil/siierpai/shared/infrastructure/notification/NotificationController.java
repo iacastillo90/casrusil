@@ -4,7 +4,6 @@ import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -23,9 +22,11 @@ public class NotificationController {
     }
 
     @GetMapping("/subscribe")
-    public SseEmitter subscribe(@RequestParam String userId) {
-        // In a real app, userId should come from SecurityContext, not RequestParam
-        return notificationService.subscribe(userId);
+    public SseEmitter subscribe() {
+        // El usuario sale del JWT. Antes venía en ?userId= y cualquiera podía
+        // escuchar las notificaciones de otra persona.
+        var userId = com.casrusil.siierpai.shared.infrastructure.context.UserContext.requireAuthenticatedUserId();
+        return notificationService.subscribe(userId.value().toString());
     }
 
     @GetMapping("/preferences")
