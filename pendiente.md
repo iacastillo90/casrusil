@@ -311,3 +311,28 @@ Se ha documentado como `// TODO: Obtener companyId desde estación → contrato 
 ---
 
 > _Nota: Este documento se basa en análisis estático del código y configuración. Se recomienda complementar con pruebas dinámicas (DAST), pentesting y revisión manual de los módulos financieros antes de producción._
+## 🔧 Rama `integracionv1` (diciembre 2026)
+
+> Revisión completa del código (no solo de este documento). Varias afirmaciones de la sección anterior no coincidían con el código: por ejemplo, el actuator quedaba abierto al ADMIN de cualquier empresa, la extracción del RUT del certificado y la firma XML fallaban, y los asientos automáticos usaban un plan de cuentas que el F29 no leía. El detalle está en el documento de análisis compartido en el hilo de trabajo.
+
+### Hecho en la rama (sin merge a `main`)
+- **Arranque y tests:** `schema.sql` idempotente, tests de integración sobre PostgreSQL real (Testcontainers, `ddl-auto=validate` en tests), suite del backend en verde (108 tests), lint/typecheck/tests del front funcionando, CI para back, front y escaneo de secretos.
+- **Multi‑empresa:** la empresa sale siempre del JWT (nunca de parámetros ni de `X-Company-Id`); acceso por id verifica la empresa dueña (`TenantGuard`, 404 si es de otra); administración global de usuarios, roles, organizaciones y actuator solo para las empresas de plataforma (`APP_PLATFORM_ADMIN_COMPANY_IDS`); el hash de contraseña ya no sale en las respuestas.
+- **Despliegue:** `JWT_SECRET` obligatorio (mín. 32 bytes, rechaza valores de ejemplo); imagen Docker no‑root con healthcheck y `--enable-preview`; compose y staging coherentes con el backend real.
+- **SII:** firma XML del DTE y lectura del RUT del certificado corregidas; validación del dígito verificador del RUT en el front.
+- **Contabilidad:** plan de cuentas único de 6 dígitos; asientos de facturas idempotentes, con notas de crédito, exentos y activo fijo; boleta con código 39/41; período cerrado bloquea asientos; cierre con saldos netos y fecha de fin de mes; tesorería y depreciación con contrapartidas correctas; prueba completa factura → asiento → F29.
+
+### Para ejecutar en ambientes existentes
+1. Respaldar la base y correr `SII-ERP-AI-BACK/scripts/migraciones/2026-12-plan-de-cuentas-6-digitos.sql` (convierte códigos con puntos y boletas 58 → 39). Al arrancar, la app agrega las cuentas nuevas que falten a cada empresa.
+2. Definir `JWT_SECRET` (`openssl rand -hex 64`) y `APP_PLATFORM_ADMIN_COMPANY_IDS` en cada ambiente.
+3. Staging pasó de `ddl-auto=update` a `validate`: correr el `schema.sql` actualizado antes de desplegar.
+
+### Decisiones pendientes (negocio / contador)
+- **IVA de uso común:** hoy la proporcionalidad se aplica a todo el crédito fiscal; por ley corresponde solo al IVA de uso común (el campo `commonUseVatAmount` existe pero no se usa en el F29).
+- **F29:** la tasa de retención de honorarios se lee de `YEAR_2024` fija y los códigos de línea (538, 503, 520, 089, 077, 151) deben validarse con el contador.
+- **Cierre mensual vs anual:** el cierre salda resultados cada mes contra Utilidad del Ejercicio; confirmar si así lo quieren o si debe ser anual.
+- **Reclasificación histórica:** movimientos de tesorería registrados contra Capital y depreciaciones contra Sueldos antes de esta rama no se corrigen solos.
+- **Módulo de energía:** el evento de carga sigue sin empresa dueña (ver limitación conocida).
+- **Liquidaciones:** falta vincular usuario ↔ empleado para que cada persona vea solo las suyas.
+- **Migraciones:** adoptar Flyway en vez de `schema.sql` idempotente.
+- **Front:** el modal de invitación usa el rol `VIEWER`, que el backend no tiene; la importación de CSV y de boletas de honorarios está comentada.
