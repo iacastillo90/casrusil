@@ -44,6 +44,6 @@ class JwtTokenProviderTest {
         String token = new JwtTokenProvider(SECRET, 3_600_000)
                 .generateToken(UserId.random(), CompanyId.random(), UserRole.USER);
 
-        assertFalse(new JwtTokenProvider(SECRET.replace('0', 'x'), 3_600_000).validateToken(token));
+        assertFalse(new JwtTokenProvider("otro-secreto-de-tests-".repeat(3), 3_600_000).validateToken(token));
     }
 }
