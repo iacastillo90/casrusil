@@ -40,8 +40,8 @@ public class InvoiceDispatchService {
 
     public void dispatchInvoice(UUID invoiceId, String recipientEmail) {
         // 1. Fetch Invoice
-        Invoice invoice = invoiceRepository.findById(invoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Invoice not found: " + invoiceId));
+        Invoice invoice = com.casrusil.siierpai.shared.infrastructure.context.TenantGuard.requireOwned(invoiceRepository.findById(invoiceId),
+                Invoice::getCompanyId, "Factura");
 
         // 2. Get CAF
         String tipoDteStr = String.valueOf(invoice.getType().getCode());

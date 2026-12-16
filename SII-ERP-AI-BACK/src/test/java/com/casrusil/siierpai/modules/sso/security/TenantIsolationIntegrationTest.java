@@ -115,4 +115,48 @@ class TenantIsolationIntegrationTest extends BaseIntegrationTest {
         int status = mockMvc.perform(get("/api/v1/invoices")).andReturn().getResponse().getStatus();
         assertThat(status).isIn(401, 403);
     }
+
+    @Test
+    void unaEmpresaNoPuedeLeerNiModificarRecursosDeOtraPorId() throws Exception {
+        String tokenA = register("77000005-5", "admin@empresa-d.cl").get("token").asText();
+        String tokenB = register("77000006-6", "admin@empresa-e.cl").get("token").asText();
+
+        String projectJson = mockMvc.perform(post("/api/v1/projects")
+                        .header("Authorization", bearer(tokenA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Obra A\",\"description\":\"Interna\",\"budget\":1000000}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String projectId = objectMapper.readTree(projectJson).get("id").asText();
+
+        // La empresa B no lo ve ni lo cambia: 404, igual que un id inexistente.
+        mockMvc.perform(get("/api/v1/projects/" + projectId).header("Authorization", bearer(tokenB)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(put("/api/v1/projects/" + projectId + "/status")
+                        .header("Authorization", bearer(tokenB))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CANCELLED\"}"))
+                .andExpect(status().isNotFound());
+
+        // La empresa A sí, y el estado no cambió.
+        mockMvc.perform(get("/api/v1/projects/" + projectId).header("Authorization", bearer(tokenA)))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.status").value(org.hamcrest.Matchers.not("CANCELLED")));
+
+        String leadJson = mockMvc.perform(post("/api/v1/crm/leads")
+                        .header("Authorization", bearer(tokenA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contactName\":\"Ana\",\"companyName\":\"Cliente\","
+                                + "\"email\":\"ana@cliente.cl\",\"phone\":\"+56900000000\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String leadId = objectMapper.readTree(leadJson).get("id").asText();
+
+        mockMvc.perform(put("/api/v1/crm/leads/" + leadId + "/status")
+                        .header("Authorization", bearer(tokenB))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"LOST\"}"))
+                .andExpect(status().isNotFound());
+    }
 }

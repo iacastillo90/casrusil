@@ -36,8 +36,7 @@ public class CrmServiceImpl implements CrmUseCase {
     @Override
     @Transactional
     public Lead updateLeadStatus(UUID leadId, LeadStatus status) {
-        Lead lead = leadRepository.findById(leadId)
-                .orElseThrow(() -> new RuntimeException("Lead not found"));
+        Lead lead = com.casrusil.siierpai.shared.infrastructure.context.TenantGuard.requireOwned(leadRepository.findById(leadId), Lead::getCompanyId, "Lead");
         lead.updateStatus(status);
         return leadRepository.save(lead);
     }
@@ -57,8 +56,7 @@ public class CrmServiceImpl implements CrmUseCase {
     @Override
     @Transactional
     public Quote acceptQuote(UUID quoteId) {
-        Quote quote = quoteRepository.findById(quoteId)
-                .orElseThrow(() -> new RuntimeException("Quote not found"));
+        Quote quote = com.casrusil.siierpai.shared.infrastructure.context.TenantGuard.requireOwned(quoteRepository.findById(quoteId), Quote::getCompanyId, "Cotización");
         quote.markAsAccepted();
         
         // TODO: In a real system, emit an event here to trigger the Invoice Generation in Invoicing Module
@@ -69,8 +67,7 @@ public class CrmServiceImpl implements CrmUseCase {
     @Override
     @Transactional
     public Quote rejectQuote(UUID quoteId) {
-        Quote quote = quoteRepository.findById(quoteId)
-                .orElseThrow(() -> new RuntimeException("Quote not found"));
+        Quote quote = com.casrusil.siierpai.shared.infrastructure.context.TenantGuard.requireOwned(quoteRepository.findById(quoteId), Quote::getCompanyId, "Cotización");
         quote.markAsRejected();
         return quoteRepository.save(quote);
     }

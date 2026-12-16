@@ -31,8 +31,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderUseCase {
 
     @Override
     public PurchaseOrder getPurchaseOrder(UUID id) {
-        return purchaseOrderRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Purchase Order not found: " + id));
+        return com.casrusil.siierpai.shared.infrastructure.context.TenantGuard.requireOwned(purchaseOrderRepository.findById(id),
+                PurchaseOrder::getCompanyId, "Orden de compra");
     }
 
     @Override

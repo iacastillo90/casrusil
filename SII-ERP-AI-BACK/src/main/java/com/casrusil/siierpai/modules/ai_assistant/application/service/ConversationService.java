@@ -46,8 +46,11 @@ public class ConversationService {
 
     public Message sendMessage(UUID conversationId, String content) {
         Conversation conversation = conversations.get(conversationId);
-        if (conversation == null) {
-            throw new IllegalArgumentException("Conversation not found: " + conversationId);
+        // Una conversación solo se puede usar desde la empresa que la inició (404 si no).
+        if (conversation == null || !com.casrusil.siierpai.shared.infrastructure.context.CompanyContext
+                .requireCompanyId().equals(conversation.getCompanyId())) {
+            throw new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException(
+                    "Conversación no encontrada");
         }
 
         // 1. Add User Message

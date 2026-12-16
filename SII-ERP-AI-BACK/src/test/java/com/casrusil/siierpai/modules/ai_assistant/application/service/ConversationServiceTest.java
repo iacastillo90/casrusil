@@ -10,6 +10,7 @@ import dev.langchain4j.model.chat.ChatLanguageModel;
 import dev.langchain4j.model.output.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
@@ -54,7 +55,7 @@ class ConversationServiceTest {
     }
 
     @Test
-    void sendMessage_ShouldAddUserAndAiMessages() {
+    void sendMessage_ShouldAddUserAndAiMessages() throws Exception {
         // Given
         CompanyId companyId = CompanyId.random();
         UserId userId = UserId.random();
@@ -64,8 +65,9 @@ class ConversationServiceTest {
 
         when(chatLanguageModel.generate(anyList(), anyList())).thenReturn(Response.from(new AiMessage(aiContent)));
 
-        // When
-        Message responseMsg = conversationService.sendMessage(conversation.getId(), userContent);
+        // When (la empresa de la petición es la dueña de la conversación)
+        Message responseMsg = ScopedValue.where(CompanyContext.COMPANY_ID, companyId)
+                .call(() -> conversationService.sendMessage(conversation.getId(), userContent));
 
         // Then
         assertNotNull(responseMsg);
@@ -78,5 +80,15 @@ class ConversationServiceTest {
         assertEquals(userContent, messages.get(0).content());
         assertEquals("assistant", messages.get(1).role());
         assertEquals(aiContent, messages.get(1).content());
+    }
+
+    @Test
+    void sendMessage_desdeOtraEmpresaNoEncuentraLaConversacion() {
+        Conversation conversation = conversationService.startConversation(CompanyId.random(), UserId.random());
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException.class,
+                () -> ScopedValue.where(CompanyContext.COMPANY_ID, CompanyId.random())
+                        .call(() -> conversationService.sendMessage(conversation.getId(), "hola")));
     }
 }

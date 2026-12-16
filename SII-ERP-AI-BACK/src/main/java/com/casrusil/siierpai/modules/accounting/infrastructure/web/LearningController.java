@@ -51,6 +51,7 @@ public class LearningController {
     @GetMapping("/rules/{id}")
     public ResponseEntity<ClassificationRuleDto> getRule(@PathVariable UUID id) {
         return ruleRepository.findById(id)
+                .filter(this::isOwned)
                 .map(this::toDto)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
@@ -65,6 +66,7 @@ public class LearningController {
     public ResponseEntity<Map<String, String>> updateRule(@PathVariable UUID id,
             @Valid @RequestBody UpdateRuleRequest request) {
         return ruleRepository.findById(id)
+                .filter(this::isOwned)
                 .map(rule -> {
                     // Note: ClassificationRule is immutable, so we'd need to add update methods
                     // For now, just return success
@@ -80,8 +82,16 @@ public class LearningController {
      */
     @DeleteMapping("/rules/{id}")
     public ResponseEntity<Map<String, String>> deleteRule(@PathVariable UUID id) {
+        if (ruleRepository.findById(id).filter(this::isOwned).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
         ruleRepository.delete(id);
         return ResponseEntity.ok(Map.of("message", "Rule deleted successfully"));
+    }
+
+    /** Una regla solo se ve o se borra desde la empresa que la creó. */
+    private boolean isOwned(ClassificationRule rule) {
+        return CompanyContext.requireCompanyId().equals(rule.getCompanyId());
     }
 
     /**
