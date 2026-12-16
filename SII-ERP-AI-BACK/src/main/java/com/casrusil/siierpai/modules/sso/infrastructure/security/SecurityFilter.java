@@ -2,7 +2,6 @@ package com.casrusil.siierpai.modules.sso.infrastructure.security;
 
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
-import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -48,10 +47,13 @@ public class SecurityFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final TokenBlacklistService tokenBlacklistService;
+    private final ActiveUserCache activeUserCache;
 
-    public SecurityFilter(JwtTokenProvider jwtTokenProvider, TokenBlacklistService tokenBlacklistService) {
+    public SecurityFilter(JwtTokenProvider jwtTokenProvider, TokenBlacklistService tokenBlacklistService,
+            ActiveUserCache activeUserCache) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.tokenBlacklistService = tokenBlacklistService;
+        this.activeUserCache = activeUserCache;
     }
 
     @Override
@@ -76,19 +78,32 @@ public class SecurityFilter extends OncePerRequestFilter {
         if (token != null && jwtTokenProvider.validateToken(token) && !tokenBlacklistService.isBlacklisted(token)) {
             CompanyId companyId;
             try {
-                Claims claims = jwtTokenProvider.getClaims(token);
-                companyId = jwtTokenProvider.getCompanyIdFromToken(token);
+                CompanyId tokenCompany = jwtTokenProvider.getCompanyIdFromToken(token);
+                companyId = tokenCompany;
+                var userId = jwtTokenProvider.getUserIdFromToken(token);
 
-                // Extraer el rol del token JWT y construir la authority de Spring Security.
-                // Esto habilita @PreAuthorize("hasRole('ADMIN')") y similares.
-                String role = claims.get("role", String.class);
+                // El token puede seguir vigente aunque el usuario haya sido desactivado, movido
+                // de empresa o cambiado de rol: se revisa su estado actual (con caché corta).
+                var current = activeUserCache.lookup(userId)
+                        .filter(ActiveUserCache.Snapshot::active)
+                        .filter(snapshot -> tokenCompany.equals(snapshot.companyId()));
+                if (current.isEmpty()) {
+                    log.info("Token rechazado en {}: el usuario ya no está activo en la empresa del token",
+                            request.getRequestURI());
+                    SecurityContextHolder.clearContext();
+                    filterChain.doFilter(request, response);
+                    return;
+                }
+
+                // El rol vigente (no el que quedó grabado en el token) define las authorities,
+                // que es lo que usan @PreAuthorize("hasRole('ADMIN')") y similares.
+                var role = current.get().role();
                 List<SimpleGrantedAuthority> authorities = (role != null)
-                        ? List.of(new SimpleGrantedAuthority("ROLE_" + role))
+                        ? List.of(new SimpleGrantedAuthority("ROLE_" + role.name()))
                         : List.of();
 
                 UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(
-                                jwtTokenProvider.getUserIdFromToken(token), null, authorities);
+                        new UsernamePasswordAuthenticationToken(userId, null, authorities);
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             } catch (Exception e) {

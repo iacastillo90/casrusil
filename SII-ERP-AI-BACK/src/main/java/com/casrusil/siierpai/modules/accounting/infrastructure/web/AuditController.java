@@ -94,8 +94,6 @@ public class AuditController {
          * GET /api/v1/audit/reconciliation?period=2025-10
          */
         @GetMapping("/reconciliation")
-        // @PreAuthorize("hasAuthority('AUDIT_READ')") // TODO: Descomentar cuando
-        // Security esté listo
         public ResponseEntity<List<com.casrusil.siierpai.modules.accounting.infrastructure.web.dto.TaxReconciliationDetailDto>> getTaxReconciliation(
                         @RequestParam(defaultValue = "2025-10") String period) {
 

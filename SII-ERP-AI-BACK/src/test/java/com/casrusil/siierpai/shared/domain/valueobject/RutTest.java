@@ -31,4 +31,11 @@ class RutTest {
         assertFalse(Rut.sameRut("76.086.428-5", "11.111.111-1"));
         assertFalse(Rut.sameRut(null, ""));
     }
+
+    @Test
+    void formateaAlFormatoCanonicoDelSii() {
+        org.junit.jupiter.api.Assertions.assertEquals("76123456-0", Rut.format("76.123.456-0"));
+        org.junit.jupiter.api.Assertions.assertEquals("10000013-K", Rut.format("10.000.013-k"));
+        org.junit.jupiter.api.Assertions.assertEquals("10000013-K", Rut.format("10000013k"));
+    }
 }

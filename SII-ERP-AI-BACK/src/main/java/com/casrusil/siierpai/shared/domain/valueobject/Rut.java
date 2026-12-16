@@ -16,6 +16,18 @@ public final class Rut {
         return rut.replaceAll("[.\\-\\s]", "").toUpperCase();
     }
 
+    /**
+     * Formato canónico con que se guarda un RUT: sin puntos, con guion y K mayúscula
+     * ("76.123.456-k" → "76123456-K"). Es el mismo formato que usa el SII en los XML.
+     */
+    public static String format(String rut) {
+        String clean = normalize(rut);
+        if (clean.length() < 2) {
+            return clean;
+        }
+        return clean.substring(0, clean.length() - 1) + "-" + clean.charAt(clean.length() - 1);
+    }
+
     /** true si el RUT tiene cuerpo numérico y su dígito verificador es correcto. */
     public static boolean isValid(String rut) {
         String clean = normalize(rut);

@@ -65,7 +65,7 @@ public interface ManageUserUseCase {
      * @param companyId   ID de la empresa a la que pertenece el usuario
      * @return El usuario recién creado
      * @throws IllegalArgumentException si el email ya existe o es inválido
-     * @see com.casrusil.siierpai.modules.sso.infrastructure.security.PasswordEncoder
+     * @see org.springframework.security.crypto.password.PasswordEncoder
      */
     User createUser(String email, String fullName, String rawPassword, UserRole role, CompanyId companyId);
 

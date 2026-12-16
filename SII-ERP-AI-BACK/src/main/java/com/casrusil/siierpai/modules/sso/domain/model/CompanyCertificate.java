@@ -1,6 +1,9 @@
 package com.casrusil.siierpai.modules.sso.domain.model;
 
+import com.casrusil.siierpai.shared.infrastructure.crypto.EncryptedBytesConverter;
+import com.casrusil.siierpai.shared.infrastructure.crypto.EncryptedStringConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -17,9 +20,13 @@ public class CompanyCertificate {
     @Column(name = "company_id", nullable = false)
     private UUID companyId;
 
+    /** Archivo PKCS#12 cifrado en reposo (AES-256-GCM). */
+    @Convert(converter = EncryptedBytesConverter.class)
     @Column(name = "certificate_data", nullable = false)
     private byte[] certificateData;
 
+    /** Clave del PKCS#12, cifrada en reposo. */
+    @Convert(converter = EncryptedStringConverter.class)
     @Column(name = "password", nullable = false)
     private String password;
 

@@ -45,11 +45,14 @@ public class CompanyManagementService implements ManageCompanyUseCase {
             throw new com.casrusil.siierpai.shared.domain.exception.BusinessValidationException(
                     "El RUT " + rut + " no es válido (revisa el dígito verificador).");
         }
-        if (companyRepository.findByRut(rut).isPresent()) {
-            throw new DomainException("Company with RUT " + rut + " already exists") {
+        // Se guarda siempre en formato canónico (76123456-0), así "76.123.456-0" y
+        // "76123456-0" no pueden registrarse como dos empresas distintas.
+        String canonicalRut = com.casrusil.siierpai.shared.domain.valueobject.Rut.format(rut);
+        if (companyRepository.findByRut(canonicalRut).isPresent()) {
+            throw new DomainException("Ya existe una empresa registrada con el RUT " + canonicalRut) {
             };
         }
-        Company company = Company.create(rut, razonSocial, email);
+        Company company = Company.create(canonicalRut, razonSocial, email);
         Company savedCompany = companyRepository.save(company);
 
         // Publish event to trigger account seeding and other side effects

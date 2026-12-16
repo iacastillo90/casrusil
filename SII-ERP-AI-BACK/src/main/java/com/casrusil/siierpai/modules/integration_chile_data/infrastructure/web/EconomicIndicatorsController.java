@@ -17,6 +17,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/v1/integration/indicators")
+@org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
 public class EconomicIndicatorsController {
 
     private final EconomicIndicatorsProvider indicatorsProvider;

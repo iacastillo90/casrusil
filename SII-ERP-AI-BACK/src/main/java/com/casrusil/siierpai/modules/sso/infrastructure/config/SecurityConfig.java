@@ -47,7 +47,11 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                // 1. Deshabilitar CSRF: No es necesario para APIs REST stateless con JWT
+                // 1. CSRF desactivado a propósito: la API acepta el JWT por cabecera Authorization
+                // (que un sitio ajeno no puede fijar) o por la cookie httpOnly access_token, que se
+                // emite con SameSite=Strict (security.cookie.same-site) y por eso el navegador no la
+                // envía en peticiones iniciadas desde otro sitio. Si alguna vez se baja a Lax/None,
+                // hay que volver a activar CSRF.
                 .csrf(AbstractHttpConfigurer::disable)
 
                 // 2. Configurar CORS explícitamente usando el Bean definido abajo

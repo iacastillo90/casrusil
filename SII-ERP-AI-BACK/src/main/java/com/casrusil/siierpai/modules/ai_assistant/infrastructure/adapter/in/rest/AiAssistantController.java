@@ -35,6 +35,7 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/ai")
+@org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
 public class AiAssistantController {
 
     private final ConversationService conversationService;

@@ -1727,3 +1727,44 @@ END';
 --
 
 ALTER TABLE public.inv_products ADD COLUMN IF NOT EXISTS min_stock numeric(19,4) NOT NULL DEFAULT 5;
+ALTER TABLE fleet.vehicles ADD COLUMN IF NOT EXISTS company_id uuid;
+CREATE INDEX IF NOT EXISTS idx_vehicles_company ON fleet.vehicles (company_id);
+ALTER TABLE b2b.orders ADD COLUMN IF NOT EXISTS company_id uuid;
+ALTER TABLE b2b.orders ADD COLUMN IF NOT EXISTS net_amount numeric(19,4);
+ALTER TABLE b2b.orders ADD COLUMN IF NOT EXISTS tax_amount numeric(19,4);
+ALTER TABLE b2b.orders ADD COLUMN IF NOT EXISTS payment_reference character varying(120);
+ALTER TABLE b2b.orders ADD COLUMN IF NOT EXISTS paid_at timestamp without time zone;
+CREATE INDEX IF NOT EXISTS idx_b2b_orders_company_customer ON b2b.orders (company_id, customer_id);
+ALTER TABLE b2b.order_items ADD COLUMN IF NOT EXISTS product_id bigint;
+ALTER TABLE b2b.order_items ADD COLUMN IF NOT EXISTS sku character varying(255);
+ALTER TABLE public.sii_cafs ALTER COLUMN xml_content TYPE text;
+
+-- Remuneraciones: datos que exige el cálculo legal (contrato, IMM, topes y aportes del empleador).
+ALTER TABLE public.pay_employees ADD COLUMN IF NOT EXISTS contract_type character varying(20);
+ALTER TABLE public.pay_employees ADD COLUMN IF NOT EXISTS non_taxable_allowance numeric(19,4);
+ALTER TABLE public.pay_employees ADD COLUMN IF NOT EXISTS active boolean;
+ALTER TABLE public.pay_periods ADD COLUMN IF NOT EXISTS minimum_wage numeric(19,4);
+ALTER TABLE public.pay_periods ADD COLUMN IF NOT EXISTS period_month character varying(7);
+ALTER TABLE public.pay_periods ALTER COLUMN period DROP NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_pay_periods_company_month ON public.pay_periods (company_id, period_month);
+ALTER TABLE public.pay_payslips ADD COLUMN IF NOT EXISTS employee_ref bigint;
+ALTER TABLE public.pay_payslips ADD COLUMN IF NOT EXISTS pension_taxable_base numeric(19,4);
+ALTER TABLE public.pay_payslips ADD COLUMN IF NOT EXISTS unemployment_taxable_base numeric(19,4);
+ALTER TABLE public.pay_payslips ADD COLUMN IF NOT EXISTS employer_sis numeric(19,4);
+ALTER TABLE public.pay_payslips ADD COLUMN IF NOT EXISTS employer_pension numeric(19,4);
+ALTER TABLE public.pay_payslips ADD COLUMN IF NOT EXISTS employer_unemployment numeric(19,4);
+ALTER TABLE public.pay_payslips ADD COLUMN IF NOT EXISTS employer_mutual numeric(19,4);
+ALTER TABLE public.pay_payslips ADD COLUMN IF NOT EXISTS employer_cost numeric(19,4);
+CREATE INDEX IF NOT EXISTS idx_pay_payslips_period ON public.pay_payslips (company_id, period_id);
+
+-- Un RUT por empresa sin importar el formato (puntos, guion, k minúscula).
+-- Si una base antigua ya tiene RUT repetidos en distinto formato, el índice no se crea
+-- y hay que depurarlos a mano antes de volver a correr este script.
+DO 'BEGIN
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_companies_rut_normalized
+        ON sso.companies (upper(translate(rut, ''.- '', '''')));
+EXCEPTION WHEN unique_violation THEN NULL;
+END';
+
+-- Recepción de órdenes de compra: producto del inventario que entra a bodega.
+ALTER TABLE public.purchase_order_lines ADD COLUMN IF NOT EXISTS inventory_product_id bigint;

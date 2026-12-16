@@ -1,6 +1,8 @@
 package com.casrusil.siierpai.modules.sso.security;
 
+import com.casrusil.siierpai.modules.sso.domain.model.User;
 import com.casrusil.siierpai.modules.sso.domain.model.UserRole;
+import com.casrusil.siierpai.modules.sso.domain.port.out.UserRepository;
 import com.casrusil.siierpai.modules.sso.infrastructure.security.JwtTokenProvider;
 import com.casrusil.siierpai.modules.sso.infrastructure.web.AuthController;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
@@ -39,6 +41,8 @@ class TenantIsolationIntegrationTest extends BaseIntegrationTest {
     private ObjectMapper objectMapper;
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
+    @Autowired
+    private UserRepository userRepository;
 
     private JsonNode register(String rut, String email) throws Exception {
         var body = new AuthController.RegisterRequest(rut, "Empresa " + rut, email, "Clave-segura-123");
@@ -67,11 +71,49 @@ class TenantIsolationIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void adminDeLaEmpresaOperadoraSiPuedeUsarLaAdministracionGlobal() throws Exception {
-        String token = jwtTokenProvider.generateToken(UserId.generate(),
-                new CompanyId(UUID.fromString(PLATFORM_COMPANY)), UserRole.ADMIN);
+        CompanyId platform = new CompanyId(UUID.fromString(PLATFORM_COMPANY));
+        User operador = userRepository.save(User.create("admin@operador.cl", "Admin operador",
+                "hash-no-usado", UserRole.ADMIN, platform));
+        String token = jwtTokenProvider.generateToken(operador.getId(), platform, UserRole.ADMIN);
 
         mockMvc.perform(get("/api/v1/organizations").header("Authorization", bearer(token)))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void unTokenDeUnUsuarioQueNoExisteNoAutentica() throws Exception {
+        String token = jwtTokenProvider.generateToken(UserId.generate(),
+                new CompanyId(UUID.fromString(PLATFORM_COMPANY)), UserRole.ADMIN);
+
+        int status = mockMvc.perform(get("/api/v1/organizations").header("Authorization", bearer(token)))
+                .andReturn().getResponse().getStatus();
+        assertThat(status).isIn(401, 403);
+    }
+
+    @Test
+    void unUsuarioDesactivadoPierdeElAccesoAunqueSuTokenSigaVigente() throws Exception {
+        CompanyId empresa = new CompanyId(UUID.randomUUID());
+        User usuario = User.create("inactivo@empresa.cl", "Usuario inactivo", "hash-no-usado",
+                UserRole.ADMIN, empresa);
+        usuario.deactivate();
+        userRepository.save(usuario);
+        String token = jwtTokenProvider.generateToken(usuario.getId(), empresa, UserRole.ADMIN);
+
+        int status = mockMvc.perform(get("/api/v1/sso/users").header("Authorization", bearer(token)))
+                .andReturn().getResponse().getStatus();
+        assertThat(status).isIn(401, 403);
+    }
+
+    @Test
+    void elRolVigenteMandaSobreElRolGrabadoEnElToken() throws Exception {
+        CompanyId empresa = new CompanyId(UUID.randomUUID());
+        User usuario = userRepository.save(User.create("ventas@empresa.cl", "Vendedor", "hash-no-usado",
+                UserRole.SALES, empresa));
+        // Un token con rol ADMIN para alguien que hoy es SALES no da permisos de administrador.
+        String token = jwtTokenProvider.generateToken(usuario.getId(), empresa, UserRole.ADMIN);
+
+        mockMvc.perform(get("/api/v1/company/certificate").header("Authorization", bearer(token)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
