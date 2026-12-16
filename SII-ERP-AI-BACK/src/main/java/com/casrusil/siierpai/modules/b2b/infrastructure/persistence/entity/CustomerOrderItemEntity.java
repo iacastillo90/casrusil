@@ -34,6 +34,12 @@ public class CustomerOrderItemEntity {
     @JoinColumn(name = "order_id", nullable = false)
     private CustomerOrderEntity order;
 
+    @Column(name = "product_id")
+    private Long productId;
+
+    @Column(name = "sku")
+    private String sku;
+
     @Column(name = "product_name", nullable = false)
     private String productName;
 

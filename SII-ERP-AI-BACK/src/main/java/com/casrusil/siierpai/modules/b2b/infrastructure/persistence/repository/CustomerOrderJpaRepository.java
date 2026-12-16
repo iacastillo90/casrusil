@@ -11,7 +11,7 @@ import java.util.UUID;
 @Repository
 public interface CustomerOrderJpaRepository extends JpaRepository<CustomerOrderEntity, UUID> {
 
-    Optional<CustomerOrderEntity> findByIdAndCustomerId(UUID id, UUID customerId);
+    Optional<CustomerOrderEntity> findByIdAndCompanyId(UUID id, UUID companyId);
 
-    List<CustomerOrderEntity> findByCustomerIdOrderByCreatedAtDesc(UUID customerId);
+    List<CustomerOrderEntity> findByCompanyIdAndCustomerIdOrderByCreatedAtDesc(UUID companyId, UUID customerId);
 }

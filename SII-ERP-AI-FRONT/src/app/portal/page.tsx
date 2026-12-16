@@ -16,7 +16,9 @@ export default function PortalDashboard() {
     const handlePay = (id: string) => {
         payOrder(id, {
             onSuccess: () => toast.success("Pago procesado correctamente."),
-            onError: () => toast.error("No se pudo procesar el pago. Intentá nuevamente.")
+            onError: (error) => toast.error(error instanceof Error && error.message
+                ? error.message
+                : "No se pudo procesar el pago. Intentá nuevamente.")
         });
     };
 
@@ -43,7 +45,7 @@ export default function PortalDashboard() {
                         <CardContent className="pt-4 space-y-4">
                             <div className="text-3xl font-bold">{formatCLP(order.totalAmount)}</div>
                             <div className="text-sm text-gray-500">
-                                {order.items.length} productos • {order.createdAt}
+                                {order.items.length} productos • neto {formatCLP(order.netAmount)} + IVA {formatCLP(order.taxAmount)}
                             </div>
 
                             <div className="border-t pt-4">
@@ -53,7 +55,7 @@ export default function PortalDashboard() {
                                     </Button>
                                 ) : (
                                     <Button className="w-full" variant="outline" disabled>
-                                        <Clock className="mr-2 h-4 w-4" /> Pagado
+                                        <Clock className="mr-2 h-4 w-4" /> {order.status === 'PAID' ? 'Pagado' : 'Anulado'}
                                     </Button>
                                 )}
                             </div>

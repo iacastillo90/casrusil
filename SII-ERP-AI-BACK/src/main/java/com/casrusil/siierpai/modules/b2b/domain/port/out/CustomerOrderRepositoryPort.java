@@ -11,7 +11,7 @@ public interface CustomerOrderRepositoryPort {
 
     CustomerOrder save(CustomerOrder order);
 
-    Optional<CustomerOrder> findByIdAndCustomerId(UUID id, UserId customerId);
+    Optional<CustomerOrder> findByIdAndCompanyId(UUID id, UUID companyId);
 
-    List<CustomerOrder> findByCustomerId(UserId customerId);
+    List<CustomerOrder> findByCompanyIdAndCustomerId(UUID companyId, UserId customerId);
 }

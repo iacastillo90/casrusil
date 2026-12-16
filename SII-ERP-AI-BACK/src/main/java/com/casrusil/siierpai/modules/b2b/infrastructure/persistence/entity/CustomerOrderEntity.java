@@ -34,14 +34,30 @@ public class CustomerOrderEntity {
     @Id
     private UUID id;
 
+    /** Empresa del pedido (null solo en pedidos antiguos, que ya no se muestran). */
+    @Column(name = "company_id")
+    private UUID companyId;
+
     @Column(name = "customer_id", nullable = false)
     private UUID customerId;
 
     @Column(name = "status", nullable = false, length = 20)
     private String status;
 
+    @Column(name = "net_amount", precision = 19, scale = 4)
+    private BigDecimal netAmount;
+
+    @Column(name = "tax_amount", precision = 19, scale = 4)
+    private BigDecimal taxAmount;
+
     @Column(name = "total_amount", nullable = false, precision = 19, scale = 4)
     private BigDecimal totalAmount;
+
+    @Column(name = "payment_reference", length = 120)
+    private String paymentReference;
+
+    @Column(name = "paid_at")
+    private LocalDateTime paidAt;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;

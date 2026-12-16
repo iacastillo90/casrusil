@@ -2,7 +2,11 @@ package com.casrusil.siierpai.modules.b2b.domain.model;
 
 import java.math.BigDecimal;
 
-public record CustomerOrderItem(String productName, int quantity, BigDecimal unitPrice) {
+/**
+ * Línea de un pedido B2B. El precio unitario es el precio neto de venta del catálogo de la
+ * empresa al momento de pedir (no lo decide quien pide); se guarda como copia histórica.
+ */
+public record CustomerOrderItem(Long productId, String sku, String productName, int quantity, BigDecimal unitPrice) {
 
     public CustomerOrderItem {
         if (productName == null || productName.isBlank()) {
@@ -16,6 +20,7 @@ public record CustomerOrderItem(String productName, int quantity, BigDecimal uni
         }
     }
 
+    /** Neto de la línea (cantidad × precio unitario neto). */
     public BigDecimal subtotal() {
         return unitPrice.multiply(BigDecimal.valueOf(quantity));
     }
