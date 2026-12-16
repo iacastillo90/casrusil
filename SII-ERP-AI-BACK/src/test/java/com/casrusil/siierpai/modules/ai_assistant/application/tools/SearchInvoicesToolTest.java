@@ -27,8 +27,13 @@ class SearchInvoicesToolTest {
     @Mock
     private SearchInvoicesUseCase searchInvoicesUseCase;
 
-    @InjectMocks
     private SearchInvoicesTool searchInvoicesTool;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUp() {
+        searchInvoicesTool = new SearchInvoicesTool(searchInvoicesUseCase,
+                new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules());
+    }
 
     @Test
     void shouldReturnInvoiceList() throws Exception {
@@ -55,9 +60,9 @@ class SearchInvoicesToolTest {
 
         // Then
         assertNotNull(result);
-        assertTrue(result.contains("Invoice #123"));
-        assertTrue(result.contains("76123456-7"));
-        assertTrue(result.contains("1190"));
+        assertTrue(result.contains("Found 1 invoices."), result);
+        assertTrue(result.contains("76123456-7"), result);
+        assertTrue(result.contains("1190"), result);
     }
 
     @Test
@@ -72,7 +77,7 @@ class SearchInvoicesToolTest {
                 .call(() -> searchInvoicesTool.execute(""));
 
         // Then
-        assertEquals("No invoices found.", result);
+        assertEquals("[]", result);
     }
 
     @Test

@@ -43,9 +43,9 @@ class InvoiceImportControllerTest {
 
     @Test
     void importSiiCsv_shouldParseAndCreateInvoices() throws Exception {
-        String csvContent = "Tipo Doc,Folio,RUT Emisor,RUT Receptor,Fecha Emision,Monto Neto,Monto IVA,Monto Total\n" +
-                "33,1001,76123456-7,12345678-9,2023-10-27,100000,19000,119000";
-
+        // Formato real del Registro de Ventas del SII: ';' como separador y fechas dd/MM/yyyy.
+        String csvContent = "Nro;Tipo Doc;Tipo Venta;Rut cliente;Razon Social;Folio;Fecha Docto;Monto Exento;Monto Neto;Monto IVA;Monto total\n"
+                + "1;33;Del Giro;12345678-5;Cliente Uno SpA;1001;27/10/2023;0;100000;19000;119000";
         MockMultipartFile file = new MockMultipartFile(
                 "file",
                 "invoices.csv",

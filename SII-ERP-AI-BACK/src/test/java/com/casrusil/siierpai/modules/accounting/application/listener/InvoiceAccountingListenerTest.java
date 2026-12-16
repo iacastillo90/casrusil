@@ -34,7 +34,7 @@ class InvoiceAccountingListenerTest {
     private AccountingEntryService accountingEntryService;
 
     @Mock
-    private com.casrusil.siierpai.modules.accounting.application.service.LearningService learningService;
+    private com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceRepository invoiceRepository;
 
     @Test
     void handle_ShouldCreateAndSaveAccountingEntry() {
@@ -52,6 +52,7 @@ class InvoiceAccountingListenerTest {
                 new BigDecimal("1190"),
                 Collections.emptyList());
         InvoiceCreatedEvent event = new InvoiceCreatedEvent(invoice);
+        org.mockito.Mockito.when(invoiceRepository.findById(invoice.getId())).thenReturn(java.util.Optional.of(invoice));
 
         // When
         invoiceAccountingListener.handle(event);
@@ -63,7 +64,10 @@ class InvoiceAccountingListenerTest {
         AccountingEntry savedEntry = entryCaptor.getValue();
         assertEquals(companyId, savedEntry.getCompanyId());
         assertEquals("INVOICE", savedEntry.getReferenceType());
-        assertEquals(invoice.getId().toString(), savedEntry.getReferenceId());
         assertEquals(3, savedEntry.getLines().size()); // Debit Client, Credit Sales, Credit VAT
+        BigDecimal debit = savedEntry.getLines().stream().map(l -> l.debit()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal credit = savedEntry.getLines().stream().map(l -> l.credit()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, new BigDecimal("1190").compareTo(debit));
+        assertEquals(0, debit.compareTo(credit));
     }
 }

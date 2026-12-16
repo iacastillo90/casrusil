@@ -5,79 +5,146 @@ import com.casrusil.siierpai.modules.accounting.domain.model.AccountingEntryLine
 import com.casrusil.siierpai.modules.accounting.domain.model.EntryType;
 import com.casrusil.siierpai.modules.accounting.domain.model.F29Report;
 import com.casrusil.siierpai.modules.accounting.domain.port.out.AccountingEntryRepository;
+import com.casrusil.siierpai.modules.compliance.infrastructure.persistence.repository.TaxParameterJpaRepository;
+import com.casrusil.siierpai.modules.fees.domain.model.FeeReceipt;
+import com.casrusil.siierpai.modules.fees.domain.port.out.FeeReceiptRepository;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class F29CalculatorServiceTest {
+
+    private static final YearMonth PERIOD = YearMonth.of(2025, 10);
+    private final CompanyId companyId = CompanyId.random();
 
     @InjectMocks
     private F29CalculatorService f29CalculatorService;
 
     @Mock
     private AccountingEntryRepository accountingEntryRepository;
+    @Mock
+    private FeeReceiptRepository feeReceiptRepository;
+    @Mock
+    private AnomalyDetectionService anomalyDetectionService;
+    @Mock
+    private TaxParameterJpaRepository taxParameterRepository;
 
-    @Test
-    void calculateF29_ShouldReturnZeroReport_WhenNoEntries() {
-        CompanyId companyId = CompanyId.random();
-        YearMonth period = YearMonth.of(2023, 10);
+    @BeforeEach
+    void setUp() {
+        when(taxParameterRepository.findById(anyString())).thenReturn(Optional.empty());
+        when(feeReceiptRepository.findByCompanyIdAndIssueDateBetween(any(), any(), any()))
+                .thenReturn(Collections.emptyList());
+    }
 
-        when(accountingEntryRepository.findByCompanyId(companyId)).thenReturn(Collections.emptyList());
+    private AccountingEntry entry(LocalDate date, EntryType type, AccountingEntryLine... lines) {
+        return new AccountingEntry(companyId, date, "test", "ref", "INVOICE", "76123456-7", "Cliente",
+                "33", "1", "POSTED", List.of(lines), type);
+    }
 
-        F29Report report = f29CalculatorService.calculateF29(companyId, period);
+    private static AccountingEntryLine d(String code, String amount) {
+        return AccountingEntryLine.debit(code, code, new BigDecimal(amount));
+    }
 
-        assertNotNull(report);
-        assertEquals(BigDecimal.ZERO, report.vatDebit());
-        assertEquals(BigDecimal.ZERO, report.vatCredit());
-        assertEquals(BigDecimal.ZERO, report.vatPayable());
-        assertEquals(BigDecimal.ZERO, report.totalSalesTaxable());
-        assertEquals(BigDecimal.ZERO, report.totalSalesExempt());
+    private static AccountingEntryLine c(String code, String amount) {
+        return AccountingEntryLine.credit(code, code, new BigDecimal(amount));
+    }
+
+    private void givenEntries(AccountingEntry... entries) {
+        when(accountingEntryRepository.findByCompanyIdAndEntryDateBetween(companyId, PERIOD.atDay(1),
+                PERIOD.atEndOfMonth())).thenReturn(List.of(entries));
     }
 
     @Test
-    void calculateF29_ShouldCalculateCorrectly_WhenEntriesExist() {
-        CompanyId companyId = CompanyId.random();
-        YearMonth period = YearMonth.of(2023, 10);
+    void sinAsientosDevuelveCeros() {
+        givenEntries();
 
-        // Accounting Entry: Net 1000, VAT 190 (19%), Total 1190
-        AccountingEntryLine line = new AccountingEntryLine(
-                "210401", // VAT account (example)
-                "IVA",
-                BigDecimal.ZERO,
-                new BigDecimal("190") // Tax Amount
-        );
-        AccountingEntry entry = new AccountingEntry(
-                companyId,
-                LocalDate.now(),
-                "Inv 1",
-                "F-1",
-                "SALE",
-                "76123456-7",
-                "Test Company",
-                "33",
-                "1",
-                "DRAFT",
-                List.of(line),
-                EntryType.NORMAL // Using NORMAL as it's a sale
-        );
+        F29Report report = f29CalculatorService.calculateF29(companyId, PERIOD);
 
-        when(accountingEntryRepository.findByCompanyId(companyId)).thenReturn(List.of(entry));
+        assertEquals(0, report.vatDebit().signum());
+        assertEquals(0, report.vatCredit().signum());
+        assertEquals(0, report.vatPayable().signum());
+        assertEquals(0, report.totalSalesTaxable().signum());
+        assertEquals(0, report.totalSalesExempt().signum());
+    }
 
-        F29Report report = f29CalculatorService.calculateF29(companyId, period);
+    @Test
+    void ventaMenosCompraDaIvaAPagar() {
+        AccountingEntry venta = entry(PERIOD.atDay(5), EntryType.SALE,
+                d("110501", "1190"), c("210401", "190"), c("410101", "1000"));
+        AccountingEntry compra = entry(PERIOD.atDay(6), EntryType.PURCHASE,
+                c("210101", "595"), d("110801", "95"), d("510101", "500"));
+        givenEntries(venta, compra);
 
-        assertNotNull(report);
+        F29Report report = f29CalculatorService.calculateF29(companyId, PERIOD);
+
+        assertEquals(new BigDecimal("190"), report.vatDebit());
+        assertEquals(new BigDecimal("95"), report.vatCredit());
+        assertEquals(new BigDecimal("95"), report.vatPayable());
+        assertEquals(0, report.vatRecoverable().signum());
+        assertEquals(new BigDecimal("1000"), report.totalSalesTaxable());
+        assertEquals(new BigDecimal("500"), report.totalPurchasesTaxable());
+        assertEquals(2, report.evidenceIds().size());
+    }
+
+    @Test
+    void notaDeCreditoDeVentaRebajaElDebito() {
+        AccountingEntry venta = entry(PERIOD.atDay(5), EntryType.SALE,
+                d("110501", "1190"), c("210401", "190"), c("410101", "1000"));
+        AccountingEntry notaCredito = entry(PERIOD.atDay(9), EntryType.SALE,
+                c("110501", "119"), d("210401", "19"), d("410101", "100"));
+        givenEntries(venta, notaCredito);
+
+        F29Report report = f29CalculatorService.calculateF29(companyId, PERIOD);
+
+        assertEquals(new BigDecimal("171"), report.vatDebit());
+        assertEquals(new BigDecimal("900"), report.totalSalesTaxable());
+    }
+
+    @Test
+    void masCreditoQueDebitoDejaRemanente() {
+        AccountingEntry compra = entry(PERIOD.atDay(6), EntryType.PURCHASE,
+                c("210101", "1190"), d("110801", "190"), d("510101", "1000"));
+        givenEntries(compra);
+
+        F29Report report = f29CalculatorService.calculateF29(companyId, PERIOD);
+
+        assertEquals(0, report.vatPayable().signum());
+        assertEquals(new BigDecimal("190"), report.vatRecoverable());
+        assertTrue(report.details().stream().anyMatch(l -> l.code().equals("077")));
+    }
+
+    @Test
+    void sumaRetencionesDeHonorariosAlTotal() {
+        givenEntries(entry(PERIOD.atDay(5), EntryType.SALE,
+                d("110501", "1190"), c("210401", "190"), c("410101", "1000")));
+        FeeReceipt boleta = FeeReceipt.create(companyId, 10L, "11111111-1", "76123456-7", "Profesional",
+                PERIOD.atDay(3), new BigDecimal("100000"), new BigDecimal("13750"), new BigDecimal("86250"));
+        when(feeReceiptRepository.findByCompanyIdAndIssueDateBetween(companyId, PERIOD.atDay(1),
+                PERIOD.atEndOfMonth())).thenReturn(List.of(boleta));
+
+        F29Report report = f29CalculatorService.calculateF29(companyId, PERIOD);
+
+        assertEquals(new BigDecimal("13750"), report.feeWithholding());
+        assertEquals(new BigDecimal("13940"), report.totalPayable());
     }
 }
