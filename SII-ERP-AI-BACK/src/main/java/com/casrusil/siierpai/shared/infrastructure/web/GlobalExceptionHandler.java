@@ -140,6 +140,78 @@ public class GlobalExceptionHandler {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
         }
 
+        /**
+         * Recurso inexistente o de otra empresa: 404, sin distinguir entre ambos casos
+         * para no revelar qué ids existen en otros tenants.
+         */
+        @ExceptionHandler({ com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException.class,
+                        com.casrusil.siierpai.modules.invoicing.domain.exception.InvoiceNotFoundException.class })
+        public ResponseEntity<ErrorResponse> handleNotFound(
+                        DomainException ex,
+                        HttpServletRequest request) {
+                log.warn("Not found: {} at {}", ex.getMessage(), request.getRequestURI());
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(
+                                HttpStatus.NOT_FOUND.value(),
+                                "Not Found",
+                                ex.getMessage(),
+                                request.getRequestURI(),
+                                "NOT_FOUND"));
+        }
+
+        @ExceptionHandler(com.casrusil.siierpai.modules.sso.application.service.AuthService.InvalidCredentialsException.class)
+        public ResponseEntity<ErrorResponse> handleInvalidCredentials(
+                        DomainException ex,
+                        HttpServletRequest request) {
+                log.warn("Invalid credentials at {}", request.getRequestURI());
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ErrorResponse(
+                                HttpStatus.UNAUTHORIZED.value(),
+                                "Unauthorized",
+                                ex.getMessage(),
+                                request.getRequestURI(),
+                                "INVALID_CREDENTIALS"));
+        }
+
+        /**
+         * Excepciones propias de Spring MVC que ya traen su código HTTP
+         * (ruta inexistente 404, método no permitido 405, ResponseStatusException 429, etc.).
+         * Antes caían en el handler genérico y respondían 500.
+         */
+        @ExceptionHandler({ org.springframework.web.servlet.resource.NoResourceFoundException.class,
+                        org.springframework.web.HttpRequestMethodNotSupportedException.class,
+                        org.springframework.web.HttpMediaTypeNotSupportedException.class,
+                        org.springframework.web.bind.MissingServletRequestParameterException.class,
+                        org.springframework.web.bind.MissingRequestHeaderException.class,
+                        org.springframework.web.server.ResponseStatusException.class })
+        public ResponseEntity<ErrorResponse> handleSpringErrorResponse(
+                        Exception ex,
+                        HttpServletRequest request) {
+                org.springframework.http.HttpStatusCode status = ((org.springframework.web.ErrorResponse) ex).getStatusCode();
+                String reason = ex instanceof org.springframework.web.server.ResponseStatusException rse && rse.getReason() != null
+                                ? rse.getReason()
+                                : ex.getMessage();
+                log.warn("HTTP {} at {}: {}", status.value(), request.getRequestURI(), reason);
+                HttpStatus resolved = HttpStatus.resolve(status.value());
+                return ResponseEntity.status(status).body(new ErrorResponse(
+                                status.value(),
+                                resolved != null ? resolved.getReasonPhrase() : "Error",
+                                reason,
+                                request.getRequestURI(),
+                                "HTTP_" + status.value()));
+        }
+
+        @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+        public ResponseEntity<ErrorResponse> handleTypeMismatch(
+                        org.springframework.web.method.annotation.MethodArgumentTypeMismatchException ex,
+                        HttpServletRequest request) {
+                log.warn("Type mismatch for '{}' at {}", ex.getName(), request.getRequestURI());
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponse(
+                                HttpStatus.BAD_REQUEST.value(),
+                                "Bad Request",
+                                "Parámetro inválido: " + ex.getName(),
+                                request.getRequestURI(),
+                                "INVALID_ARGUMENT"));
+        }
+
         @ExceptionHandler(Exception.class)
         public ResponseEntity<ErrorResponse> handleGenericException(
                         Exception ex,
