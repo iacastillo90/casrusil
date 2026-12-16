@@ -61,6 +61,13 @@ public class XmlDsigSigner {
             DocumentBuilder db = dbf.newDocumentBuilder();
             Document doc = db.parse(new InputSource(new StringReader(xmlContent)));
 
+            // El atributo ID del SII no es de tipo ID para el parser (no hay DTD/XSD),
+            // así que la referencia "#<id>" no se podía resolver y la firma fallaba
+            // siempre. Se marca explícitamente como atributo ID.
+            if (referenceId != null && !referenceId.isEmpty()) {
+                markIdAttribute(doc, referenceId);
+            }
+
             XMLSignature signature = new XMLSignature(doc, null, XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA1);
 
             // Append signature to document root
@@ -83,6 +90,18 @@ public class XmlDsigSigner {
         } catch (Exception e) {
             throw new RuntimeException("Error signing XML", e);
         }
+    }
+
+    private static void markIdAttribute(Document doc, String referenceId) {
+        org.w3c.dom.NodeList all = doc.getElementsByTagName("*");
+        for (int i = 0; i < all.getLength(); i++) {
+            org.w3c.dom.Element el = (org.w3c.dom.Element) all.item(i);
+            if (referenceId.equals(el.getAttribute("ID"))) {
+                el.setIdAttribute("ID", true);
+                return;
+            }
+        }
+        throw new IllegalArgumentException("No existe un elemento con ID=" + referenceId + " en el XML a firmar");
     }
 
     private String documentToString(Document doc) throws Exception {

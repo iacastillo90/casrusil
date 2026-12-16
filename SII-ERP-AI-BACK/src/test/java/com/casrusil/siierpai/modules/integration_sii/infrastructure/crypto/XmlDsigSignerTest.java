@@ -3,66 +3,74 @@ package com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto;
 import com.casrusil.siierpai.modules.integration_sii.domain.model.SiiCertificate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
+import javax.xml.crypto.dsig.XMLSignatureFactory;
+import javax.xml.crypto.dsig.dom.DOMValidateContext;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.PrivateKey;
-import java.security.cert.X509Certificate;
+import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.when;
 
 class XmlDsigSignerTest {
 
     private XmlDsigSigner xmlDsigSigner;
-
-    @Mock
-    private SiiCertificate siiCertificate;
-
-    @Mock
-    private X509Certificate x509Certificate;
-
-    private PrivateKey privateKey;
+    private SiiCertificate certificate;
 
     @BeforeEach
-    void setUp() throws Exception {
-        MockitoAnnotations.openMocks(this);
+    void setUp() {
         xmlDsigSigner = new XmlDsigSigner();
+        certificate = new Pkcs12Handler().loadCertificate(
+                getClass().getResourceAsStream("/crypto/test-cert.p12"), "password");
+    }
 
-        // Generate a real key pair for signing because XMLSignature needs a valid key
-        KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
-        keyPairGenerator.initialize(2048);
-        KeyPair keyPair = keyPairGenerator.generateKeyPair();
-        privateKey = keyPair.getPrivate();
+    private static Document parse(String xml) throws Exception {
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setNamespaceAware(true);
+        return dbf.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.ISO_8859_1)));
+    }
 
-        // Mock SiiCertificate
-        when(siiCertificate.privateKey()).thenReturn(privateKey);
-        when(siiCertificate.certificate()).thenReturn(x509Certificate);
-        when(x509Certificate.getPublicKey()).thenReturn(keyPair.getPublic());
+    private boolean isValidSignature(Document doc) throws Exception {
+        NodeList documentos = doc.getElementsByTagName("Documento");
+        for (int i = 0; i < documentos.getLength(); i++) {
+            ((Element) documentos.item(i)).setIdAttribute("ID", true);
+        }
+        NodeList signatures = doc.getElementsByTagNameNS("http://www.w3.org/2000/09/xmldsig#", "Signature");
+        DOMValidateContext ctx = new DOMValidateContext(certificate.certificate().getPublicKey(), signatures.item(0));
+        // El SII exige RSA-SHA1, que la validación segura del JDK rechaza por defecto.
+        ctx.setProperty("org.jcp.xml.dsig.secureValidation", Boolean.FALSE);
+        return XMLSignatureFactory.getInstance("DOM").unmarshalXMLSignature(ctx).validate(ctx);
     }
 
     @Test
-    void signXml_ShouldSignDocumentCorrectly() throws Exception {
-        String xmlContent = "<DTE version=\"1.0\"><Documento ID=\"DTE_123\"></Documento></DTE>";
-        String referenceId = "DTE_123";
+    void signXml_ShouldProduceAVerifiableSignature() throws Exception {
+        String xml = "<DTE version=\"1.0\"><Documento ID=\"DTE_123\"><Monto>1190</Monto></Documento></DTE>";
 
-        String signedXml = xmlDsigSigner.signXml(xmlContent, referenceId, siiCertificate);
+        String signedXml = xmlDsigSigner.signXml(xml, "DTE_123", certificate);
 
-        assertNotNull(signedXml);
-        assertTrue(signedXml.contains("Signature"));
-        assertTrue(signedXml.contains("SignedInfo"));
-        assertTrue(signedXml.contains("SignatureValue"));
+        Document doc = parse(signedXml);
+        assertEquals(1, doc.getElementsByTagNameNS("http://www.w3.org/2000/09/xmldsig#", "Signature").getLength());
+        assertTrue(signedXml.contains("X509Certificate"));
+        assertTrue(isValidSignature(doc), "la firma debe validar con la clave pública del certificado");
+    }
 
-        // Verify it's a valid XML
-        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-                .parse(new ByteArrayInputStream(signedXml.getBytes("ISO-8859-1")));
-        NodeList signatures = doc.getElementsByTagName("Signature");
-        assertEquals(1, signatures.getLength());
+    @Test
+    void signXml_TamperedDocumentFailsValidation() throws Exception {
+        String xml = "<DTE version=\"1.0\"><Documento ID=\"DTE_123\"><Monto>1190</Monto></Documento></DTE>";
+
+        String tampered = xmlDsigSigner.signXml(xml, "DTE_123", certificate)
+                .replace("<Monto>1190</Monto>", "<Monto>9999</Monto>");
+
+        assertFalse(isValidSignature(parse(tampered)));
+    }
+
+    @Test
+    void signXml_UnknownReferenceFails() {
+        String xml = "<DTE version=\"1.0\"><Documento ID=\"DTE_123\"/></DTE>";
+
+        assertThrows(RuntimeException.class, () -> xmlDsigSigner.signXml(xml, "NO_EXISTE", certificate));
     }
 }

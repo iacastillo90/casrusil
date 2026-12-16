@@ -136,7 +136,7 @@ public class Pkcs12Handler {
         }
 
         // 3. Fallback: buscar un patrón de RUT en el Subject DN completo.
-        String subjectDN = cert.getSubjectX500Principal().getName(X500Principal.RFC2253);
+        String subjectDN = subjectDn(cert);
         Matcher matcher = RUT_PATTERN.matcher(subjectDN);
         if (matcher.find()) {
             return normalizeRut(matcher.group(1));
@@ -147,9 +147,19 @@ public class Pkcs12Handler {
         return UNKNOWN_RUT;
     }
 
+    /**
+     * Subject DN en RFC 2253 con SERIALNUMBER como palabra clave. Sin el mapa,
+     * Java escribe el OID 2.5.4.5 como "2.5.4.5=#130a..." (valor en hexadecimal)
+     * y el RUT nunca se encontraba en certificados reales (E-Cert, Acepta, E-Sign).
+     */
+    private static String subjectDn(X509Certificate cert) {
+        return cert.getSubjectX500Principal().getName(X500Principal.RFC2253,
+                java.util.Map.of("2.5.4.5", "SERIALNUMBER"));
+    }
+
     private String extractFromSubjectSerialNumber(X509Certificate cert) {
         try {
-            String dn = cert.getSubjectX500Principal().getName(X500Principal.RFC2253);
+            String dn = subjectDn(cert);
             LdapName ldapName = new LdapName(dn);
             for (Rdn rdn : ldapName.getRdns()) {
                 String type = rdn.getType();
