@@ -38,9 +38,12 @@ public class SustainabilityMetricsController {
     private static final Logger logger = LoggerFactory.getLogger(SustainabilityMetricsController.class);
 
     private final GreenMetricsRepository greenMetricsRepository;
+    private final com.casrusil.siierpai.modules.accounting.application.service.FinancialRatiosService financialRatiosService;
 
-    public SustainabilityMetricsController(GreenMetricsRepository greenMetricsRepository) {
+    public SustainabilityMetricsController(GreenMetricsRepository greenMetricsRepository,
+            com.casrusil.siierpai.modules.accounting.application.service.FinancialRatiosService financialRatiosService) {
         this.greenMetricsRepository = greenMetricsRepository;
+        this.financialRatiosService = financialRatiosService;
     }
 
     /**
@@ -75,11 +78,16 @@ public class SustainabilityMetricsController {
         // Calcular salud ambiental (0-100)
         BigDecimal environmentalHealth = calculateEnvironmentalHealth(greenScore, carbonFootprint);
 
-        // TODO: Calcular salud financiera (integrar con BalanceSheetService)
-        BigDecimal financialHealth = new BigDecimal("75.0"); // Placeholder
+        // Salud financiera según la liquidez contabilizada a hoy. Antes era un 75 fijo para
+        // todas las empresas; sin contabilidad no se inventa: queda vacía y el riesgo se
+        // calcula solo con la parte ambiental.
+        BigDecimal financialHealth = financialRatiosService
+                .financialHealthScore(companyId, java.time.LocalDate.now(java.time.ZoneId.of("America/Santiago")))
+                .orElse(null);
 
         // Determinar nivel de riesgo
-        String riskLevel = calculateRiskLevel(financialHealth, environmentalHealth);
+        String riskLevel = calculateRiskLevel(
+                financialHealth != null ? financialHealth : environmentalHealth, environmentalHealth);
 
         return ResponseEntity.ok(new GreenPassportDTO(
                 financialHealth,
