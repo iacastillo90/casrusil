@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -91,42 +92,56 @@ public class InventoryServiceImpl implements InventoryUseCase {
         Product product = productRepository.findByIdAndCompanyId(productId, companyId)
                 .orElseThrow(() -> new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException("Producto no encontrado"));
                 
-        BigDecimal totalMovementCost = request.getQuantity().multiply(request.getUnitCost());
-        
+        // Las salidas se valorizan al costo promedio ponderado (art. 30 y 41 de la Ley de la Renta):
+        // el costo que trae la solicitud no se usa, porque suele ser el precio de venta.
+        BigDecimal unitCost;
+        if (request.getType() == MovementType.OUT) {
+            unitCost = product.getAverageCost() != null ? product.getAverageCost() : BigDecimal.ZERO;
+        } else if (request.getUnitCost() != null) {
+            unitCost = request.getUnitCost();
+        } else if (request.getType() == MovementType.IN) {
+            throw new IllegalArgumentException("La entrada a bodega necesita el costo unitario");
+        } else {
+            unitCost = product.getAverageCost() != null ? product.getAverageCost() : BigDecimal.ZERO;
+        }
+        BigDecimal totalMovementCost = request.getQuantity().multiply(unitCost).setScale(4, RoundingMode.HALF_UP);
+        LocalDateTime movementDate = request.getMovementDate() != null ? request.getMovementDate() : LocalDateTime.now();
+
         StockMovement movement = StockMovement.builder()
                 .companyId(companyId)
                 .productId(productId)
                 .type(request.getType())
                 .quantity(request.getQuantity())
-                .unitCost(request.getUnitCost())
+                .unitCost(unitCost)
                 .totalCost(totalMovementCost)
-                .movementDate(request.getMovementDate())
+                .movementDate(movementDate)
                 .referenceDocument(request.getReferenceDocument())
                 .description(request.getDescription())
                 .build();
-                
+
         // PMP (Precio Medio Ponderado) Logic
         if (request.getType() == MovementType.IN) {
             BigDecimal currentTotalValue = product.getCurrentStock().multiply(product.getAverageCost());
             BigDecimal newTotalStock = product.getCurrentStock().add(request.getQuantity());
             BigDecimal newTotalValue = currentTotalValue.add(totalMovementCost);
-            
-            BigDecimal newAverageCost = newTotalStock.compareTo(BigDecimal.ZERO) == 0 ? 
+
+            BigDecimal newAverageCost = newTotalStock.compareTo(BigDecimal.ZERO) == 0 ?
                     BigDecimal.ZERO : newTotalValue.divide(newTotalStock, 4, RoundingMode.HALF_UP);
-                    
+
             product.setCurrentStock(newTotalStock);
             product.setAverageCost(newAverageCost);
         } else if (request.getType() == MovementType.OUT) {
             if (product.getCurrentStock().compareTo(request.getQuantity()) < 0) {
-                throw new RuntimeException("Insufficient stock");
+                throw new IllegalStateException("Stock insuficiente de " + product.getName()
+                        + ": hay " + product.getCurrentStock().stripTrailingZeros().toPlainString());
             }
             product.setCurrentStock(product.getCurrentStock().subtract(request.getQuantity()));
-            // Average cost remains the same on OUT movements for PMP
+            // El costo promedio no cambia en las salidas
         }
-        
+
         productRepository.save(product);
         StockMovement savedMovement = stockMovementRepository.save(movement);
-        
+
         eventPublisher.publishEvent(new StockMovedEvent(
                 savedMovement.getCompanyId(),
                 savedMovement.getProductId(),
@@ -134,9 +149,12 @@ public class InventoryServiceImpl implements InventoryUseCase {
                 savedMovement.getQuantity(),
                 savedMovement.getUnitCost(),
                 savedMovement.getTotalCost(),
-                savedMovement.getMovementDate()
+                savedMovement.getMovementDate(),
+                savedMovement.getId(),
+                savedMovement.getReferenceDocument(),
+                product.getName()
         ));
-        
+
         return mapToMovementResponse(savedMovement);
     }
 

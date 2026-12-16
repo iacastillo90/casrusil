@@ -84,4 +84,47 @@ class InventoryServiceImplTest {
         // Verificar que el evento StockMovedEvent se haya disparado para la contabilidad
         verify(eventPublisher, times(1)).publishEvent(any(StockMovedEvent.class));
     }
+
+    @Test
+    void laSalidaSeValorizaAlCostoPromedioYNoAlCostoDeLaSolicitud() {
+        StockMovementRequest request = StockMovementRequest.builder()
+                .productId(1L)
+                .type(MovementType.OUT)
+                .quantity(new BigDecimal("4"))
+                .unitCost(new BigDecimal("9990")) // precio de venta, no costo
+                .build();
+        when(productRepository.findByIdAndCompanyId(1L, "comp-1")).thenReturn(Optional.of(testProduct));
+        when(productRepository.save(any(Product.class))).thenAnswer(i -> i.getArguments()[0]);
+        when(stockMovementRepository.save(any(StockMovement.class))).thenAnswer(i -> i.getArguments()[0]);
+
+        inventoryService.registerMovement(1L, request, "comp-1");
+
+        assertEquals(new BigDecimal("6"), testProduct.getCurrentStock());
+        org.mockito.ArgumentCaptor<StockMovedEvent> captor = org.mockito.ArgumentCaptor.forClass(StockMovedEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertEquals(0, new BigDecimal("1000").compareTo(captor.getValue().unitPrice()));
+        assertEquals(0, new BigDecimal("4000").compareTo(captor.getValue().totalAmount()));
+        assertEquals("Producto Prueba", captor.getValue().productName());
+    }
+
+    @Test
+    void sacarMasDeLoQueHayEsUnConflicto() {
+        StockMovementRequest request = StockMovementRequest.builder()
+                .productId(1L).type(MovementType.OUT).quantity(new BigDecimal("11")).build();
+        when(productRepository.findByIdAndCompanyId(1L, "comp-1")).thenReturn(Optional.of(testProduct));
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> inventoryService.registerMovement(1L, request, "comp-1"));
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void laEntradaSinCostoSeRechaza() {
+        StockMovementRequest request = StockMovementRequest.builder()
+                .productId(1L).type(MovementType.IN).quantity(new BigDecimal("2")).build();
+        when(productRepository.findByIdAndCompanyId(1L, "comp-1")).thenReturn(Optional.of(testProduct));
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> inventoryService.registerMovement(1L, request, "comp-1"));
+    }
 }

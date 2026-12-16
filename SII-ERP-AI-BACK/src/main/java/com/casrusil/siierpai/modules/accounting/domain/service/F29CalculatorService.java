@@ -39,6 +39,7 @@ public class F29CalculatorService {
     private static final String RETENCION_IMPUESTO_UNICO = AccountConstants.RETENCIONES_SEGUNDA_CATEGORIA;
     /** Tipo de referencia de la centralización de remuneraciones (PayrollAccountingListener). */
     private static final String PAYROLL_REFERENCE = "PAYROLL";
+    private static final String COST_OF_SALES_REFERENCE = "INVENTORY_COGS";
 
     private final AccountingEntryRepository accountingEntryRepository;
     private final FeeReceiptRepository feeReceiptRepository;
@@ -133,8 +134,9 @@ public class F29CalculatorService {
                         totalSalesTaxable = totalSalesTaxable.add(line.credit()).subtract(line.debit());
                     }
 
-                } else if (accountCode.startsWith("5") && !PAYROLL_REFERENCE.equals(entry.getReferenceType())) {
-                    // Las remuneraciones no son compras: no entran a las compras afectas.
+                } else if (accountCode.startsWith("5") && !PAYROLL_REFERENCE.equals(entry.getReferenceType())
+                        && !COST_OF_SALES_REFERENCE.equals(entry.getReferenceType())) {
+                    // Las remuneraciones y el costo de ventas (traspaso desde existencias) no son compras.
                     // CLASS 5: EXPENSES (GASTOS) (Debit + / Credit -)
                     totalPurchasesTaxable = totalPurchasesTaxable.add(line.debit()).subtract(line.credit());
                 }
