@@ -1,0 +1,118 @@
+package com.casrusil.siierpai.modules.sso.security;
+
+import com.casrusil.siierpai.modules.sso.domain.model.UserRole;
+import com.casrusil.siierpai.modules.sso.infrastructure.security.JwtTokenProvider;
+import com.casrusil.siierpai.modules.sso.infrastructure.web.AuthController;
+import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
+import com.casrusil.siierpai.shared.domain.valueobject.UserId;
+import com.casrusil.siierpai.shared.test.BaseIntegrationTest;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Aislamiento entre empresas y permisos de plataforma, probados de punta a punta
+ * (filtro JWT, Spring Security, controladores y base de datos real).
+ */
+@AutoConfigureMockMvc
+@TestPropertySource(properties = "app.platform.admin-company-ids=" + TenantIsolationIntegrationTest.PLATFORM_COMPANY)
+class TenantIsolationIntegrationTest extends BaseIntegrationTest {
+
+    static final String PLATFORM_COMPANY = "00000000-0000-0000-0000-0000000000aa";
+
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private ObjectMapper objectMapper;
+    @Autowired
+    private JwtTokenProvider jwtTokenProvider;
+
+    private JsonNode register(String rut, String email) throws Exception {
+        var body = new AuthController.RegisterRequest(rut, "Empresa " + rut, email, "Clave-segura-123");
+        String json = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(json);
+    }
+
+    private static String bearer(String token) {
+        return "Bearer " + token;
+    }
+
+    @Test
+    void adminDeUnaEmpresaNoPuedeUsarLaAdministracionGlobal() throws Exception {
+        String token = register("77000001-1", "admin.global@empresa-a.cl").get("token").asText();
+
+        for (String path : new String[] { "/api/v1/organizations", "/api/v1/users", "/api/v1/roles",
+                "/actuator/metrics" }) {
+            mockMvc.perform(get(path).header("Authorization", bearer(token)))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void adminDeLaEmpresaOperadoraSiPuedeUsarLaAdministracionGlobal() throws Exception {
+        String token = jwtTokenProvider.generateToken(UserId.generate(),
+                new CompanyId(UUID.fromString(PLATFORM_COMPANY)), UserRole.ADMIN);
+
+        mockMvc.perform(get("/api/v1/organizations").header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void adminNoPuedeCambiarElRolDeUnUsuarioDeOtraEmpresa() throws Exception {
+        JsonNode empresaA = register("77000002-2", "admin@empresa-a.cl");
+        JsonNode empresaB = register("77000003-3", "admin@empresa-b.cl");
+
+        String status = mockMvc.perform(put("/api/v1/sso/users/" + empresaB.get("userId").asText() + "/role")
+                        .header("Authorization", bearer(empresaA.get("token").asText()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"USER\"}"))
+                .andReturn().getResponse().getStatus() + "";
+        assertThat(status).isIn("400", "403", "404");
+
+        // El usuario de la empresa B sigue siendo ADMIN y sigue pudiendo entrar.
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"admin@empresa-b.cl\",\"password\":\"Clave-segura-123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.role").value("ADMIN"));
+    }
+
+    @Test
+    void lasRespuestasConUsuariosNoIncluyenElHashDeLaClave() throws Exception {
+        String token = register("77000004-4", "admin@empresa-c.cl").get("token").asText();
+
+        String json = mockMvc.perform(post("/api/v1/sso/users")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"contador@empresa-c.cl\",\"fullName\":\"Contador\","
+                                + "\"password\":\"Otra-clave-456\",\"role\":\"ACCOUNTANT\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(json).contains("contador@empresa-c.cl").doesNotContain("passwordHash").doesNotContain("$2a$");
+    }
+
+    @Test
+    void sinTokenLasRutasProtegidasResponden401o403() throws Exception {
+        int status = mockMvc.perform(get("/api/v1/invoices")).andReturn().getResponse().getStatus();
+        assertThat(status).isIn(401, 403);
+    }
+}

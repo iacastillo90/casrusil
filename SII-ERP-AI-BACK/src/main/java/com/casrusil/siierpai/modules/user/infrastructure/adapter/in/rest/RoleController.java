@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/v1/roles")
 @Tag(name = "Roles", description = "RBAC role and permission management")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') and @platformAccess.isPlatformCompany()")
 public class RoleController {
 
     private static final Logger logger = LoggerFactory.getLogger(RoleController.class);

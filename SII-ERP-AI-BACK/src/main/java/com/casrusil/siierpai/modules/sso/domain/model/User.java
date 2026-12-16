@@ -147,6 +147,8 @@ public class User {
         this.fullName = fullName;
     }
 
+    /** Nunca se serializa a JSON: los endpoints que devuelven el usuario exponían el hash. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
     public String getPasswordHash() {
         return passwordHash;
     }

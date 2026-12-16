@@ -79,7 +79,7 @@ public class SsoUserManagementService implements ManageUserUseCase {
         verifyCompanyContext(user.getCompanyId());
 
         // Check if email is being changed and if it's already taken
-        if (!user.getEmail().equals(email) && userRepository.findByEmail(email).isPresent()) {
+        if (email != null && !user.getEmail().equals(email) && userRepository.findByEmail(email).isPresent()) {
             throw new DomainException("User with email " + email + " already exists") {
             };
         }

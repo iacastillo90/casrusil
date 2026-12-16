@@ -102,15 +102,24 @@ public class SsoUserController {
         return ResponseEntity.ok(user);
     }
 
-    public record CreateUserRequest(String email, String fullName, String password, UserRole role) {
+    public record CreateUserRequest(
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Email String email,
+            String fullName,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min = 8) String password,
+            @jakarta.validation.constraints.NotNull UserRole role) {
     }
 
-    public record UpdateRoleRequest(UserRole role) {
+    public record UpdateRoleRequest(@jakarta.validation.constraints.NotNull UserRole role) {
     }
 
-    public record InviteUserRequest(String email, UserRole role) {
+    public record InviteUserRequest(
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Email String email,
+            @jakarta.validation.constraints.NotNull UserRole role) {
     }
 
-    public record RegisterInviteRequest(String token, String fullName, String password) {
+    public record RegisterInviteRequest(
+            @jakarta.validation.constraints.NotBlank String token,
+            String fullName,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min = 8) String password) {
     }
 }

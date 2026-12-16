@@ -26,7 +26,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/v1/users")
 @Tag(name = "Users", description = "User management and lifecycle")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') and @platformAccess.isPlatformCompany()")
 public class UserController {
 
     private static final Logger logger = LoggerFactory.getLogger(UserController.class);

@@ -74,9 +74,10 @@ public class SecurityFilter extends OncePerRequestFilter {
         String token = getTokenFromRequest(request);
 
         if (token != null && jwtTokenProvider.validateToken(token) && !tokenBlacklistService.isBlacklisted(token)) {
+            CompanyId companyId;
             try {
                 Claims claims = jwtTokenProvider.getClaims(token);
-                CompanyId companyId = jwtTokenProvider.getCompanyIdFromToken(token);
+                companyId = jwtTokenProvider.getCompanyIdFromToken(token);
 
                 // Extraer el rol del token JWT y construir la authority de Spring Security.
                 // Esto habilita @PreAuthorize("hasRole('ADMIN')") y similares.
@@ -90,22 +91,29 @@ public class SecurityFilter extends OncePerRequestFilter {
                                 jwtTokenProvider.getUserIdFromToken(token), null, authorities);
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authentication);
-
-                // Inicializar CompanyContext con ScopedValue para multi-tenancy thread-safe
-                ScopedValue.where(CompanyContext.COMPANY_ID, companyId)
-                        .run(() -> {
-                            try {
-                                filterChain.doFilter(request, response);
-                            } catch (Exception e) {
-                                throw new RuntimeException(e);
-                            }
-                        });
-                return;
-
             } catch (Exception e) {
+                // Token mal formado o sin empresa: se sigue como anónimo y Spring Security decide.
                 log.warn("Error procesando token JWT en {}: {}", request.getRequestURI(), e.getMessage());
                 SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
             }
+
+            // Inicializar CompanyContext con ScopedValue para multi-tenancy thread-safe.
+            // La cadena se ejecuta una sola vez: una excepción aguas abajo se propaga tal cual
+            // (antes se capturaba como "error de token" y la cadena se volvía a ejecutar sin sesión).
+            try {
+                ScopedValue.where(CompanyContext.COMPANY_ID, companyId)
+                        .call(() -> {
+                            filterChain.doFilter(request, response);
+                            return null;
+                        });
+            } catch (IOException | ServletException | RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new ServletException(e);
+            }
+            return;
         }
 
         filterChain.doFilter(request, response);

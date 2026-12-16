@@ -25,6 +25,7 @@ import org.slf4j.LoggerFactory;
 public class SecurityConfig {
 
     private final com.casrusil.siierpai.modules.sso.infrastructure.security.SecurityFilter securityFilter;
+    private final com.casrusil.siierpai.modules.sso.infrastructure.security.PlatformAccess platformAccess;
 
     /**
      * Orígenes CORS permitidos, inyectados desde la variable de entorno {@code app.cors.allowed-origins}.
@@ -36,8 +37,10 @@ public class SecurityConfig {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SecurityConfig.class);
 
-    public SecurityConfig(com.casrusil.siierpai.modules.sso.infrastructure.security.SecurityFilter securityFilter) {
+    public SecurityConfig(com.casrusil.siierpai.modules.sso.infrastructure.security.SecurityFilter securityFilter,
+            com.casrusil.siierpai.modules.sso.infrastructure.security.PlatformAccess platformAccess) {
         this.securityFilter = securityFilter;
+        this.platformAccess = platformAccess;
         log.info("🔥 CARGANDO CONFIGURACIÓN DE SEGURIDAD PERSONALIZADA 🔥");
     }
 
@@ -62,9 +65,15 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/**", "/error").permitAll()
                         // Actuator: solo health/info son públicos (probes de LB/k8s).
                         // El resto (metrics, prometheus, env, loggers...) requiere autenticación.
-                        // SEGURIDAD: idealmente restringir a rol ADMIN cuando el RBAC esté cableado.
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
-                        .requestMatchers("/actuator/**").authenticated()
+                        // metrics, prometheus, loggers... exponen datos internos de toda la plataforma:
+                        // solo ADMIN de la empresa operadora (app.platform.admin-company-ids).
+                        .requestMatchers("/actuator/**").access((authentication, context) ->
+                                new org.springframework.security.authorization.AuthorizationDecision(
+                                        authentication.get() != null
+                                                && authentication.get().getAuthorities().stream()
+                                                        .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))
+                                                && platformAccess.isPlatformCompany()))
                         // Todo lo demás requiere autenticación
                         .anyRequest().authenticated())
 
