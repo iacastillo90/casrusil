@@ -45,7 +45,7 @@ class TenantIsolationIntegrationTest extends BaseIntegrationTest {
     private UserRepository userRepository;
 
     private JsonNode register(String rut, String email) throws Exception {
-        var body = new AuthController.RegisterRequest(rut, "Empresa " + rut, email, "Clave-segura-123");
+        var body = new AuthController.RegisterRequest(rut, "Empresa " + rut, email, "Clave-segura-123", true);
         String json = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body)))
@@ -63,7 +63,7 @@ class TenantIsolationIntegrationTest extends BaseIntegrationTest {
         String token = register("77000001-7", "admin.global@empresa-a.cl").get("token").asText();
 
         for (String path : new String[] { "/api/v1/organizations", "/api/v1/users", "/api/v1/roles",
-                "/actuator/metrics" }) {
+                "/api/v1/platform/companies", "/actuator/metrics" }) {
             mockMvc.perform(get(path).header("Authorization", bearer(token)))
                     .andExpect(status().isForbidden());
         }

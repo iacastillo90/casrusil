@@ -55,7 +55,7 @@ public class SsoIntegrationTest extends com.casrusil.siierpai.shared.test.BaseIn
                                 "76123456-0",
                                 "Test Company SpA",
                                 "admin@test.com",
-                                "password123");
+                                "password123", true);
 
                 MvcResult registerResult = mockMvc.perform(post("/api/v1/auth/register")
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -83,6 +83,7 @@ public class SsoIntegrationTest extends com.casrusil.siierpai.shared.test.BaseIn
                 CompanyController.UpdateCompanyRequest updateRequest = new CompanyController.UpdateCompanyRequest(
                                 "Updated Company SpA",
                                 "contact@updated.com",
+                                null,
                                 null,
                                 null,
                                 null,

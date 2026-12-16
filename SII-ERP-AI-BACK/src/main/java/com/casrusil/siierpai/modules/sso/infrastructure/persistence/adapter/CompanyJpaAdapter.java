@@ -54,7 +54,7 @@ public class CompanyJpaAdapter implements CompanyRepository {
     }
 
     private CompanyEntity toEntity(Company company) {
-        return new CompanyEntity(
+        CompanyEntity entity = new CompanyEntity(
                 company.getId().getValue(),
                 company.getRut(),
                 company.getRazonSocial(),
@@ -66,10 +66,16 @@ public class CompanyJpaAdapter implements CompanyRepository {
                 company.getPhoneNumber(),
                 company.getLogoUrl(),
                 company.isProfileComplete());
+        entity.setVerificationStatus(company.getVerificationStatus().name());
+        entity.setVerificationNote(company.getVerificationNote());
+        entity.setVerifiedAt(company.getVerifiedAt());
+        entity.setAuthorityDeclaredAt(company.getAuthorityDeclaredAt());
+        entity.setActivityStartDate(company.getActivityStartDate());
+        return entity;
     }
 
     private Company toDomain(CompanyEntity entity) {
-        return new Company(
+        Company company = new Company(
                 new CompanyId(entity.getId()),
                 entity.getRut(),
                 entity.getRazonSocial(),
@@ -81,5 +87,14 @@ public class CompanyJpaAdapter implements CompanyRepository {
                 entity.getPhoneNumber(),
                 entity.getLogoUrl(),
                 entity.isProfileComplete());
+        company.restoreVerification(
+                entity.getVerificationStatus() != null
+                        ? com.casrusil.siierpai.modules.sso.domain.model.CompanyVerificationStatus.valueOf(entity.getVerificationStatus())
+                        : null,
+                entity.getVerificationNote(),
+                entity.getVerifiedAt(),
+                entity.getAuthorityDeclaredAt(),
+                entity.getActivityStartDate());
+        return company;
     }
 }

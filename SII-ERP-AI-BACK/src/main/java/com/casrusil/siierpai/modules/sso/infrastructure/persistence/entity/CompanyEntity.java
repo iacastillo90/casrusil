@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
@@ -55,6 +56,21 @@ public class CompanyEntity {
 
     @Column(name = "is_profile_complete", nullable = false, columnDefinition = "boolean default false")
     private boolean isProfileComplete;
+
+    @Column(name = "verification_status", nullable = false, length = 20)
+    private String verificationStatus = "PENDING";
+
+    @Column(name = "verification_note", length = 500)
+    private String verificationNote;
+
+    @Column(name = "verified_at")
+    private Instant verifiedAt;
+
+    @Column(name = "authority_declared_at")
+    private Instant authorityDeclaredAt;
+
+    @Column(name = "activity_start_date")
+    private LocalDate activityStartDate;
 
     public CompanyEntity() {
     }
@@ -160,5 +176,45 @@ public class CompanyEntity {
 
     public void setProfileComplete(boolean profileComplete) {
         isProfileComplete = profileComplete;
+    }
+
+    public String getVerificationStatus() {
+        return verificationStatus;
+    }
+
+    public void setVerificationStatus(String verificationStatus) {
+        this.verificationStatus = verificationStatus;
+    }
+
+    public String getVerificationNote() {
+        return verificationNote;
+    }
+
+    public void setVerificationNote(String verificationNote) {
+        this.verificationNote = verificationNote;
+    }
+
+    public Instant getVerifiedAt() {
+        return verifiedAt;
+    }
+
+    public void setVerifiedAt(Instant verifiedAt) {
+        this.verifiedAt = verifiedAt;
+    }
+
+    public Instant getAuthorityDeclaredAt() {
+        return authorityDeclaredAt;
+    }
+
+    public void setAuthorityDeclaredAt(Instant authorityDeclaredAt) {
+        this.authorityDeclaredAt = authorityDeclaredAt;
+    }
+
+    public LocalDate getActivityStartDate() {
+        return activityStartDate;
+    }
+
+    public void setActivityStartDate(LocalDate activityStartDate) {
+        this.activityStartDate = activityStartDate;
     }
 }

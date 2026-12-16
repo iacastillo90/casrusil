@@ -53,6 +53,10 @@ public class DteSenderService {
     private final com.casrusil.siierpai.modules.integration_sii.infrastructure.adapter.out.rest.SiiUploadClient siiUploadClient;
     private final com.casrusil.siierpai.modules.sso.domain.port.out.CompanyCertificateRepository certificateRepository;
 
+    /** Firmar y enviar exige empresa verificada (null solo en pruebas unitarias). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.casrusil.siierpai.modules.sso.application.service.CompanyVerificationGuard verificationGuard;
+
     public DteSenderService(
             XmlDsigSigner xmlDsigSigner,
             SiiTokenRepository tokenRepository,
@@ -83,6 +87,9 @@ public class DteSenderService {
      */
     public boolean sendInvoice(Invoice invoice, CompanyId companyId) {
         logger.info("Sending Invoice #{} to SII for company {}", invoice.getFolio(), companyId);
+        if (verificationGuard != null) {
+            verificationGuard.requireVerified(companyId, "firmar y enviar documentos al SII");
+        }
 
         try {
             // 1. Get CAF for this DTE type and Folio

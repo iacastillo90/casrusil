@@ -21,11 +21,38 @@ public class OpeningBalanceService {
     private final AccountRepository accountRepository;
     private final com.casrusil.siierpai.modules.accounting.domain.port.out.AccountingEntryRepository accountingEntryRepository;
 
+    /** Para leer la fecha de inicio de actividades de la empresa; null en pruebas unitarias. */
+    private final com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository companyRepository;
+
     public OpeningBalanceService(AccountingEntryService accountingEntryService, AccountRepository accountRepository,
             com.casrusil.siierpai.modules.accounting.domain.port.out.AccountingEntryRepository accountingEntryRepository) {
+        this(accountingEntryService, accountRepository, accountingEntryRepository, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public OpeningBalanceService(AccountingEntryService accountingEntryService, AccountRepository accountRepository,
+            com.casrusil.siierpai.modules.accounting.domain.port.out.AccountingEntryRepository accountingEntryRepository,
+            com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository companyRepository) {
         this.accountingEntryService = accountingEntryService;
         this.accountRepository = accountRepository;
         this.accountingEntryRepository = accountingEntryRepository;
+        this.companyRepository = companyRepository;
+    }
+
+    /**
+     * Fecha por defecto del asiento de apertura: el inicio de actividades de la empresa, si está
+     * registrado y es de este año o posterior; si no, la fecha de carga (hoy). Nunca una fecha
+     * anterior a la existencia de la empresa. Pendiente de confirmar con el contador.
+     */
+    java.time.LocalDate defaultEntryDate(CompanyId companyId) {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("America/Santiago"));
+        if (companyRepository == null) {
+            return today;
+        }
+        return companyRepository.findById(companyId)
+                .map(com.casrusil.siierpai.modules.sso.domain.model.Company::getActivityStartDate)
+                .filter(d -> d.getYear() >= today.getYear() && !d.isAfter(today))
+                .orElse(today);
     }
 
     @Transactional
@@ -36,7 +63,7 @@ public class OpeningBalanceService {
     /**
      * Registra el asiento de apertura una sola vez por empresa.
      *
-     * @param entryDate fecha del asiento; si es null se usa la fecha de hoy
+     * @param entryDate fecha del asiento; si es null se usa {@link #defaultEntryDate(CompanyId)}
      */
     @Transactional
     public void setOpeningBalance(CompanyId companyId, List<OpeningBalanceItem> items, java.time.LocalDate entryDate) {
@@ -73,7 +100,7 @@ public class OpeningBalanceService {
 
         if (builder.isBalanced()) {
             AccountingEntry entry = new AccountingEntry(
-                    companyId, entryDate != null ? entryDate : java.time.LocalDate.now(), "Asiento de Apertura",
+                    companyId, entryDate != null ? entryDate : defaultEntryDate(companyId), "Asiento de Apertura",
                     REFERENCE_ID, REFERENCE_TYPE, null, null, null, null, "POSTED", builder.build(), EntryType.OPENING);
             accountingEntryService.recordEntry(entry);
         } else {

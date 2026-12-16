@@ -15,10 +15,15 @@ export interface User {
     role: UserRole;
 }
 
+export type CompanyVerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
+
 export interface Company {
     id: string;
     rut: string;
     razonSocial: string;
+    verificationStatus?: CompanyVerificationStatus;
+    verificationNote?: string | null;
+    activityStartDate?: string | null;
 }
 
 export interface LoginCredentials {
@@ -31,6 +36,8 @@ export interface RegisterData {
     razonSocial: string;
     adminEmail: string;
     adminPassword: string;
+    /** Declaración de que quien registra está facultado para actuar por la empresa. */
+    declaresAuthority: boolean;
 }
 
 export interface AuthResponse {

@@ -24,6 +24,7 @@ export function CompanyProfile() {
         email: "",
         phone: "",
         website: "",
+        activityStartDate: "",
         isProfileComplete: false,
     };
 
@@ -42,7 +43,8 @@ export function CompanyProfile() {
         try {
             const formData = new FormData();
             Object.entries(data).forEach(([key, value]) => {
-                if (key !== 'logoUrl' && value !== undefined) {
+                if (!['logoUrl', 'verificationStatus', 'verificationNote', 'isProfileComplete'].includes(key)
+                    && value !== undefined && value !== '') {
                     formData.append(key, String(value));
                 }
             });
@@ -60,6 +62,25 @@ export function CompanyProfile() {
 
     return (
         <div className="space-y-6">
+            {company?.verificationStatus === 'PENDING' && (
+                <Alert>
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Empresa en revisión</AlertTitle>
+                    <AlertDescription>
+                        Un administrador de la plataforma está revisando que la empresa sea tuya. Hasta entonces no se puede
+                        subir el certificado digital, consultar el SII ni enviar documentos tributarios.
+                    </AlertDescription>
+                </Alert>
+            )}
+            {company?.verificationStatus === 'REJECTED' && (
+                <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>La verificación de la empresa fue rechazada</AlertTitle>
+                    <AlertDescription>
+                        {company.verificationNote || "Contacta a soporte para revisar el caso."}
+                    </AlertDescription>
+                </Alert>
+            )}
             {!company?.isProfileComplete && (
                 <Alert variant="destructive">
                     <AlertCircle className="h-4 w-4" />
@@ -125,6 +146,14 @@ export function CompanyProfile() {
                                     <Label htmlFor="website">Sitio Web</Label>
                                     <Input id="website" {...register("website")} placeholder="https://" />
                                     {errors.website && <p className="text-xs text-red-500">{errors.website.message}</p>}
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="activityStartDate">Inicio de actividades (SII)</Label>
+                                    <Input id="activityStartDate" type="date" {...register("activityStartDate")} />
+                                    <p className="text-xs text-muted-foreground">
+                                        Se usa como fecha del asiento de apertura del primer año.
+                                    </p>
+                                    {errors.activityStartDate && <p className="text-xs text-red-500">{errors.activityStartDate.message}</p>}
                                 </div>
                             </div>
                         </div>

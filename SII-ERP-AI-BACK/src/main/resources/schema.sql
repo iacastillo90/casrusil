@@ -1768,3 +1768,11 @@ END';
 
 -- Recepción de órdenes de compra: producto del inventario que entra a bodega.
 ALTER TABLE public.purchase_order_lines ADD COLUMN IF NOT EXISTS inventory_product_id bigint;
+
+-- Verificación de empresas y fecha de inicio de actividades. Las empresas que ya existían
+-- quedan verificadas; las nuevas se registran pendientes (Company.create).
+ALTER TABLE sso.companies ADD COLUMN IF NOT EXISTS verification_status character varying(20) DEFAULT 'VERIFIED' NOT NULL;
+ALTER TABLE sso.companies ADD COLUMN IF NOT EXISTS verification_note character varying(500);
+ALTER TABLE sso.companies ADD COLUMN IF NOT EXISTS verified_at timestamp(6) with time zone;
+ALTER TABLE sso.companies ADD COLUMN IF NOT EXISTS authority_declared_at timestamp(6) with time zone;
+ALTER TABLE sso.companies ADD COLUMN IF NOT EXISTS activity_start_date date;

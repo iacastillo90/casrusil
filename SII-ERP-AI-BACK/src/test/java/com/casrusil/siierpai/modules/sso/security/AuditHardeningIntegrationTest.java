@@ -43,7 +43,7 @@ class AuditHardeningIntegrationTest extends BaseIntegrationTest {
 
     private JsonNode register(String rut, String email) throws Exception {
         String body = mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content(json(new AuthController.RegisterRequest(rut, "Empresa " + rut, email, "Clave-segura-123"))))
+                        .content(json(new AuthController.RegisterRequest(rut, "Empresa " + rut, email, "Clave-segura-123", true))))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(body);
@@ -56,10 +56,10 @@ class AuditHardeningIntegrationTest extends BaseIntegrationTest {
     @Test
     void elRegistroRechazaRutConDigitoVerificadorMaloYClaveCorta() throws Exception {
         mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content(json(new AuthController.RegisterRequest("77000011-1", "X", "a@x.cl", "Clave-segura-123"))))
+                        .content(json(new AuthController.RegisterRequest("77000011-1", "X", "a@x.cl", "Clave-segura-123", true))))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content(json(new AuthController.RegisterRequest("77000007-6", "X", "b@x.cl", "corta"))))
+                        .content(json(new AuthController.RegisterRequest("77000007-6", "X", "b@x.cl", "corta", true))))
                 .andExpect(status().isBadRequest());
     }
 
@@ -147,5 +147,33 @@ class AuditHardeningIntegrationTest extends BaseIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"nuevo@invita.cl\",\"password\":\"Clave-segura-456\"}"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void elRegistroExigeDeclararFacultadesYLaEmpresaQuedaPendiente() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rut\":\"77000031-9\",\"razonSocial\":\"X\",\"adminEmail\":\"c@x.cl\","
+                                + "\"adminPassword\":\"Clave-segura-123\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(json(new AuthController.RegisterRequest("77000031-9", "X", "c@x.cl",
+                                "Clave-segura-123", false))))
+                .andExpect(status().isBadRequest());
+
+        JsonNode empresa = register("77000032-7", "admin@pendiente.cl");
+        mockMvc.perform(get("/api/v1/company/profile").header("Authorization", bearer(empresa)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verificationStatus").value("PENDING"))
+                .andExpect(jsonPath("$.authorityDeclaredAt").exists());
+    }
+
+    @Test
+    void unaEmpresaSinVerificarNoPuedeSubirCertificado() throws Exception {
+        JsonNode empresa = register("77000033-5", "admin@sinverificar.cl");
+        MockMultipartFile file = new MockMultipartFile("file", "cert.p12", "application/x-pkcs12",
+                "no-importa".getBytes(StandardCharsets.UTF_8));
+        mockMvc.perform(multipart("/api/v1/company/certificate").file(file).param("password", "x")
+                        .header("Authorization", bearer(empresa)))
+                .andExpect(status().isConflict());
     }
 }

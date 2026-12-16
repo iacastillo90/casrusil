@@ -19,7 +19,10 @@ const registerSchema = z.object({
     razonSocial: z.string().min(1, "Razón Social requerida").max(200, "Máximo 200 caracteres"),
     email: z.string().email("Email inválido"),
     password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres").max(72, "La contraseña puede tener hasta 72 caracteres"),
-    confirmPassword: z.string()
+    confirmPassword: z.string(),
+    declaresAuthority: z.boolean().refine((v) => v === true, {
+        message: "Debes declarar que estás facultado para registrar esta empresa",
+    }),
 }).refine((data) => data.password === data.confirmPassword, {
     message: "Las contraseñas no coinciden",
     path: ["confirmPassword"],
@@ -33,6 +36,7 @@ export function RegisterForm() {
 
     const { register, handleSubmit, setValue, formState: { errors } } = useForm<RegisterFormData>({
         resolver: zodResolver(registerSchema),
+        defaultValues: { declaresAuthority: false },
     });
 
     const onSubmit = async (data: RegisterFormData) => {
@@ -49,10 +53,11 @@ export function RegisterForm() {
                 rut: data.rut,
                 razonSocial: data.razonSocial,
                 adminEmail: data.email,
-                adminPassword: data.password
+                adminPassword: data.password,
+                declaresAuthority: data.declaresAuthority,
             });
 
-            toast.success("Cuenta creada exitosamente. Por favor inicia sesión.");
+            toast.success("Cuenta creada. Un administrador revisará la empresa antes de habilitar la firma y las consultas al SII. Por favor inicia sesión.");
             router.push("/login");
         } catch (error: unknown) {
             const errorMessage = error instanceof Error
@@ -104,6 +109,21 @@ export function RegisterForm() {
                         <Label htmlFor="confirmPassword">Confirmar Contraseña</Label>
                         <Input id="confirmPassword" type="password" {...register("confirmPassword")} />
                         {errors.confirmPassword && <span className="text-xs text-destructive">{errors.confirmPassword.message}</span>}
+                    </div>
+                    <div className="grid gap-2">
+                        <label htmlFor="declaresAuthority" className="flex items-start gap-2 text-sm">
+                            <input
+                                id="declaresAuthority"
+                                type="checkbox"
+                                className="mt-1"
+                                {...register("declaresAuthority")}
+                            />
+                            <span>
+                                Declaro que soy representante legal de esta empresa o que estoy autorizado por ella para
+                                registrarla. La firma electrónica y las consultas al SII se habilitan después de una revisión.
+                            </span>
+                        </label>
+                        {errors.declaresAuthority && <span className="text-xs text-destructive">{errors.declaresAuthority.message}</span>}
                     </div>
                 </CardContent>
                 <CardFooter className="flex flex-col gap-4">

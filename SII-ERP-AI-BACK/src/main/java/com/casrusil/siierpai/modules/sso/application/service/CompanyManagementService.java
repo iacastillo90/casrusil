@@ -52,7 +52,8 @@ public class CompanyManagementService implements ManageCompanyUseCase {
             throw new DomainException("Ya existe una empresa registrada con el RUT " + canonicalRut) {
             };
         }
-        Company company = Company.create(canonicalRut, razonSocial, email);
+        // Queda pendiente de verificación hasta que la plataforma revise sus antecedentes.
+        Company company = Company.register(canonicalRut, razonSocial, email);
         Company savedCompany = companyRepository.save(company);
 
         // Publish event to trigger account seeding and other side effects
@@ -69,6 +70,37 @@ public class CompanyManagementService implements ManageCompanyUseCase {
                 .orElseThrow(() -> new DomainException("Company not found") {
                 });
         company.updateProfile(razonSocial, email, commercialAddress, website, phoneNumber, logoUrl);
+        return companyRepository.save(company);
+    }
+
+    /** Fecha de inicio de actividades ante el SII (fecha por defecto del asiento de apertura). */
+    @Transactional
+    public Company updateActivityStartDate(CompanyId id, java.time.LocalDate activityStartDate) {
+        Company company = getCompany(id);
+        company.updateActivityStartDate(activityStartDate);
+        return companyRepository.save(company);
+    }
+
+    /** Empresas en un estado de verificación, para la revisión de la plataforma. */
+    public java.util.List<Company> findByVerificationStatus(
+            com.casrusil.siierpai.modules.sso.domain.model.CompanyVerificationStatus status) {
+        return companyRepository.findAll().stream()
+                .filter(c -> status == null || c.getVerificationStatus() == status)
+                .sorted(java.util.Comparator.comparing(Company::getCreatedAt))
+                .toList();
+    }
+
+    @Transactional
+    public Company verifyCompany(CompanyId id, String note) {
+        Company company = getCompany(id);
+        company.verify(note);
+        return companyRepository.save(company);
+    }
+
+    @Transactional
+    public Company rejectCompany(CompanyId id, String note) {
+        Company company = getCompany(id);
+        company.rejectVerification(note);
         return companyRepository.save(company);
     }
 

@@ -10,6 +10,9 @@ interface CompanyApiDto {
     phoneNumber: string;
     logoUrl?: string;
     isProfileComplete?: boolean;
+    activityStartDate?: string | null;
+    verificationStatus?: 'PENDING' | 'VERIFIED' | 'REJECTED';
+    verificationNote?: string | null;
 }
 
 interface UserApiDto {
@@ -30,6 +33,9 @@ const mapCompany = (dto: CompanyApiDto): CompanyProfile => ({
     website: dto.website ?? '',
     logoUrl: dto.logoUrl,
     isProfileComplete: dto.isProfileComplete ?? false,
+    activityStartDate: dto.activityStartDate ?? '',
+    verificationStatus: dto.verificationStatus,
+    verificationNote: dto.verificationNote ?? undefined,
 });
 
 const mapUser = (dto: UserApiDto): User => ({
@@ -59,6 +65,7 @@ export const settingsService = {
             website: String(data.get('website') ?? ''),
             phoneNumber: String(data.get('phone') ?? ''),
             logoUrl: data.get('logoUrl') ? String(data.get('logoUrl')) : undefined,
+            activityStartDate: data.get('activityStartDate') ? String(data.get('activityStartDate')) : undefined,
         };
 
         const { data: response } = await api.put<CompanyApiDto>('/company/profile', payload);

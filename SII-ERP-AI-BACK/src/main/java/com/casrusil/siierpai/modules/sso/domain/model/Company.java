@@ -3,6 +3,7 @@ package com.casrusil.siierpai.modules.sso.domain.model;
 import com.casrusil.siierpai.shared.domain.valueobject.CompanyId;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 /**
  * Entidad raíz del agregado Company en el contexto de SSO/Multi-tenancy.
@@ -51,6 +52,15 @@ public class Company {
     private String logoUrl;
     private boolean isProfileComplete;
 
+    // Verificación de facultades sobre el RUT (ver CompanyVerificationStatus).
+    private CompanyVerificationStatus verificationStatus = CompanyVerificationStatus.VERIFIED;
+    private String verificationNote;
+    private Instant verifiedAt;
+    /** Cuándo quien registró declaró ser representante legal o estar facultado. */
+    private Instant authorityDeclaredAt;
+    /** Fecha de inicio de actividades ante el SII; fecha por defecto del asiento de apertura. */
+    private LocalDate activityStartDate;
+
     public Company(CompanyId id, String rut, String razonSocial, String email, boolean isActive, Instant createdAt,
             String commercialAddress, String website, String phoneNumber, String logoUrl, boolean isProfileComplete) {
         this.id = id;
@@ -75,8 +85,59 @@ public class Company {
      * @return Nueva instancia de Company
      */
     public static Company create(String rut, String razonSocial, String email) {
-        return new Company(CompanyId.generate(), rut, razonSocial, email, true, Instant.now(),
+        Company company = new Company(CompanyId.generate(), rut, razonSocial, email, true, Instant.now(),
                 null, null, null, null, false);
+        company.verificationStatus = CompanyVerificationStatus.PENDING;
+        return company;
+    }
+
+    /**
+     * Registro público: la empresa queda pendiente de verificación y guarda la declaración
+     * de facultades de quien la registra.
+     */
+    public static Company register(String rut, String razonSocial, String email) {
+        Company company = create(rut, razonSocial, email);
+        company.authorityDeclaredAt = Instant.now();
+        return company;
+    }
+
+    /** Reconstruye el estado guardado (lo usa el adaptador de persistencia). */
+    public void restoreVerification(CompanyVerificationStatus status, String note, Instant verifiedAt,
+            Instant authorityDeclaredAt, LocalDate activityStartDate) {
+        this.verificationStatus = status != null ? status : CompanyVerificationStatus.PENDING;
+        this.verificationNote = note;
+        this.verifiedAt = verifiedAt;
+        this.authorityDeclaredAt = authorityDeclaredAt;
+        this.activityStartDate = activityStartDate;
+    }
+
+    /** Un administrador de la plataforma revisó los antecedentes y aprueba la empresa. */
+    public void verify(String note) {
+        this.verificationStatus = CompanyVerificationStatus.VERIFIED;
+        this.verificationNote = note;
+        this.verifiedAt = Instant.now();
+    }
+
+    /** Se rechaza la verificación; el motivo es obligatorio para poder informarlo. */
+    public void rejectVerification(String note) {
+        if (note == null || note.isBlank()) {
+            throw new IllegalArgumentException("Indica el motivo del rechazo.");
+        }
+        this.verificationStatus = CompanyVerificationStatus.REJECTED;
+        this.verificationNote = note.trim();
+        this.verifiedAt = null;
+    }
+
+    public boolean isVerified() {
+        return verificationStatus == CompanyVerificationStatus.VERIFIED;
+    }
+
+    /** Fecha de inicio de actividades; no puede ser futura. */
+    public void updateActivityStartDate(LocalDate date) {
+        if (date != null && date.isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("La fecha de inicio de actividades no puede ser futura.");
+        }
+        this.activityStartDate = date;
     }
 
     /**
@@ -164,5 +225,25 @@ public class Company {
 
     public boolean isProfileComplete() {
         return isProfileComplete;
+    }
+
+    public CompanyVerificationStatus getVerificationStatus() {
+        return verificationStatus;
+    }
+
+    public String getVerificationNote() {
+        return verificationNote;
+    }
+
+    public Instant getVerifiedAt() {
+        return verifiedAt;
+    }
+
+    public Instant getAuthorityDeclaredAt() {
+        return authorityDeclaredAt;
+    }
+
+    public LocalDate getActivityStartDate() {
+        return activityStartDate;
     }
 }

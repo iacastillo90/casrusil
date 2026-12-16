@@ -48,6 +48,9 @@ public class SiiIntegrationController {
     @Value("${sii.test.cert.password:}")
     private String certPassword;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.casrusil.siierpai.modules.sso.application.service.CompanyVerificationGuard verificationGuard;
+
     public SiiIntegrationController(AuthenticateSiiUseCase authenticateSiiUseCase,
             DownloadRcvUseCase downloadRcvUseCase,
             Pkcs12Handler pkcs12Handler,
@@ -74,6 +77,7 @@ public class SiiIntegrationController {
         // (se podía bajar el registro de otra empresa y guardarlo en la propia) y, sin
         // contexto, se usaba una empresa al azar.
         CompanyId companyId = CompanyContext.requireCompanyId();
+        verificationGuard.requireVerified(companyId, "consultar el Registro de Compras y Ventas en el SII");
         String companyRut = companyRepository.findById(companyId)
                 .orElseThrow(() -> new IllegalStateException("Empresa no encontrada"))
                 .getRut();

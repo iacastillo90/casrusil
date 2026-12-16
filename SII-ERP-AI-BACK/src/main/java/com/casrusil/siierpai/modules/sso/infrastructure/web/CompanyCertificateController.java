@@ -33,10 +33,13 @@ public class CompanyCertificateController {
 
     private final CompanyCertificateRepository repository;
     private final SecretCipher cipher;
+    private final com.casrusil.siierpai.modules.sso.application.service.CompanyVerificationGuard verificationGuard;
 
-    public CompanyCertificateController(CompanyCertificateRepository repository, SecretCipher cipher) {
+    public CompanyCertificateController(CompanyCertificateRepository repository, SecretCipher cipher,
+            com.casrusil.siierpai.modules.sso.application.service.CompanyVerificationGuard verificationGuard) {
         this.repository = repository;
         this.cipher = cipher;
+        this.verificationGuard = verificationGuard;
     }
 
     public record CertificateStatus(boolean configured, LocalDate validUntil, boolean expired, boolean encryptedAtRest) {
@@ -56,6 +59,7 @@ public class CompanyCertificateController {
     public ResponseEntity<?> upload(@RequestParam("file") MultipartFile file,
                                     @RequestParam("password") String password) throws IOException {
         UUID companyId = CompanyContext.requireCompanyId().value();
+        verificationGuard.requireVerified(CompanyContext.requireCompanyId(), "subir el certificado digital");
         if (file.isEmpty() || file.getSize() > MAX_SIZE_BYTES) {
             return badRequest("El archivo debe ser un certificado .pfx o .p12 de hasta 100 KB.");
         }

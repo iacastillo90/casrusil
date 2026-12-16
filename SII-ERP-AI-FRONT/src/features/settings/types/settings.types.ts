@@ -9,6 +9,10 @@ export interface CompanyProfile {
     website: string;
     logoUrl?: string;
     isProfileComplete: boolean;
+    /** Fecha de inicio de actividades ante el SII (AAAA-MM-DD). */
+    activityStartDate?: string;
+    verificationStatus?: 'PENDING' | 'VERIFIED' | 'REJECTED';
+    verificationNote?: string;
 }
 
 export interface UserInvitation {
@@ -51,6 +55,11 @@ export const companyProfileSchema = z.object({
     email: z.string().email("Email inválido"),
     phone: z.string().min(8, "Teléfono inválido"),
     website: z.string().url("URL inválida").optional().or(z.literal("")),
+    activityStartDate: z.string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida")
+        .refine((v) => v <= new Date().toISOString().slice(0, 10), "La fecha no puede ser futura")
+        .optional()
+        .or(z.literal("")),
 });
 
 export const inviteUserSchema = z.object({

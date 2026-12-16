@@ -68,4 +68,23 @@ class OpeningBalanceServiceTest {
                 () -> service.setOpeningBalance(company, List.of(item("110501", "1", "0"), item("310101", "0", "1"))));
         verifyNoInteractions(entryService);
     }
+
+    @Test
+    void sinFechaUsaElInicioDeActividadesDeEsteAnioYSiNoLaFechaDeCarga() {
+        var companies = mock(com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository.class);
+        var conEmpresa = new OpeningBalanceService(entryService, accounts, entries, companies);
+        LocalDate hoy = LocalDate.now(java.time.ZoneId.of("America/Santiago"));
+        var empresa = com.casrusil.siierpai.modules.sso.domain.model.Company.create("76123456-0", "X", "a@x.cl");
+
+        empresa.updateActivityStartDate(hoy.withDayOfYear(1));
+        when(companies.findById(company)).thenReturn(Optional.of(empresa));
+        assertEquals(hoy.withDayOfYear(1), conEmpresa.defaultEntryDate(company));
+
+        // Un inicio de actividades de años anteriores no sirve para el balance que se carga hoy.
+        empresa.updateActivityStartDate(hoy.minusYears(3));
+        assertEquals(hoy, conEmpresa.defaultEntryDate(company));
+
+        empresa.updateActivityStartDate(null);
+        assertEquals(hoy, conEmpresa.defaultEntryDate(company));
+    }
 }

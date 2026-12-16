@@ -185,7 +185,11 @@ public class AuthController {
             @NotBlank @jakarta.validation.constraints.Size(max = 200) String razonSocial,
             @NotBlank @Email String adminEmail,
             // BCrypt solo usa los primeros 72 bytes: más largo da una falsa sensación de seguridad.
-            @NotBlank @jakarta.validation.constraints.Size(min = 8, max = 72) String adminPassword) {
+            @NotBlank @jakarta.validation.constraints.Size(min = 8, max = 72) String adminPassword,
+            // Declaración de quien registra: es representante legal o está facultado por la empresa.
+            @jakarta.validation.constraints.NotNull(message = "Debes declarar que estás facultado para registrar esta empresa")
+            @jakarta.validation.constraints.AssertTrue(message = "Debes declarar que estás facultado para registrar esta empresa")
+            Boolean declaresAuthority) {
     }
 
     public record LoginRequest(@NotBlank String email, @NotBlank String password) {

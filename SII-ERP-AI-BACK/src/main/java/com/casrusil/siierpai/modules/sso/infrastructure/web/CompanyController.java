@@ -53,6 +53,9 @@ public class CompanyController {
                 request.website(),
                 request.phoneNumber(),
                 request.logoUrl());
+        if (request.activityStartDate() != null) {
+            updatedCompany = companyService.updateActivityStartDate(companyId, request.activityStartDate());
+        }
         return ResponseEntity.ok(updatedCompany);
     }
 
@@ -76,6 +79,6 @@ public class CompanyController {
     }
 
     public record UpdateCompanyRequest(String razonSocial, String email, String commercialAddress, String website,
-            String phoneNumber, String logoUrl) {
+            String phoneNumber, String logoUrl, java.time.LocalDate activityStartDate) {
     }
 }
