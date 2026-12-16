@@ -56,7 +56,7 @@ public class XmlDsigSigner {
 
     public String signXml(String xmlContent, String referenceId, SiiCertificate certificate) {
         try {
-            DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+            DocumentBuilderFactory dbf = com.casrusil.siierpai.shared.infrastructure.xml.SecureXml.documentBuilderFactory();
             dbf.setNamespaceAware(true);
             DocumentBuilder db = dbf.newDocumentBuilder();
             Document doc = db.parse(new InputSource(new StringReader(xmlContent)));
@@ -105,7 +105,7 @@ public class XmlDsigSigner {
     }
 
     private String documentToString(Document doc) throws Exception {
-        TransformerFactory tf = TransformerFactory.newInstance();
+        TransformerFactory tf = com.casrusil.siierpai.shared.infrastructure.xml.SecureXml.transformerFactory();
         Transformer transformer = tf.newTransformer();
         // CRITICAL: SII requires ISO-8859-1
         transformer.setOutputProperty(javax.xml.transform.OutputKeys.ENCODING, "ISO-8859-1");

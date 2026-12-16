@@ -24,7 +24,7 @@ public class DteXmlParser {
 
     public Invoice parse(String xmlContent, CompanyId companyId) {
         try {
-            DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+            DocumentBuilderFactory dbf = com.casrusil.siierpai.shared.infrastructure.xml.SecureXml.documentBuilderFactory();
             dbf.setNamespaceAware(true);
             DocumentBuilder db = dbf.newDocumentBuilder();
             Document doc = db.parse(new InputSource(new StringReader(xmlContent)));

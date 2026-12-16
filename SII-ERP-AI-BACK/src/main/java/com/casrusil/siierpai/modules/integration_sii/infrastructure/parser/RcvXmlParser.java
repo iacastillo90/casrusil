@@ -37,7 +37,7 @@ public class RcvXmlParser {
     public List<RcvData> parse(String xml) {
         List<RcvData> rcvDataList = new ArrayList<>();
         try {
-            DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+            DocumentBuilderFactory dbf = com.casrusil.siierpai.shared.infrastructure.xml.SecureXml.documentBuilderFactory();
             DocumentBuilder db = dbf.newDocumentBuilder();
             Document doc = db.parse(new InputSource(new StringReader(xml)));
 
