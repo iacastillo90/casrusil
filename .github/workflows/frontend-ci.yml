@@ -1,35 +1,57 @@
-name: Next.js CI/CD
+name: Frontend CI
 
 on:
   push:
-    branches: [ "main", "develop" ]
+    branches: [ "main", "develop", "integracionv1" ]
     paths:
       - 'SII-ERP-AI-FRONT/**'
+      - '.github/workflows/frontend-ci.yml'
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "develop", "integracionv1" ]
+    paths:
+      - 'SII-ERP-AI-FRONT/**'
+      - '.github/workflows/frontend-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
+  frontend:
+    name: SII-ERP-AI-FRONT (lint + tipos + tests + build)
     runs-on: ubuntu-latest
-
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ./SII-ERP-AI-FRONT
     steps:
-    - uses: actions/checkout@v4
-    
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '18'
-        cache: 'npm'
-        cache-dependency-path: './SII-ERP-AI-FRONT/package-lock.json'
-        
-    - name: Install dependencies
-      working-directory: ./SII-ERP-AI-FRONT
-      run: npm ci
-      
-    - name: Build project
-      working-directory: ./SII-ERP-AI-FRONT
-      run: npm run build
-      
-    - name: Build Docker Image
-      working-directory: ./SII-ERP-AI-FRONT
-      run: docker build -t siierp-frontend:latest .
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: './SII-ERP-AI-FRONT/package-lock.json'
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Tests (Vitest)
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Build de la imagen Docker
+        run: docker build -t siierp-frontend:ci .
