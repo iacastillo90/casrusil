@@ -16,6 +16,9 @@ public interface AccountingEntryJpaRepository extends JpaRepository<AccountingEn
 
     boolean existsByCompanyIdAndReferenceTypeAndReferenceId(UUID companyId, String referenceType, String referenceId);
 
+    List<AccountingEntryEntity> findByCompanyIdAndReferenceTypeAndReferenceId(UUID companyId, String referenceType,
+            String referenceId);
+
     /**
      * 🚀 FERRARI ENGINE: Encuentra asientos en un período específico.
      * 

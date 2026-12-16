@@ -117,10 +117,24 @@ public class AccountingController {
         return ResponseEntity.ok().build();
     }
 
+    /**
+     * Libro diario: asientos de la empresa, opcionalmente entre dos fechas (inclusive), ordenados
+     * por fecha.
+     */
     @GetMapping("/entries")
-    public ResponseEntity<List<AccountingEntry>> getEntries() {
+    public ResponseEntity<List<AccountingEntry>> getEntries(
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate to) {
         CompanyId companyId = CompanyContext.requireCompanyId();
-        return ResponseEntity.ok(accountingEntryRepository.findByCompanyId(companyId));
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new IllegalArgumentException("La fecha inicial no puede ser posterior a la final.");
+        }
+        List<AccountingEntry> entries = accountingEntryRepository.findByCompanyId(companyId).stream()
+                .filter(e -> from == null || !e.getEntryDate().isBefore(from))
+                .filter(e -> to == null || !e.getEntryDate().isAfter(to))
+                .sorted(java.util.Comparator.comparing(AccountingEntry::getEntryDate))
+                .toList();
+        return ResponseEntity.ok(entries);
     }
 
     @GetMapping("/ledger/{accountCode}")

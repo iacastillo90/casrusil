@@ -34,15 +34,18 @@ import java.util.List;
 public record DtesDownloadedEvent(
         CompanyId companyId,
         List<RcvData> rcvDataList,
+        boolean purchases,
         Instant occurredOn) implements DomainEvent {
 
     /**
      * Constructor de conveniencia que asigna automáticamente la fecha actual.
-     * 
+     *
      * @param companyId   ID de la empresa.
      * @param rcvDataList Lista de documentos descargados.
+     * @param purchases   true si vienen del registro de compras; false si del de ventas. Antes no
+     *                    se indicaba y las ventas se contabilizaban como compras.
      */
-    public DtesDownloadedEvent(CompanyId companyId, List<RcvData> rcvDataList) {
-        this(companyId, rcvDataList, Instant.now());
+    public DtesDownloadedEvent(CompanyId companyId, List<RcvData> rcvDataList, boolean purchases) {
+        this(companyId, rcvDataList, purchases, Instant.now());
     }
 }

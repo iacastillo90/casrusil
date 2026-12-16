@@ -18,4 +18,12 @@ public class FixedAssetEntity {
     private BigDecimal purchaseValue;
     private LocalDate purchaseDate;
     private BigDecimal currentResidualValue;
+    /** Vida útil normal en meses (tabla del SII o la que indicó el contador). */
+    private Integer usefulLifeMonths;
+    /** NORMAL o ACELERADA (art. 31 N°5 LIR: un tercio de la vida útil normal). */
+    @Column(length = 20)
+    private String depreciationMethod;
+    /** Último mes depreciado (YYYY-MM); evita depreciar dos veces el mismo mes. */
+    @Column(length = 7)
+    private String lastDepreciationPeriod;
 }

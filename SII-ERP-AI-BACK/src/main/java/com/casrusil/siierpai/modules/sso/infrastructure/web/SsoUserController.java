@@ -38,11 +38,14 @@ public class SsoUserController {
 
     private final SsoUserManagementService userService;
     private final com.casrusil.siierpai.modules.sso.domain.port.in.InviteUserUseCase inviteUserUseCase;
+    private final com.casrusil.siierpai.modules.sso.infrastructure.security.ActiveUserCache activeUserCache;
 
     public SsoUserController(SsoUserManagementService userService,
-            com.casrusil.siierpai.modules.sso.domain.port.in.InviteUserUseCase inviteUserUseCase) {
+            com.casrusil.siierpai.modules.sso.domain.port.in.InviteUserUseCase inviteUserUseCase,
+            com.casrusil.siierpai.modules.sso.infrastructure.security.ActiveUserCache activeUserCache) {
         this.userService = userService;
         this.inviteUserUseCase = inviteUserUseCase;
+        this.activeUserCache = activeUserCache;
     }
 
     @PostMapping
@@ -59,7 +62,17 @@ public class SsoUserController {
     @PutMapping("/{id}/role")
     public ResponseEntity<User> updateRole(@PathVariable UUID id, @Valid @RequestBody UpdateRoleRequest request) {
         User user = userService.updateUser(new UserId(id), null, request.role());
+        activeUserCache.evict(new UserId(id));
         return ResponseEntity.ok(user);
+    }
+
+    /** Quita el acceso a un usuario de la empresa (se desactiva, no se borra). */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deactivateUser(@PathVariable UUID id) {
+        UserId requestedBy = com.casrusil.siierpai.shared.infrastructure.context.UserContext.requireAuthenticatedUserId();
+        userService.deactivateUser(new UserId(id), requestedBy);
+        activeUserCache.evict(new UserId(id));
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/invite")

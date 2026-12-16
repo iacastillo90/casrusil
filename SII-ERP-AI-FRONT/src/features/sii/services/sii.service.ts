@@ -13,27 +13,29 @@ export interface CafUploadResult {
  * Estado de sincronización SII
  */
 export interface SiiSyncStatus {
-    lastSync: string;
-    nextSync: string;
+    /** Fecha del último documento llegado desde el SII; null si todavía no llega ninguno. */
+    lastSync: string | null;
+    /** No hay descarga programada: el backend la manda en null. */
+    nextSync: string | null;
     modules: {
         sii: 'SYNCED' | 'PENDING' | 'ERROR';
         caf: 'SYNCED' | 'PENDING' | 'ERROR';
         dte: 'SYNCED' | 'PENDING' | 'ERROR';
     };
-    lastError?: string;
+    /** Folios disponibles por tipo de documento (33, 34, 61...). */
+    folios?: Record<string, number>;
+    certificateValidUntil?: string | null;
+    /** Qué falta en cada módulo, en palabras simples. */
+    details?: Partial<Record<'sii' | 'caf' | 'dte', string>>;
+    lastError?: string | null;
 }
 
-/**
- * Estado de un DTE
- */
-export interface DteStatus {
-    tipo: string;
-    folio: number;
-    rutEmisor: string;
-    rutReceptor: string;
-    estado: 'PENDIENTE' | 'ENVIADO' | 'ACEPTADO' | 'RECHAZADO';
-    fechaEmision: string;
-    monto: number;
+export interface SiiSyncResult {
+    success: boolean;
+    period: string;
+    purchases: number;
+    sales: number;
+    message: string;
 }
 
 export const siiService = {
@@ -60,24 +62,8 @@ export const siiService = {
     /**
      * Forzar sincronización SII
      */
-    syncSii: async (): Promise<{ success: boolean; message?: string }> => {
-        const { data } = await api.post<{ success: boolean; message?: string }>('/sii/sync');
-        return data;
-    },
-
-    /**
-     * Obtener estado de DTE
-     */
-    getDteStatus: async (tipo: string, folio: number): Promise<DteStatus> => {
-        const { data } = await api.get<DteStatus>(`/sii/dte/${tipo}/${folio}`);
-        return data;
-    },
-
-    /**
-     * Enviar DTE
-     */
-    sendDte: async (dteId: string): Promise<{ success: boolean; message?: string }> => {
-        const { data } = await api.post<{ success: boolean; message?: string }>(`/sii/dte/${dteId}/send`);
+    syncSii: async (): Promise<SiiSyncResult> => {
+        const { data } = await api.post<SiiSyncResult>('/sii/sync');
         return data;
     },
 };

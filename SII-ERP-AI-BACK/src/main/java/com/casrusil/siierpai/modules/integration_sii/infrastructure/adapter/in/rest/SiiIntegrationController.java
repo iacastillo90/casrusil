@@ -42,11 +42,8 @@ public class SiiIntegrationController {
     private final com.casrusil.siierpai.shared.domain.event.EventPublisher eventPublisher;
     private final com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository companyRepository;
 
-    @Value("${sii.test.cert.path:}")
-    private String certPath;
-
-    @Value("${sii.test.cert.password:}")
-    private String certPassword;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.casrusil.siierpai.modules.integration_sii.infrastructure.crypto.CompanySiiCertificateProvider certificateProvider;
 
     @org.springframework.beans.factory.annotation.Autowired
     private com.casrusil.siierpai.modules.sso.application.service.CompanyVerificationGuard verificationGuard;
@@ -68,11 +65,6 @@ public class SiiIntegrationController {
             @RequestParam String period,
             @RequestParam(defaultValue = "true") boolean isPurchase) {
 
-        if (certPath.isEmpty() || certPassword.isEmpty()) {
-            throw new IllegalStateException(
-                    "SII Certificate not configured. Set sii.test.cert.path and sii.test.cert.password");
-        }
-
         // La empresa sale del JWT y el RUT de su ficha. Antes el RUT venía del cliente
         // (se podía bajar el registro de otra empresa y guardarlo en la propia) y, sin
         // contexto, se usaba una empresa al azar.
@@ -86,8 +78,8 @@ public class SiiIntegrationController {
             throw new IllegalArgumentException("Solo se puede descargar el RCV del RUT de la empresa (" + companyRut + ").");
         }
 
-        // 1. Load Certificate
-        SiiCertificate certificate = pkcs12Handler.loadCertificate(certPath, certPassword);
+        // 1. El certificado de la propia empresa (antes era uno solo, de la configuración, para todas).
+        SiiCertificate certificate = certificateProvider.load(companyId);
 
         // 2. Authenticate
         SiiToken token = authenticateSiiUseCase.authenticate(certificate);

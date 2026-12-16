@@ -50,4 +50,32 @@ public class FinanceDashboardController {
         
         return ResponseEntity.ok(metrics);
     }
+
+    /** Últimos documentos de la empresa, para el panel de actividad reciente del inicio. */
+    @GetMapping("/recent-activity")
+    public ResponseEntity<List<ActivityItem>> getRecentActivity(
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "8") int limit) {
+        int size = Math.max(1, Math.min(limit, 50));
+        List<Invoice> invoices = searchInvoicesUseCase.getInvoicesByCompany(CompanyContext.requireCompanyId());
+        List<ActivityItem> items = invoices.stream()
+                .filter(i -> i.getDate() != null)
+                .sorted(java.util.Comparator.comparing(Invoice::getDate).reversed()
+                        .thenComparing(Invoice::getFolio,
+                                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
+                .limit(size)
+                .map(i -> new ActivityItem(
+                        i.getId().toString(),
+                        i.getType().getDescription() + " N° " + i.getFolio()
+                                + (i.getBusinessName() != null ? " · " + i.getBusinessName() : ""),
+                        i.getTotalAmount(),
+                        Invoice.ORIGIN_SII.equals(i.getOrigin()) ? "SII" : "ERP",
+                        i.getDate().toString()))
+                .toList();
+        return ResponseEntity.ok(items);
+    }
+
+    /** Mismo formato que el ActivityItem del front. */
+    public record ActivityItem(String id, String description, java.math.BigDecimal amount, String user,
+            String timestamp) {
+    }
 }

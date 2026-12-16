@@ -94,8 +94,16 @@ public class ComplianceController {
         // Ejecución paralela con Virtual Threads (Java 21+)
         try (var scope = new StructuredTaskScope.ShutdownOnFailure()) {
 
-            var siiTask = scope.fork(() -> siiAuditorService.compareWithSii(
-                    companyId, selectedPeriod.getMonthValue(), selectedPeriod.getYear()));
+            // Sin sesión con el SII (empresa nueva o sin certificado) el cruce no se puede hacer,
+            // pero el resto del panel sí. Antes la falta de token tumbaba todo el panel con un 500.
+            var siiTask = scope.fork(() -> {
+                try {
+                    return siiAuditorService.compareWithSii(
+                            companyId, selectedPeriod.getMonthValue(), selectedPeriod.getYear());
+                } catch (IllegalStateException noSiiSession) {
+                    return null;
+                }
+            });
 
             var f29Task = scope.fork(() -> f29CalculatorService.calculateDraftF29(
                     companyId, selectedPeriod));
@@ -193,8 +201,8 @@ public class ComplianceController {
             GreenPassportDTO greenPassport) {
         int score = 100;
 
-        // Penalización por desbalance SII
-        if (!sii.isMatch())
+        // Penalización por desbalance SII (sin cruce disponible no se penaliza)
+        if (sii != null && !sii.isMatch())
             score -= 20;
 
         // Penalización por anomalías

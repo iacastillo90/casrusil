@@ -27,10 +27,6 @@ public class SiiAuditController {
         return ResponseEntity.ok(siiAuditorService.compareWithSii(companyId, month, year));
     }
 
-    @PostMapping("/sii-sync")
-    public ResponseEntity<Void> forceSiiSync(@RequestParam(required = false) Integer month,
-            @RequestParam(required = false) Integer year) {
-        CompanyId companyId = CompanyContext.requireCompanyId();
-        return ResponseEntity.ok().build();
-    }
+    // La sincronización con el SII vive en POST /api/v1/sii/sync (SiiStatusController). Aquí había
+    // un POST /sii-sync que respondía 200 sin hacer nada; se quitó para no dar falsa confirmación.
 }

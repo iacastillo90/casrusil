@@ -1,4 +1,5 @@
 import api from '@/lib/axios';
+import { F29ApiResponse, F29PreviewData, toF29Preview, toTaxReconciliation } from '../utils/f29';
 
 /**
  * Estado de Resultados (Income Statement) para un período.
@@ -58,10 +59,22 @@ export interface AuditTrailEntry {
     detail?: string;
 }
 
+/** Cuenta del balance con su saldo (signo natural: deudor en activo, acreedor en pasivo y patrimonio). */
+export interface BalanceLine {
+    code: string;
+    name: string;
+    type: 'ASSET' | 'LIABILITY' | 'EQUITY';
+    balance: number;
+}
+
 export interface BalanceSheet {
+    date?: string;
     totalAssets: number;
     totalLiabilities: number;
     totalEquity: number;
+    isBalanced?: boolean;
+    /** Cuentas con saldo; el árbol del balance se arma con ellas. */
+    lines?: BalanceLine[];
 }
 
 /**
@@ -131,36 +144,8 @@ export interface TaxReconciliation {
     taxablePurchases: number;
 }
 
-/**
- * Vista previa del F29
- */
-export interface F29PreviewData {
-    period: string;
-    vatDebit: number;
-    vatCredit: number;
-    vatPayable: number;
-    ppmDebit: number;
-    ppmCredit: number;
-    ppmPayable: number;
-    totalPayable: number;
-    taxableSales: number;
-    taxablePurchases: number;
-    salesWithVat: number;
-    purchasesWithVat: number;
-}
+export type { F29PreviewData };
 
-/**
- * Respuesta del endpoint F29
- */
-interface F29Response {
-    period: string;
-    vatDebit: number;
-    vatCredit: number;
-    ppmDebit: number;
-    ppmCredit: number;
-    taxableSales: number;
-    taxablePurchases: number;
-}
 
 export const accountingService = {
     /**
@@ -210,70 +195,26 @@ export const accountingService = {
      * Conciliación de impuestos para un período
      */
     getTaxReconciliation: async (period: string): Promise<TaxReconciliation> => {
-        const { data } = await api.get<F29Response>(`/accounting/f29?period=${period}`);
-        
-        const vatDifference = data.vatDebit - data.vatCredit;
-        const ppmDifference = data.ppmDebit - data.ppmCredit;
-        const totalDifference = vatDifference + ppmDifference;
+        const { data } = await api.get<F29ApiResponse>('/accounting/f29', { params: { period } });
+        return toTaxReconciliation(data, period);
+    },
 
-        return {
-            period,
-            vatDebit: data.vatDebit,
-            vatCredit: data.vatCredit,
-            ppmDebit: data.ppmDebit,
-            ppmCredit: data.ppmCredit,
-            difference: totalDifference,
-            status: totalDifference === 0 ? 'RESOLVED' : totalDifference < 0 ? 'OVERPAID' : 'PENDING',
-            taxableSales: data.taxableSales,
-            taxablePurchases: data.taxablePurchases,
-        };
+    /**
+     * Libro diario: asientos entre dos fechas (inclusive), ordenados por fecha.
+     */
+    getJournalEntries: async (from: Date, to: Date): Promise<AccountingEntry[]> => {
+        const { data } = await api.get<AccountingEntryApiDto[]>('/accounting/entries', {
+            params: { from: toIsoDate(from), to: toIsoDate(to) },
+        });
+        return (data ?? []).map(mapAccountingEntry);
     },
 
     /**
      * Vista previa de F29
      */
     getF29Preview: async (period: string): Promise<F29PreviewData> => {
-        const { data } = await api.get<F29Response>(`/accounting/f29?period=${period}`);
-        
-        const vatPayable = Math.max(0, data.vatDebit - data.vatCredit);
-        const ppmPayable = Math.max(0, data.ppmDebit - data.ppmCredit);
-        
-        return {
-            period,
-            vatDebit: data.vatDebit,
-            vatCredit: data.vatCredit,
-            vatPayable,
-            ppmDebit: data.ppmDebit,
-            ppmCredit: data.ppmCredit,
-            ppmPayable,
-            totalPayable: vatPayable + ppmPayable,
-            taxableSales: data.taxableSales,
-            taxablePurchases: data.taxablePurchases,
-            salesWithVat: data.taxableSales * 1.19,
-            purchasesWithVat: data.taxablePurchases * 1.19,
-        };
+        const { data } = await api.get<F29ApiResponse>('/accounting/f29', { params: { period } });
+        return toF29Preview(data, period);
     },
 
-    /**
-     * Enviar F29
-     */
-    submitF29: async (period: string): Promise<{ success: boolean; message?: string }> => {
-        // El backend espera el período como parámetro de consulta (?period=YYYY-MM).
-        const { data } = await api.post<{ success: boolean; message?: string }>(
-            '/reports/f29/submit',
-            null,
-            { params: { period } }
-        );
-        return data;
-    },
-
-    /**
-     * Obtener árbol de cuentas para Balance Sheet
-     */
-    getBalanceSheetTree: async (date: Date): Promise<AccountNode[]> => {
-        const { data } = await api.get<AccountNode[]>('/accounting/accounts/tree', {
-            params: { date: toIsoDate(date) },
-        });
-        return data;
-    },
 };

@@ -36,7 +36,7 @@ public class InventoryExcelExporter {
                 row.createCell(0).setCellValue(p.getId() != null ? p.getId() : 0);
                 row.createCell(1).setCellValue(p.getSku());
                 row.createCell(2).setCellValue(p.getName());
-                row.createCell(3).setCellValue(p.getCurrentStock().doubleValue());
+                row.createCell(3).setCellValue(p.getCurrentStock() != null ? p.getCurrentStock().doubleValue() : 0);
                 row.createCell(4).setCellValue(p.getAverageCost() != null ? p.getAverageCost().doubleValue() : 0);
                 row.createCell(5).setCellValue(p.getCurrentStock() != null && p.getAverageCost() != null ? p.getCurrentStock().multiply(p.getAverageCost()).doubleValue() : 0);
             }
@@ -49,7 +49,7 @@ public class InventoryExcelExporter {
             workbook.write(out);
             return out.toByteArray();
         } catch (Exception e) {
-            throw new RuntimeException("Error generating Excel report", e);
+            throw new IllegalStateException("No se pudo generar el Excel del inventario", e);
         }
     }
 }

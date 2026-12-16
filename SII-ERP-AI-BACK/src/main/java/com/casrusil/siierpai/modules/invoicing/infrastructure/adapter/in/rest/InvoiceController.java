@@ -47,12 +47,15 @@ public class InvoiceController {
         private final SearchInvoicesUseCase searchInvoicesUseCase;
         private final InvoiceDispatchService invoiceDispatchService;
         private final com.casrusil.siierpai.modules.invoicing.application.service.InvoiceIssuanceService invoiceIssuanceService;
+        private final com.casrusil.siierpai.modules.invoicing.domain.port.in.ManageInvoiceUseCase manageInvoiceUseCase;
 
         public InvoiceController(CreateInvoiceUseCase createInvoiceUseCase,
                         SearchInvoicesUseCase searchInvoicesUseCase,
                         InvoiceDispatchService invoiceDispatchService,
-                        com.casrusil.siierpai.modules.invoicing.application.service.InvoiceIssuanceService invoiceIssuanceService) {
+                        com.casrusil.siierpai.modules.invoicing.application.service.InvoiceIssuanceService invoiceIssuanceService,
+                        com.casrusil.siierpai.modules.invoicing.domain.port.in.ManageInvoiceUseCase manageInvoiceUseCase) {
                 this.invoiceIssuanceService = invoiceIssuanceService;
+                this.manageInvoiceUseCase = manageInvoiceUseCase;
                 this.createInvoiceUseCase = createInvoiceUseCase;
                 this.searchInvoicesUseCase = searchInvoicesUseCase;
                 this.invoiceDispatchService = invoiceDispatchService;
@@ -83,6 +86,12 @@ public class InvoiceController {
         public ResponseEntity<List<Invoice>> getInvoices() {
                 CompanyId companyId = CompanyContext.requireCompanyId();
                 return ResponseEntity.ok(searchInvoicesUseCase.getInvoicesByCompany(companyId));
+        }
+
+        /** Detalle de una factura de la empresa; una de otra empresa responde 404. */
+        @GetMapping("/{id}")
+        public ResponseEntity<Invoice> getInvoice(@PathVariable UUID id) {
+                return ResponseEntity.ok(manageInvoiceUseCase.getInvoice(id));
         }
 
         @PostMapping("/{id}/send")

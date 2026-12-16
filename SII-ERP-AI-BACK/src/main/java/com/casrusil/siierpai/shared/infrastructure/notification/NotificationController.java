@@ -3,6 +3,8 @@ package com.casrusil.siierpai.shared.infrastructure.notification;
 import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -42,5 +44,27 @@ public class NotificationController {
         return userRepository.findById(userId)
                 .map(u -> ResponseEntity.ok(u.getPreferences()))
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** Preferencias que el usuario puede cambiar desde Configuración; el resto se ignora. */
+    private static final java.util.Set<String> EDITABLE_PREFERENCES = java.util.Set.of("email", "push", "marketing");
+
+    @PutMapping("/preferences")
+    public ResponseEntity<java.util.Map<String, String>> updatePreferences(
+            @RequestBody java.util.Map<String, String> preferences) {
+        var userId = com.casrusil.siierpai.shared.infrastructure.context.UserContext.requireAuthenticatedUserId();
+        var user = userRepository.findById(userId)
+                .orElseThrow(() -> new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException(
+                        "Usuario no encontrado"));
+        preferences.forEach((key, value) -> {
+            if (!EDITABLE_PREFERENCES.contains(key)) {
+                return;
+            }
+            if (!"true".equals(value) && !"false".equals(value)) {
+                throw new IllegalArgumentException("La preferencia " + key + " debe ser true o false");
+            }
+            user.setPreference(key, value);
+        });
+        return ResponseEntity.ok(userRepository.save(user).getPreferences());
     }
 }

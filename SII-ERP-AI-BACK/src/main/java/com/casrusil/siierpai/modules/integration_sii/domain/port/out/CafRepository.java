@@ -15,4 +15,7 @@ public interface CafRepository {
      * y lo marca como usado. Vacío si no queda ningún CAF con folios disponibles.
      */
     Optional<Long> allocateNextFolio(CompanyId companyId, String tipoDte, long minimumFolio);
+
+    /** Folios que le quedan a la empresa por tipo de documento (solo CAF legibles). */
+    java.util.Map<String, Long> remainingFoliosByType(CompanyId companyId);
 }

@@ -28,14 +28,14 @@ public class RcvDownloadService implements DownloadRcvUseCase {
     public List<RcvData> downloadPurchaseRegister(SiiToken token, CompanyId companyId, String rutEmpresa,
             String period) {
         List<RcvData> rcvData = siiSoapPort.getRcv(token, rutEmpresa, period, true);
-        eventPublisher.publish(new DtesDownloadedEvent(companyId, rcvData));
+        eventPublisher.publish(new DtesDownloadedEvent(companyId, rcvData, true));
         return rcvData;
     }
 
     @Override
     public List<RcvData> downloadSalesRegister(SiiToken token, CompanyId companyId, String rutEmpresa, String period) {
         List<RcvData> rcvData = siiSoapPort.getRcv(token, rutEmpresa, period, false);
-        eventPublisher.publish(new DtesDownloadedEvent(companyId, rcvData));
+        eventPublisher.publish(new DtesDownloadedEvent(companyId, rcvData, false));
         return rcvData;
     }
 }

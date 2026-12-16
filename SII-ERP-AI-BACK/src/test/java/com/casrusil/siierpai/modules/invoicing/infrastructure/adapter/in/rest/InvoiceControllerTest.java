@@ -57,7 +57,8 @@ class InvoiceControllerTest {
                         mock(com.casrusil.siierpai.modules.invoicing.application.service.InvoiceDraftService.class),
                         mock(com.casrusil.siierpai.modules.integration_sii.domain.port.out.CafRepository.class),
                         mock(com.casrusil.siierpai.modules.invoicing.domain.port.out.InvoiceRepository.class),
-                        mock(com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository.class)));
+                        mock(com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository.class)),
+                mock(com.casrusil.siierpai.modules.invoicing.domain.port.in.ManageInvoiceUseCase.class));
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))

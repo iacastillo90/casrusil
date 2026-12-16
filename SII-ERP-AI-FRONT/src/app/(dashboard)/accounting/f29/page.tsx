@@ -1,32 +1,34 @@
 "use client";
 
-import { useF29 } from "@/features/accounting/hooks/useAccounting";
-import { F29Preview } from "@/features/accounting/components/F29Preview";
 import { useState } from "react";
+import { F29Preview } from "@/features/accounting/components/F29Preview";
+
+/** Mes anterior en formato AAAA-MM: el F29 se declara en el mes siguiente al período. */
+const previousMonth = () => {
+    const d = new Date();
+    d.setDate(1);
+    d.setMonth(d.getMonth() - 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
 
 export default function F29Page() {
-    const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7).replace('-', '')); // YYYYMM
-    const { data: report, isLoading } = useF29(period);
+    const [period, setPeriod] = useState(previousMonth);
 
     return (
         <div className="space-y-6">
             <div className="flex items-center justify-between">
                 <h1 className="text-3xl font-bold tracking-tight">Formulario 29</h1>
-                <input
-                    type="month"
-                    value={period.replace(/(\d{4})(\d{2})/, '$1-$2')}
-                    onChange={(e) => setPeriod(e.target.value.replace('-', ''))}
-                    className="border rounded px-2 py-1"
-                />
+                <label className="flex items-center gap-2 text-sm">
+                    Período
+                    <input
+                        type="month"
+                        value={period}
+                        onChange={(e) => e.target.value && setPeriod(e.target.value)}
+                        className="border rounded px-2 py-1"
+                    />
+                </label>
             </div>
-
-            {isLoading ? (
-                <div>Cargando F29...</div>
-            ) : report ? (
-                <F29Preview report={report} />
-            ) : (
-                <div>No hay datos para este periodo.</div>
-            )}
+            <F29Preview period={period} />
         </div>
     );
 }

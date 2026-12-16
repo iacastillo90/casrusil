@@ -1,44 +1,33 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { fixedAssetsService, FixedAsset } from '../services/fixedAssets.service';
+import { fixedAssetsService, RegisterAssetRequest } from '../services/fixedAssets.service';
 
-interface UseFixedAssetsResult {
-    data: FixedAsset[] | undefined;
-    isLoading: boolean;
-    error: Error | null;
-}
-
-export const useFixedAssets = (): UseFixedAssetsResult => {
+export const useFixedAssets = () => {
     return useQuery({
         queryKey: ['fixed-assets'],
         queryFn: () => fixedAssetsService.getAssets(),
     });
 };
 
-/**
- * Hook para ejecutar depreciación
- * Compatible con ambos patrones:
- * - useRunDepreciation().mutate()
- * - useRunDepreciation({ onSuccess: ... }).mutate()
- */
-export const useRunDepreciation = () => {
-    const queryClient = useQueryClient();
-    
-    return useMutation({
-        mutationFn: fixedAssetsService.runDepreciation,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['fixed-assets'] });
-        },
+export const useUsefulLifeTable = () => {
+    return useQuery({
+        queryKey: ['fixed-assets', 'useful-life-table'],
+        queryFn: () => fixedAssetsService.getUsefulLifeTable(),
+        staleTime: Infinity,
     });
 };
 
-interface UseFixedAssetParams {
-    assetId: string;
-}
+export const useRegisterAsset = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (asset: RegisterAssetRequest) => fixedAssetsService.createAsset(asset),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['fixed-assets'] }),
+    });
+};
 
-export const useFixedAsset = ({ assetId }: UseFixedAssetParams) => {
-    return useQuery({
-        queryKey: ['fixed-asset', assetId],
-        queryFn: () => fixedAssetsService.getAssetById(assetId),
-        enabled: !!assetId,
+export const useRunDepreciation = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (period?: string) => fixedAssetsService.runDepreciation(period),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['fixed-assets'] }),
     });
 };

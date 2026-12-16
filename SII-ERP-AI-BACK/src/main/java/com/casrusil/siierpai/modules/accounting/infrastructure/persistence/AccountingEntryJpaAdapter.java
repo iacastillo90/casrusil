@@ -53,6 +53,12 @@ public class AccountingEntryJpaAdapter implements AccountingEntryRepository {
         }
 
         @Override
+        public List<AccountingEntry> findByReference(CompanyId companyId, String referenceType, String referenceId) {
+                return toDomain(companyId, jpaRepository.findByCompanyIdAndReferenceTypeAndReferenceId(
+                                companyId.value(), referenceType, referenceId));
+        }
+
+        @Override
         public List<AccountingEntry> findByCompanyId(CompanyId companyId) {
                 return toDomain(companyId, jpaRepository.findByCompanyId(companyId.value()));
         }

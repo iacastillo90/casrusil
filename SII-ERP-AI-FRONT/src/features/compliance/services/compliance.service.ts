@@ -8,11 +8,10 @@ export interface AnomalyWarning {
     severity: AnomalySeverity;
 }
 
+/** Cruce con el RCV del SII. Es null mientras la empresa no tenga sesión con el SII. */
 export interface SiiAuditStatus {
-    totalErp: number;
-    totalSii: number;
-    isBalanced: boolean;
-    missingInErp: number;
+    isMatch: boolean;
+    discrepancies: unknown[];
 }
 
 export interface F29Preview {
@@ -33,7 +32,7 @@ export interface TaxParameters {
 }
 
 export interface ComplianceDashboard {
-    siiStatus: SiiAuditStatus;
+    siiStatus: SiiAuditStatus | null;
     f29Preview: F29Preview;
     aiAlerts: AnomalyWarning[];
     acuseReciboAlerts: AnomalyWarning[];

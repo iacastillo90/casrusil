@@ -96,14 +96,6 @@ export const invoiceService = {
     },
 
     /**
-     * Actualiza una factura existente.
-     */
-    updateInvoice: async (id: string, invoice: Partial<Invoice> & { lines: any[] }): Promise<Invoice> => {
-        const { data } = await api.put<InvoiceApiDto>(`/invoices/${id}`, invoice);
-        return mapInvoice(data);
-    },
-
-    /**
      * Importa el registro de compras o de ventas que descarga el SII (CSV separado por punto y coma).
      */
     importSiiCsv: async (file: File, bookType: 'SALE' | 'PURCHASE'): Promise<ImportResult> => {

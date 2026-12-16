@@ -60,6 +60,23 @@ public class CafJpaAdapter implements CafRepository {
     }
 
     @Override
+    public java.util.Map<String, Long> remainingFoliosByType(CompanyId companyId) {
+        java.util.Map<String, Long> remaining = new java.util.TreeMap<>();
+        for (CafEntity e : jpaRepo.findByCompanyId(companyId.value().toString())) {
+            String tipo;
+            try {
+                tipo = cafParser.parse(e.getXmlContent()).tipoDte();
+            } catch (Exception ex) {
+                continue;
+            }
+            long current = e.getCurrentFolio() != null ? e.getCurrentFolio() : e.getInitialFolio();
+            long left = Math.max(0, e.getFinalFolio() - current + 1);
+            remaining.merge(tipo, left, Long::sum);
+        }
+        return remaining;
+    }
+
+    @Override
     public Optional<Caf> findActiveForFolio(CompanyId companyId, String tipoDte, Long folio) {
         // Solo los CAF de la empresa, del tipo de documento pedido y que cubran el folio.
         return jpaRepo.findByCompanyId(companyId.value().toString()).stream()

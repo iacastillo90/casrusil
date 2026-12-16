@@ -76,6 +76,7 @@ public class BalanceSheetService {
         Map<String, BigDecimal> assetAccounts = new HashMap<>();
         Map<String, BigDecimal> liabilityAccounts = new HashMap<>();
         Map<String, BigDecimal> equityAccounts = new HashMap<>();
+        java.util.List<BalanceSheetReport.BalanceLine> lines = new java.util.ArrayList<>();
 
         BigDecimal totalAssets = BigDecimal.ZERO;
         BigDecimal totalLiabilities = BigDecimal.ZERO;
@@ -98,16 +99,19 @@ public class BalanceSheetService {
             if (type == AccountType.ASSET) {
                 // Assets have Debit balance (positive)
                 assetAccounts.put(account.getName(), rawBalance);
+                lines.add(new BalanceSheetReport.BalanceLine(code, account.getName(), "ASSET", rawBalance));
                 totalAssets = totalAssets.add(rawBalance);
             } else if (type == AccountType.LIABILITY) {
                 // Liabilities have Credit balance (negative raw balance, so negate it)
                 BigDecimal creditBalance = rawBalance.negate();
                 liabilityAccounts.put(account.getName(), creditBalance);
+                lines.add(new BalanceSheetReport.BalanceLine(code, account.getName(), "LIABILITY", creditBalance));
                 totalLiabilities = totalLiabilities.add(creditBalance);
             } else if (type == AccountType.EQUITY) {
                 // Equity has Credit balance
                 BigDecimal creditBalance = rawBalance.negate();
                 equityAccounts.put(account.getName(), creditBalance);
+                lines.add(new BalanceSheetReport.BalanceLine(code, account.getName(), "EQUITY", creditBalance));
                 totalEquity = totalEquity.add(creditBalance);
             } else if (type == AccountType.EXPENSE) {
                 // Gastos suelen ser saldo deudor (+)
@@ -145,6 +149,8 @@ public class BalanceSheetService {
 
         if (displayResult.compareTo(BigDecimal.ZERO) != 0) {
             equityAccounts.put(resultLabel, displayResult);
+            lines.add(new BalanceSheetReport.BalanceLine(BalanceSheetReport.RESULT_CODE, resultLabel, "EQUITY",
+                    displayResult));
             totalEquity = totalEquity.add(displayResult);
         }
 
@@ -158,6 +164,7 @@ public class BalanceSheetService {
                 assetAccounts,
                 liabilityAccounts,
                 equityAccounts,
-                isBalanced);
+                isBalanced,
+                lines.stream().sorted(java.util.Comparator.comparing(BalanceSheetReport.BalanceLine::code)).toList());
     }
 }

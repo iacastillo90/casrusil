@@ -42,6 +42,9 @@ public interface AccountingEntryRepository {
          */
         boolean existsByReference(CompanyId companyId, String referenceType, String referenceId);
 
+        /** Asientos de la empresa que vienen de un documento (por ejemplo, una factura). */
+        List<AccountingEntry> findByReference(CompanyId companyId, String referenceType, String referenceId);
+
         /**
          * Lista todos los asientos de una empresa.
          * 

@@ -2,8 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { ArrowRightLeft, DollarSign } from 'lucide-react';
+import { ArrowRightLeft } from 'lucide-react';
 import { treasuryService } from '../services/treasury.service';
 
 export const MultiCurrencyPanel = () => {
@@ -12,16 +11,19 @@ export const MultiCurrencyPanel = () => {
     const [toCurrency, setToCurrency] = useState('CLP');
 
     const [rates, setRates] = useState<Record<string, number>>({});
+    const [loadError, setLoadError] = useState(false);
 
     useEffect(() => {
-        treasuryService.getExchangeRates().then(setRates);
+        treasuryService.getExchangeRates().then(setRates).catch(() => setLoadError(true));
     }, []);
 
+    const rate = rates[`${fromCurrency}_${toCurrency}`];
+
     const convert = () => {
-        const key = `${fromCurrency}_${toCurrency}`;
-        const rate = rates[key] || 1;
-        return (parseFloat(amount || '0') * rate).toLocaleString('es-CL');
+        if (!rate) return null;
+        return Math.round(parseFloat(amount || '0') * rate).toLocaleString('es-CL');
     };
+    const converted = convert();
 
     return (
         <Card>
@@ -43,8 +45,8 @@ export const MultiCurrencyPanel = () => {
                             <SelectTrigger><SelectValue/></SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="USD">USD</SelectItem>
-                                <SelectItem value="EUR">EUR</SelectItem>
                                 <SelectItem value="UF">UF</SelectItem>
+                                <SelectItem value="UTM">UTM</SelectItem>
                             </SelectContent>
                         </Select>
                     </div>
@@ -61,8 +63,17 @@ export const MultiCurrencyPanel = () => {
 
                 <div className="mt-6 p-4 bg-gray-50 rounded-md border flex justify-between items-center">
                     <span className="text-sm font-medium text-gray-600">Valor Convertido:</span>
-                    <span className="text-xl font-bold text-gray-900">${convert()}</span>
+                    <span className="text-xl font-bold text-gray-900">
+                        {converted !== null ? `$${converted}` : 'Valor del día no disponible'}
+                    </span>
                 </div>
+                {rate ? (
+                    <p className="mt-2 text-xs text-gray-500">
+                        1 {fromCurrency} = ${rate.toLocaleString('es-CL')} (valor del día, fuente mindicador.cl)
+                    </p>
+                ) : loadError ? (
+                    <p className="mt-2 text-xs text-red-600">No se pudieron cargar los indicadores del día.</p>
+                ) : null}
             </CardContent>
         </Card>
     );

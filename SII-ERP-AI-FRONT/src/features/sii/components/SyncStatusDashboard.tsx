@@ -18,6 +18,7 @@ import {
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import { siiService } from "../services/sii.service";
+import { getErrorMessage } from "@/types/api-error.types";
 
 interface ModuleStatus {
     id: string;
@@ -52,6 +53,7 @@ const moduleConfig: { id: string; name: string; icon: React.ElementType; descrip
 export const SyncStatusDashboard = () => {
     const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
     const [isSyncing, setIsSyncing] = useState(false);
+    const [syncMessage, setSyncMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
     // Fetch sync status from API
     const { 
@@ -68,12 +70,15 @@ export const SyncStatusDashboard = () => {
 
     const handleForceSync = async () => {
         setIsSyncing(true);
+        setSyncMessage(null);
         try {
-            await siiService.syncSii();
+            const result = await siiService.syncSii();
+            setSyncMessage({ ok: true, text: result.message });
             setLastRefresh(new Date());
             refetch();
         } catch (error) {
-            console.error('Sync error:', error);
+            // El backend explica qué falta (certificado, empresa sin verificar, error del SII).
+            setSyncMessage({ ok: false, text: getErrorMessage(error) || 'No se pudo sincronizar con el SII.' });
         } finally {
             setIsSyncing(false);
         }
@@ -165,6 +170,14 @@ export const SyncStatusDashboard = () => {
             </CardHeader>
             
             <CardContent className="space-y-4">
+                {syncMessage && (
+                    <div
+                        role="status"
+                        className={`p-3 rounded-lg text-sm border ${syncMessage.ok ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}
+                    >
+                        {syncMessage.text}
+                    </div>
+                )}
                 {error && (
                     <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
                         <div className="flex items-center gap-2 text-red-800">
@@ -227,9 +240,9 @@ export const SyncStatusDashboard = () => {
                                         </div>
                                         <div className="text-right">
                                             {getStatusBadge(moduleStatus)}
-                                            {moduleStatus === 'ERROR' && syncStatus.lastError && (
-                                                <p className="text-xs text-red-600 mt-1">
-                                                    {syncStatus.lastError}
+                                            {moduleStatus !== 'SYNCED' && syncStatus.details?.[module.id as 'sii' | 'caf' | 'dte'] && (
+                                                <p className={`text-xs mt-1 ${moduleStatus === 'ERROR' ? 'text-red-600' : 'text-amber-700'}`}>
+                                                    {syncStatus.details[module.id as 'sii' | 'caf' | 'dte']}
                                                 </p>
                                             )}
                                         </div>

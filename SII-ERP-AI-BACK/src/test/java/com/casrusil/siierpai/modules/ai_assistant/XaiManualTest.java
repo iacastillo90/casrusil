@@ -49,6 +49,11 @@ public class XaiManualTest {
 // Mock Repository
         AccountingEntryRepository repo = new AccountingEntryRepository() {
             @Override
+            public List<AccountingEntry> findByReference(CompanyId c, String type, String id) {
+                return List.of();
+            }
+
+            @Override
             public List<AccountingEntry> findByCompanyId(CompanyId companies) {
                 AccountingEntryLine line = new AccountingEntryLine("210401", "IVA", BigDecimal.ZERO,
                         new BigDecimal("1900"));

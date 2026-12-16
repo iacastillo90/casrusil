@@ -120,6 +120,24 @@ public class SsoUserManagementService implements ManageUserUseCase {
         return userRepository.findAllByCompanyId(companyId);
     }
 
+    /**
+     * Desactiva un usuario de la empresa actual. No se borra: sus asientos, liquidaciones y
+     * acciones quedan con su id. Desde ese momento no puede entrar y sus tokens dejan de servir.
+     */
+    @Transactional
+    public User deactivateUser(UserId id, UserId requestedBy) {
+        CompanyId companyId = CompanyContext.requireCompanyId();
+        User user = userRepository.findById(id)
+                .filter(u -> companyId.equals(u.getCompanyId()))
+                .orElseThrow(() -> new com.casrusil.siierpai.shared.domain.exception.ResourceNotFoundException(
+                        "Usuario no encontrado"));
+        if (id.equals(requestedBy)) {
+            throw new IllegalArgumentException("No puedes desactivar tu propio usuario");
+        }
+        user.deactivate();
+        return userRepository.save(user);
+    }
+
     private void verifyCompanyContext(CompanyId targetCompanyId) {
         CompanyId currentCompanyId = CompanyContext.getCompanyId();
         // If context is not set (e.g. during some background process or super admin),

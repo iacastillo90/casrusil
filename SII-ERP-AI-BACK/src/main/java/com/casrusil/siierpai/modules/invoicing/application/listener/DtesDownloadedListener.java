@@ -25,57 +25,65 @@ public class DtesDownloadedListener {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DtesDownloadedListener.class);
 
     private final CreateInvoiceUseCase createInvoiceUseCase;
+    private final com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository companyRepository;
 
-    public DtesDownloadedListener(CreateInvoiceUseCase createInvoiceUseCase) {
+    public DtesDownloadedListener(CreateInvoiceUseCase createInvoiceUseCase,
+            com.casrusil.siierpai.modules.sso.domain.port.out.CompanyRepository companyRepository) {
         this.createInvoiceUseCase = createInvoiceUseCase;
+        this.companyRepository = companyRepository;
     }
 
     /**
-     * Maneja el evento de DTEs descargados.
+     * Guarda los documentos del Registro de Compras y Ventas descargado del SII.
      *
-     * @param event El evento que contiene la lista de XMLs descargados.
+     * <p>
+     * Del registro de compras la empresa es la receptora; del de ventas, la emisora y el RUT
+     * que trae el registro es el del cliente. Antes todo se guardaba como compra, así que las
+     * ventas descargadas terminaban como crédito fiscal en vez de débito.
      */
     @Async
     @EventListener
     public void handle(DtesDownloadedEvent event) {
-        // Run in company context to ensure isolation if needed by downstream services
         CompanyContext.runInCompanyContext(event.companyId(), () -> {
+            String companyRut = companyRepository.findById(event.companyId())
+                    .map(com.casrusil.siierpai.modules.sso.domain.model.Company::getRut)
+                    .orElse(null);
+            int saved = 0;
+            int skipped = 0;
             for (RcvData data : event.rcvDataList()) {
                 try {
-                    Invoice invoice = mapToInvoice(event, data);
-                    createInvoiceUseCase.createInvoice(invoice);
+                    createInvoiceUseCase.createInvoice(mapToInvoice(event, data, companyRut));
+                    saved++;
+                } catch (com.casrusil.siierpai.modules.invoicing.domain.exception.InvoiceAlreadyExistsException e) {
+                    skipped++;
                 } catch (Exception e) {
-                    // Log error but continue processing other invoices
-                    // In a real system, we might want a dead letter queue
-                    log.error("Error processing RCV data for folio {}: {}", data.folio(), e.getMessage(), e);
+                    log.error("No se pudo guardar el documento {} folio {} del RCV: {}", data.tipoDte(),
+                            data.folio(), e.getMessage());
                 }
             }
+            log.info("RCV de {}: {} documentos nuevos, {} ya estaban", event.purchases() ? "compras" : "ventas",
+                    saved, skipped);
         });
     }
 
-    private Invoice mapToInvoice(DtesDownloadedEvent event, RcvData data) {
-        // Infer TransactionType: If we downloaded it, and it's from RCV, it's likely a
-        // PURCHASE (Received)
-        // unless specified otherwise. Defaulting to PURCHASE to align with Expense
-        // Management.
-        // TODO: Pass book type in DtesDownloadedEvent for accurate type.
-        com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType transactionType = com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType.PURCHASE;
-
+    Invoice mapToInvoice(DtesDownloadedEvent event, RcvData data, String companyRut) {
+        boolean purchase = event.purchases();
         return Invoice.create(
                 event.companyId(),
                 InvoiceType.fromCode(data.tipoDte()),
                 data.folio(),
-                data.rutEmisor(),
-                null, // ReceiverRut not in RcvData
-                data.razonSocialEmisor(), // BusinessName
+                purchase ? data.rutEmisor() : companyRut,
+                purchase ? companyRut : data.rutEmisor(),
+                data.razonSocialEmisor(),
                 data.fechaEmision(),
                 data.montoNeto(),
                 data.montoIva(),
                 data.montoTotal(),
-                java.math.BigDecimal.ZERO, // Fixed Asset
-                java.math.BigDecimal.ZERO, // Common Use VAT
+                java.math.BigDecimal.ZERO,
+                java.math.BigDecimal.ZERO,
                 Invoice.ORIGIN_SII,
-                transactionType,
+                purchase ? com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType.PURCHASE
+                        : com.casrusil.siierpai.modules.invoicing.domain.model.TransactionType.SALE,
                 Collections.emptyList());
     }
 }

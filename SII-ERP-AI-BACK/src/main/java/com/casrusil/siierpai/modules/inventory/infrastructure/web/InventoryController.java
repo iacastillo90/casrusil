@@ -1,6 +1,8 @@
 package com.casrusil.siierpai.modules.inventory.infrastructure.web;
 
+import com.casrusil.siierpai.modules.inventory.application.service.InventoryExcelExporter;
 import com.casrusil.siierpai.modules.inventory.application.service.InventoryUseCase;
+import com.casrusil.siierpai.modules.inventory.domain.port.ProductRepositoryPort;
 import com.casrusil.siierpai.modules.inventory.domain.dto.ProductRequest;
 import com.casrusil.siierpai.modules.inventory.domain.dto.ProductResponse;
 import com.casrusil.siierpai.modules.inventory.domain.dto.StockMovementRequest;
@@ -8,7 +10,9 @@ import com.casrusil.siierpai.modules.inventory.domain.dto.StockMovementResponse;
 import com.casrusil.siierpai.shared.infrastructure.context.CompanyContext;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -29,6 +33,8 @@ import java.util.List;
 public class InventoryController {
 
     private final InventoryUseCase inventoryUseCase;
+    private final ProductRepositoryPort productRepository;
+    private final InventoryExcelExporter excelExporter;
 
     /**
      * Obtiene el companyId del contexto JWT, no del request del cliente.
@@ -61,6 +67,17 @@ public class InventoryController {
     @GetMapping("/products/{id}")
     public ResponseEntity<ProductResponse> getProduct(@PathVariable Long id) {
         return ResponseEntity.ok(inventoryUseCase.getProduct(id, getCompanyId()));
+    }
+
+    /** Inventario valorizado a costo promedio (PMP), en Excel. */
+    @GetMapping("/export/excel")
+    public ResponseEntity<byte[]> exportExcel() {
+        byte[] file = excelExporter.export(productRepository.findAllByCompanyId(getCompanyId()));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"inventario-valorizado.xlsx\"")
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(file);
     }
 
     @GetMapping("/products")

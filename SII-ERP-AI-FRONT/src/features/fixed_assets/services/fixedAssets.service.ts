@@ -1,23 +1,40 @@
 import { api } from '@/lib/api';
 
+/** Activo fijo tal como lo entrega GET /fixed-assets. Montos en pesos. */
 export interface FixedAsset {
     id: string;
     name: string;
-    code: string;
-    initialValue: number;
+    /** Tipo de bien: VEHICLE, IT, FURNITURE, MACHINERY, INSTALLATIONS, TOOLS u otro. */
+    category: string;
+    purchaseValue: number;
+    purchaseDate: string;
+    currentResidualValue: number;
     accumulatedDepreciation: number;
-    currentValue: number;
-    usefulLifeMonths: number;
-    depreciationMethod: 'LINEAL' | 'DECILONAL';
-    acquisitionDate: string;
-    status: 'ACTIVE' | 'DEPRECIATED' | 'DISPOSED';
     monthlyDepreciation: number;
+    /** Vida útil normal en meses. */
+    usefulLifeMonths: number;
+    /** Meses en que se deprecia (un tercio en la acelerada). */
+    effectiveLifeMonths: number;
+    depreciationMethod: 'NORMAL' | 'ACELERADA';
+    /** Último mes depreciado (AAAA-MM) o null. */
+    lastDepreciationPeriod: string | null;
+    fullyDepreciated: boolean;
+}
+
+export interface RegisterAssetRequest {
+    name: string;
+    category: string;
+    purchaseValue: number;
+    purchaseDate: string;
+    usefulLifeMonths?: number;
+    depreciationMethod?: 'NORMAL' | 'ACELERADA';
 }
 
 export interface DepreciationResult {
-    success: boolean;
-    message?: string;
-    processedAssets: number;
+    period: string;
+    assets: number;
+    totalAmount: number;
+    entryCreated: boolean;
 }
 
 export const fixedAssetsService = {
@@ -25,28 +42,23 @@ export const fixedAssetsService = {
         const response = await api.get('/fixed-assets');
         return response.data;
     },
-    
-    getAssetById: async (id: string): Promise<FixedAsset> => {
-        const response = await api.get(`/fixed-assets/${id}`);
-        return response.data;
-    },
 
-    createAsset: async (asset: Partial<FixedAsset>): Promise<FixedAsset> => {
+    createAsset: async (asset: RegisterAssetRequest): Promise<FixedAsset> => {
         const response = await api.post('/fixed-assets', asset);
         return response.data;
     },
 
-    updateAsset: async (id: string, asset: Partial<FixedAsset>): Promise<FixedAsset> => {
-        const response = await api.put(`/fixed-assets/${id}`, asset);
+    /** Vida útil normal por tipo de bien (tabla del SII), en meses. */
+    getUsefulLifeTable: async (): Promise<Record<string, number>> => {
+        const response = await api.get('/fixed-assets/useful-life-table');
         return response.data;
     },
 
-    deleteAsset: async (id: string): Promise<void> => {
-        await api.delete(`/fixed-assets/${id}`);
-    },
-
-    runDepreciation: async (): Promise<DepreciationResult> => {
-        const response = await api.post('/fixed-assets/run-depreciation');
+    /** Deprecia el mes indicado (AAAA-MM; por defecto el mes en curso) y registra su asiento. */
+    runDepreciation: async (period?: string): Promise<DepreciationResult> => {
+        const response = await api.post('/fixed-assets/run-depreciation', null, {
+            params: period ? { period } : undefined,
+        });
         return response.data;
     },
 };

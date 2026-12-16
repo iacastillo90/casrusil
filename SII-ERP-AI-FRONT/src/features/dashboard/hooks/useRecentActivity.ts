@@ -13,7 +13,7 @@ export const useRecentActivity = () => {
     return useQuery({
         queryKey: ['recent-activity'],
         queryFn: async () => {
-            const { data } = await api.get<ActivityItem[]>('/dashboard/recent-activity');
+            const { data } = await api.get<ActivityItem[]>('/dashboard/finance/recent-activity');
             return data;
         },
     });

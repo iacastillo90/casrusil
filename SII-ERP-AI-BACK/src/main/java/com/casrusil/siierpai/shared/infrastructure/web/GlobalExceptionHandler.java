@@ -212,6 +212,20 @@ public class GlobalExceptionHandler {
                                 "INVALID_ARGUMENT"));
         }
 
+        /** Una fecha o período mal escrito en un parámetro es un error del cliente, no del servidor. */
+        @ExceptionHandler(java.time.format.DateTimeParseException.class)
+        public ResponseEntity<ErrorResponse> handleDateTimeParse(
+                        java.time.format.DateTimeParseException ex,
+                        HttpServletRequest request) {
+                log.warn("Invalid date '{}' at {}", ex.getParsedString(), request.getRequestURI());
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponse(
+                                HttpStatus.BAD_REQUEST.value(),
+                                "Bad Request",
+                                "Fecha o período inválido: use AAAA-MM-DD o AAAA-MM.",
+                                request.getRequestURI(),
+                                "INVALID_ARGUMENT"));
+        }
+
         @ExceptionHandler(Exception.class)
         public ResponseEntity<ErrorResponse> handleGenericException(
                         Exception ex,

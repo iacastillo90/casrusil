@@ -1,11 +1,9 @@
 "use client";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BankStatementUpload } from "@/features/treasury/components/BankStatementUpload";
-import { ReconciliationInterface } from "@/features/treasury/components/ReconciliationInterface";
+import Link from "next/link";
 import { CashFlowChart } from "@/features/treasury/components/CashFlowChart";
 import { LiquidityKPIs } from "@/features/treasury/components/LiquidityKPIs";
-import { CashEntryModal } from "@/features/treasury/components/CashEntryModal";
 import { AiPredictiveChart } from "@/features/treasury/components/AiPredictiveChart";
 import { MultiCurrencyPanel } from "@/features/treasury/components/MultiCurrencyPanel";
 
@@ -14,7 +12,6 @@ export default function TreasuryPage() {
         <div className="space-y-6">
             <div className="flex items-center justify-between">
                 <h1 className="text-3xl font-bold tracking-tight">Tesorería y Bancos</h1>
-                <CashEntryModal />
             </div>
 
             <Tabs defaultValue="ai-forecast" className="space-y-4">
@@ -37,8 +34,19 @@ export default function TreasuryPage() {
                 </TabsContent>
 
                 <TabsContent value="reconciliation" className="space-y-4">
-                    <BankStatementUpload />
-                    <ReconciliationInterface />
+                    {/* Antes aquí había una carga de cartola y una conciliación que no llamaban al
+                        backend y mostraban "registrado" igual. Movimientos de caja y cartolas quedan
+                        fuera de esta versión hasta definir con el contador las cuentas contrarias. */}
+                    <div className="rounded-lg border p-6 space-y-2">
+                        <h2 className="text-lg font-semibold">Conciliación bancaria</h2>
+                        <p className="text-sm text-muted-foreground">
+                            La carga de cartolas y los movimientos de caja manuales todavía no están
+                            habilitados en Tesorería. Para conciliar el banco usa{" "}
+                            <Link href="/banking/reconciliation" className="underline">
+                                Bancos › Conciliación
+                            </Link>.
+                        </p>
+                    </div>
                 </TabsContent>
 
                 <TabsContent value="cashflow" className="space-y-4">

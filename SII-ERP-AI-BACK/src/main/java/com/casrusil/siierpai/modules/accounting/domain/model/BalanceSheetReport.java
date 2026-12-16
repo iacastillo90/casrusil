@@ -37,5 +37,17 @@ public record BalanceSheetReport(
                 Map<String, BigDecimal> assetAccounts,
                 Map<String, BigDecimal> liabilityAccounts,
                 Map<String, BigDecimal> equityAccounts,
-                boolean isBalanced) {
+                boolean isBalanced,
+                java.util.List<BalanceLine> lines) {
+
+        /**
+         * Una cuenta del balance con su código, para que la pantalla arme el árbol del plan de
+         * cuentas (1 activo, 11 corriente, 12 no corriente, 2 pasivo, 3 patrimonio). El saldo va con
+         * el signo natural de la cuenta: deudor para activos, acreedor para pasivo y patrimonio. El
+         * resultado del ejercicio va con código {@value #RESULT_CODE}.
+         */
+        public record BalanceLine(String code, String name, String type, BigDecimal balance) {
+        }
+
+        public static final String RESULT_CODE = "RESULTADO";
 }

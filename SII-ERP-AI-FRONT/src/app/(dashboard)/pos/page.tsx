@@ -6,7 +6,8 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MonitorPlay, ShoppingBag, CreditCard, Banknote, RefreshCw } from 'lucide-react';
-import { PosTransactionItem } from '@/features/pos/services/pos.service';
+import { PosTransactionItem, posService } from '@/features/pos/services/pos.service';
+import { getErrorMessage } from '@/types/api-error.types';
 
 export default function PosPage() {
     const { data: transactions, isLoading } = usePosTransactions();
@@ -15,17 +16,16 @@ export default function PosPage() {
 
     const [cart, setCart] = useState<PosTransactionItem[]>([]);
     const [barcodeInput, setBarcodeInput] = useState('');
+    const [lookupError, setLookupError] = useState<string | null>(null);
 
     const handleBarcodeSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!barcodeInput) return;
 
+        setLookupError(null);
         try {
-            // Real product lookup via POS API
-            const newItem = await import('@/features/pos/services/pos.service').then(m => m.posService.searchProduct(barcodeInput));
-            
-            // Si el backend aún no implementa /pos/products/search, podríamos tener un catch que avise, 
-            // pero ya estamos quitando los mocks.
+            // Busca el producto del inventario por SKU (GET /pos/products/search).
+            const newItem = await posService.searchProduct(barcodeInput.trim());
             setCart(prev => {
                 const existing = prev.find(i => i.productId === newItem.productId);
                 if (existing) {
@@ -35,8 +35,7 @@ export default function PosPage() {
             });
             setBarcodeInput('');
         } catch (error) {
-            console.error('Producto no encontrado:', error);
-            // Optionally add toast notification here
+            setLookupError(getErrorMessage(error) || 'Producto no encontrado.');
         }
     };
 
@@ -81,6 +80,9 @@ export default function PosPage() {
                             />
                             <Button type="submit" size="lg">Agregar</Button>
                         </form>
+                        {lookupError && (
+                            <p role="alert" className="text-sm text-red-600 mt-2">{lookupError}</p>
+                        )}
                         
                         <div className="grid grid-cols-3 gap-4">
                             {/* TODO: Load Quick Items from Backend Category API */}
