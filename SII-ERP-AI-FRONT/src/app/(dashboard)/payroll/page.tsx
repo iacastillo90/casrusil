@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Users, FileText, Download, Calculator, Lock, UserPlus, AlertTriangle } from "lucide-react";
+import { Users, FileText, Download, Calculator, Lock, UserPlus, AlertTriangle, Link2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -50,6 +50,12 @@ export default function PayrollPage() {
 
     const [indicators, setIndicators] = useState({ ufValue: "", utmValue: "", minimumWage: "" });
     const [editing, setEditing] = useState<{ id?: number; input: EmployeeInput } | null>(null);
+    const [linking, setLinking] = useState<{ employee: Employee; userId: string } | null>(null);
+    const userLabel = (userId: string | null) => {
+        if (!userId) return null;
+        const user = payroll.linkableUsers.find((u) => u.id === userId);
+        return user ? user.fullName || user.email : "Usuario vinculado";
+    };
 
     const run = async (action: () => Promise<unknown>, ok: string, fail: string) => {
         try {
@@ -306,6 +312,7 @@ export default function PayrollPage() {
                                 <th className="px-4 py-3">RUT</th>
                                 <th className="px-4 py-3">Previsión</th>
                                 <th className="px-4 py-3">Contrato</th>
+                                <th className="px-4 py-3">Acceso a sus liquidaciones</th>
                                 <th className="px-4 py-3 text-right">Sueldo base</th>
                                 <th className="px-4 py-3" />
                             </tr>
@@ -327,11 +334,22 @@ export default function PayrollPage() {
                                         </div>
                                     </td>
                                     <td className="px-4 py-3">{e.contractType === "PLAZO_FIJO" ? "Plazo fijo" : "Indefinido"}</td>
+                                    <td className="px-4 py-3">
+                                        {e.userId ? (
+                                            <span className="text-sm">{userLabel(e.userId)}</span>
+                                        ) : (
+                                            <span className="text-xs text-slate-400">Sin usuario</span>
+                                        )}
+                                    </td>
                                     <td className="px-4 py-3 text-right">{formatCLP(e.baseSalary)}</td>
                                     <td className="px-4 py-3 text-right space-x-1">
                                         {e.active && (
                                             <>
                                                 <Button variant="ghost" size="sm" onClick={() => editEmployee(e)}>Editar</Button>
+                                                <Button variant="ghost" size="sm" className="gap-1"
+                                                    onClick={() => setLinking({ employee: e, userId: e.userId ?? "" })}>
+                                                    <Link2 className="w-3 h-3" /> Usuario
+                                                </Button>
                                                 <Button variant="ghost" size="sm"
                                                     onClick={() => {
                                                         if (window.confirm(`¿Desactivar a ${e.fullName}? No se incluirá en las próximas nóminas.`)) {
@@ -350,6 +368,58 @@ export default function PayrollPage() {
                     </table>
                 </div>
             </Card>
+
+            <Dialog open={!!linking} onOpenChange={(open) => !open && setLinking(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Acceso de {linking?.employee.fullName} a sus liquidaciones</DialogTitle>
+                    </DialogHeader>
+                    {linking && (
+                        <div className="space-y-2">
+                            <Label htmlFor="link-user">Usuario de la empresa</Label>
+                            <select
+                                id="link-user"
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                value={linking.userId}
+                                onChange={(ev) => setLinking({ ...linking, userId: ev.target.value })}
+                            >
+                                <option value="">Sin usuario (no ve liquidaciones)</option>
+                                {payroll.linkableUsers.map((u) => (
+                                    <option key={u.id} value={u.id}>
+                                        {u.fullName ? `${u.fullName} (${u.email})` : u.email}
+                                    </option>
+                                ))}
+                            </select>
+                            <p className="text-xs text-slate-500">
+                                Con un usuario vinculado, el trabajador ve y descarga en Mi Portal sus liquidaciones
+                                de los meses ya cerrados. Si aún no tiene usuario, invítalo desde Configuración.
+                            </p>
+                        </div>
+                    )}
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setLinking(null)}>Cancelar</Button>
+                        <Button
+                            disabled={payroll.linkUser.isPending}
+                            onClick={async () => {
+                                if (!linking) return;
+                                try {
+                                    await payroll.linkUser.mutateAsync({
+                                        employeeId: linking.employee.id,
+                                        userId: linking.userId || null,
+                                    });
+                                    toast.success(linking.userId ? "Usuario vinculado" : "Usuario desvinculado");
+                                    setLinking(null);
+                                } catch (error) {
+                                    // Se queda abierto para elegir otro usuario (por ejemplo, si ya está vinculado a otra ficha).
+                                    toast.error(payrollErrorMessage(error, "No se pudo guardar el vínculo"));
+                                }
+                            }}
+                        >
+                            Guardar
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
                 <DialogContent>

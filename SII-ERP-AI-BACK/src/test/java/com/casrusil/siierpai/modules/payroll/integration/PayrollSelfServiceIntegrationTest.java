@@ -76,6 +76,14 @@ class PayrollSelfServiceIntegrationTest extends BaseIntegrationTest {
                 .andExpect(status().isOk())));
         long employeeId = employee.get("id").asLong();
 
+        // RR.HH. ve los usuarios que puede vincular (sin datos sensibles); el trabajador no.
+        mockMvc.perform(get("/api/v1/payroll/linkable-users").header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.email == 'trabajador@nomina.cl')].id").value(workerUserId))
+                .andExpect(jsonPath("$[0].passwordHash").doesNotExist());
+        mockMvc.perform(get("/api/v1/payroll/linkable-users").header("Authorization", workerToken))
+                .andExpect(status().isForbidden());
+
         // El trabajador no puede vincularse solo, y un usuario de otra empresa no sirve.
         mockMvc.perform(put("/api/v1/payroll/employees/" + employeeId + "/user").header("Authorization", workerToken)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + workerUserId + "\"}"))

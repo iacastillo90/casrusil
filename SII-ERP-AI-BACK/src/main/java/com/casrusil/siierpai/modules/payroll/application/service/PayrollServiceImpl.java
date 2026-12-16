@@ -249,6 +249,20 @@ public class PayrollServiceImpl implements PayrollUseCase {
     }
 
     @Override
+    public List<LinkableUser> listLinkableUsers(String companyId) {
+        if (userRepository == null) {
+            return List.of();
+        }
+        return userRepository.findAllByCompanyId(new com.casrusil.siierpai.shared.domain.valueobject.CompanyId(java.util.UUID.fromString(companyId))).stream()
+                .filter(u -> u.isActive())
+                .sorted(java.util.Comparator.comparing(u -> u.getFullName() != null ? u.getFullName() : u.getEmail(),
+                        String.CASE_INSENSITIVE_ORDER))
+                .map(u -> new LinkableUser(u.getId().getValue().toString(), u.getFullName(), u.getEmail(),
+                        u.getRole() != null ? u.getRole().name() : null))
+                .toList();
+    }
+
+    @Override
     @Transactional
     public EmployeeResponse linkUser(Long employeeId, String userId, String companyId) {
         Employee employee = requireEmployee(employeeId, companyId);

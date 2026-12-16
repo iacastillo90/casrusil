@@ -15,6 +15,16 @@ export interface Employee {
     active: boolean;
     /** false si la AFP no está en la tabla de tasas vigentes (se usaría la tasa por defecto). */
     afpRecognized: boolean;
+    /** Usuario vinculado para que vea sus propias liquidaciones; null si no tiene. */
+    userId: string | null;
+}
+
+/** Usuario de la empresa que se puede vincular a una ficha. */
+export interface LinkableUser {
+    id: string;
+    fullName: string | null;
+    email: string;
+    role: string | null;
 }
 
 export interface EmployeeInput {
@@ -109,6 +119,17 @@ export const usePayroll = (ym: YearMonth) => {
         onSuccess: invalidate,
     });
 
+    const linkableUsersQuery = useQuery({
+        queryKey: ['payroll', 'linkable-users'],
+        queryFn: async () => (await api.get<LinkableUser[]>('/payroll/linkable-users')).data,
+    });
+
+    const linkUser = useMutation({
+        mutationFn: async ({ employeeId, userId }: { employeeId: number; userId: string | null }) =>
+            (await api.put<Employee>(`/payroll/employees/${employeeId}/user`, { userId })).data,
+        onSuccess: invalidate,
+    });
+
     const deactivateEmployee = useMutation({
         mutationFn: async (id: number) => (await api.post<Employee>(`/payroll/employees/${id}/deactivate`)).data,
         onSuccess: invalidate,
@@ -150,7 +171,9 @@ export const usePayroll = (ym: YearMonth) => {
         payslips: period ? payslipsQuery.data ?? [] : [],
         isLoading: employeesQuery.isLoading || periodsQuery.isLoading,
         error: employeesQuery.error ?? periodsQuery.error,
+        linkableUsers: linkableUsersQuery.data ?? [],
         saveEmployee,
+        linkUser,
         deactivateEmployee,
         openPeriod,
         calculate,

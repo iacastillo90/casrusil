@@ -28,6 +28,12 @@ public interface PayrollUseCase {
     /** Vincula (o desvincula con userId null) la ficha del trabajador con un usuario de la misma empresa. */
     EmployeeResponse linkUser(Long employeeId, String userId, String companyId);
 
+    /** Usuarios activos de la empresa que se pueden vincular a una ficha (solo id, nombre, correo y rol). */
+    List<LinkableUser> listLinkableUsers(String companyId);
+
+    record LinkableUser(String id, String fullName, String email, String role) {
+    }
+
     /** Liquidaciones de períodos cerrados del trabajador vinculado al usuario. */
     List<PayslipResponse> myPayslips(String userId, String companyId);
 

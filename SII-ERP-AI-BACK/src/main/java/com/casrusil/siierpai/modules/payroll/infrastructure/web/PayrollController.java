@@ -55,6 +55,12 @@ public class PayrollController {
     public record LinkUserRequest(String userId) {
     }
 
+    /** Usuarios que se pueden vincular a una ficha; RR.HH. no tiene acceso a la administración de usuarios. */
+    @GetMapping("/linkable-users")
+    public List<PayrollUseCase.LinkableUser> linkableUsers() {
+        return payrollUseCase.listLinkableUsers(currentCompanyId());
+    }
+
     @PostMapping("/employees/{id}/deactivate")
     public EmployeeResponse deactivateEmployee(@PathVariable Long id) {
         return payrollUseCase.deactivateEmployee(id, currentCompanyId());
