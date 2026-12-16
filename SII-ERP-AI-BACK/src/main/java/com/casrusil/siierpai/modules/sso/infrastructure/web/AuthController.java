@@ -88,15 +88,20 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<AuthResponse> login(@RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
         String clientId = clientIdentifier(httpRequest);
+        // También por cuenta: un atacante con muchas IP sigue limitado contra un mismo correo.
+        String accountId = accountIdentifier(request.email());
         enforceRateLimit(clientId);
+        enforceRateLimit(accountId);
         try {
             AuthResult result = authService.login(request.email(), request.password());
             loginRateLimiter.reset(clientId);
+            loginRateLimiter.reset(accountId);
             return okWithCookie(result);
         } catch (RuntimeException e) {
             loginRateLimiter.recordFailedAttempt(clientId);
+            loginRateLimiter.recordFailedAttempt(accountId);
             throw e;
         }
     }
@@ -156,12 +161,13 @@ public class AuthController {
     }
 
     /** Identificador para rate limiting: IP del cliente (respeta X-Forwarded-For). */
+    // IP de la conexión, no X-Forwarded-For (falsificable). Ver RateLimitFilter.
     private String clientIdentifier(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+        return "ip:" + request.getRemoteAddr();
+    }
+
+    private static String accountIdentifier(String email) {
+        return "email:" + (email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT));
     }
 
     private AuthResponse mapToResponse(AuthResult result) {
@@ -176,11 +182,12 @@ public class AuthController {
 
     public record RegisterRequest(
             @NotBlank String rut,
-            @NotBlank String razonSocial,
+            @NotBlank @jakarta.validation.constraints.Size(max = 200) String razonSocial,
             @NotBlank @Email String adminEmail,
-            @NotBlank String adminPassword) {
+            // BCrypt solo usa los primeros 72 bytes: más largo da una falsa sensación de seguridad.
+            @NotBlank @jakarta.validation.constraints.Size(min = 8, max = 72) String adminPassword) {
     }
 
-    public record LoginRequest(String email, String password) {
+    public record LoginRequest(@NotBlank String email, @NotBlank String password) {
     }
 }

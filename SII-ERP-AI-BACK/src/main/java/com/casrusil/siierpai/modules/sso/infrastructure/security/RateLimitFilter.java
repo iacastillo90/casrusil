@@ -23,8 +23,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // Guarda IP -> [Intentos, Timestamp del primer intento en la ventana]
     private final Map<String, RateLimitRecord> requestCounts = new ConcurrentHashMap<>();
 
-    private static final int MAX_REQUESTS_PER_MINUTE = 10;
     private static final long WINDOW_TIME_MS = 60000; // 1 minuto
+    /** Por sobre este tamaño se descartan las ventanas vencidas (evita crecer sin límite). */
+    static final int MAX_TRACKED_CLIENTS = 10_000;
+
+    private final int maxRequestsPerMinute;
+
+    public RateLimitFilter(
+            @org.springframework.beans.factory.annotation.Value("${security.auth.max-requests-per-minute:10}") int maxRequestsPerMinute) {
+        this.maxRequestsPerMinute = maxRequestsPerMinute;
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -32,7 +40,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
         
         // Solo aplicar rate limiting a endpoints de login/auth
         if (request.getRequestURI().startsWith("/api/v1/auth/")) {
-            String clientIp = getClientIp(request);
+            String clientIp = request.getRemoteAddr();
+            if (requestCounts.size() > MAX_TRACKED_CLIENTS) {
+                long now = Instant.now().toEpochMilli();
+                requestCounts.values().removeIf(r -> (now - r.windowStart) > WINDOW_TIME_MS);
+            }
             
             RateLimitRecord record = requestCounts.compute(clientIp, (key, value) -> {
                 long now = Instant.now().toEpochMilli();
@@ -46,7 +58,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 }
             });
 
-            if (record.count > MAX_REQUESTS_PER_MINUTE) {
+            if (record.count > maxRequestsPerMinute) {
                 response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
                 response.setContentType("application/json");
                 response.getWriter().write("{\"error\": \"Too many requests. Please try again later.\"}");
@@ -57,12 +69,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private String getClientIp(HttpServletRequest request) {
-        String xfHeader = request.getHeader("X-Forwarded-For");
-        if (xfHeader == null || xfHeader.isEmpty()) {
-            return request.getRemoteAddr();
-        }
-        return xfHeader.split(",")[0];
+    // La IP es la de la conexión (getRemoteAddr). Antes se tomaba el primer valor de
+    // X-Forwarded-For, que el cliente escribe a gusto: cambiándolo en cada intento se
+    // evitaba el límite. Detrás de un proxy, server.forward-headers-strategy=native
+    // hace que Tomcat corrija getRemoteAddr solo si el proxy es de la red interna.
+
+    int trackedClients() {
+        return requestCounts.size();
     }
 
     private static class RateLimitRecord {

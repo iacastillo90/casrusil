@@ -41,6 +41,10 @@ public class CompanyManagementService implements ManageCompanyUseCase {
     @Override
     @Transactional
     public Company registerCompany(String rut, String razonSocial, String email) {
+        if (!com.casrusil.siierpai.shared.domain.valueobject.Rut.isValid(rut)) {
+            throw new com.casrusil.siierpai.shared.domain.exception.BusinessValidationException(
+                    "El RUT " + rut + " no es válido (revisa el dígito verificador).");
+        }
         if (companyRepository.findByRut(rut).isPresent()) {
             throw new DomainException("Company with RUT " + rut + " already exists") {
             };

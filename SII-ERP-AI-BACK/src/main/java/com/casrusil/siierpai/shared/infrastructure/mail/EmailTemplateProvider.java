@@ -47,14 +47,17 @@ public class EmailTemplateProvider {
                 </body>
                 </html>
                 """
-                .formatted(BASE_STYLE, userName, companyName, frontendUrl);
+                .formatted(BASE_STYLE, esc(userName), esc(companyName), esc(frontendUrl));
     }
 
     public String getInvitationTemplate(String inviteLink, String companyName, String companyRut, String logoUrl,
             String inviterName) {
-        String logoHtml = (logoUrl != null && !logoUrl.isBlank())
-                ? "<img src='" + logoUrl + "' alt='" + companyName + "' class='logo'>"
-                : "<h1>" + companyName + "</h1>";
+        // Nombre de empresa, logo e invitador los escribe el usuario: se escapan para
+        // que no puedan inyectar HTML o enlaces en el correo que recibe un tercero.
+        boolean safeLogo = logoUrl != null && logoUrl.startsWith("https://");
+        String logoHtml = safeLogo
+                ? "<img src=\"" + esc(logoUrl) + "\" alt=\"" + esc(companyName) + "\" class=\"logo\">"
+                : "<h1>" + esc(companyName) + "</h1>";
 
         return """
                 <html>
@@ -78,7 +81,7 @@ public class EmailTemplateProvider {
                     </div>
                 </body>
                 </html>
-                """.formatted(BASE_STYLE, logoHtml, companyName, companyRut, inviterName, inviteLink);
+                """.formatted(BASE_STYLE, logoHtml, esc(companyName), esc(companyRut), esc(inviterName), esc(inviteLink));
     }
 
     public String getWeeklyReportTemplate(String period) {
@@ -105,5 +108,9 @@ public class EmailTemplateProvider {
                 </body>
                 </html>
                 """.formatted(BASE_STYLE, period);
+    }
+
+    private static String esc(String value) {
+        return value == null ? "" : org.springframework.web.util.HtmlUtils.htmlEscape(value);
     }
 }

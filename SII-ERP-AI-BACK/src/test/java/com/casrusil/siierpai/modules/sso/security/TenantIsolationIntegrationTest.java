@@ -56,7 +56,7 @@ class TenantIsolationIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void adminDeUnaEmpresaNoPuedeUsarLaAdministracionGlobal() throws Exception {
-        String token = register("77000001-1", "admin.global@empresa-a.cl").get("token").asText();
+        String token = register("77000001-7", "admin.global@empresa-a.cl").get("token").asText();
 
         for (String path : new String[] { "/api/v1/organizations", "/api/v1/users", "/api/v1/roles",
                 "/actuator/metrics" }) {
@@ -76,7 +76,7 @@ class TenantIsolationIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void adminNoPuedeCambiarElRolDeUnUsuarioDeOtraEmpresa() throws Exception {
-        JsonNode empresaA = register("77000002-2", "admin@empresa-a.cl");
+        JsonNode empresaA = register("77000002-5", "admin@empresa-a.cl");
         JsonNode empresaB = register("77000003-3", "admin@empresa-b.cl");
 
         String status = mockMvc.perform(put("/api/v1/sso/users/" + empresaB.get("userId").asText() + "/role")
@@ -97,7 +97,7 @@ class TenantIsolationIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void lasRespuestasConUsuariosNoIncluyenElHashDeLaClave() throws Exception {
-        String token = register("77000004-4", "admin@empresa-c.cl").get("token").asText();
+        String token = register("77000004-1", "admin@empresa-c.cl").get("token").asText();
 
         String json = mockMvc.perform(post("/api/v1/sso/users")
                         .header("Authorization", bearer(token))
@@ -118,8 +118,8 @@ class TenantIsolationIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void unaEmpresaNoPuedeLeerNiModificarRecursosDeOtraPorId() throws Exception {
-        String tokenA = register("77000005-5", "admin@empresa-d.cl").get("token").asText();
-        String tokenB = register("77000006-6", "admin@empresa-e.cl").get("token").asText();
+        String tokenA = register("77000005-K", "admin@empresa-d.cl").get("token").asText();
+        String tokenB = register("77000006-8", "admin@empresa-e.cl").get("token").asText();
 
         String projectJson = mockMvc.perform(post("/api/v1/projects")
                         .header("Authorization", bearer(tokenA))
