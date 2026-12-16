@@ -6,8 +6,10 @@
     "dev": "next dev",
     "build": "node --max-old-space-size=4096 node_modules/next/dist/bin/next build",
     "start": "next start",
-    "lint": "eslint",
-    "generate-docs": "node scripts/generate-architecture.js"
+    "lint": "eslint src lib --ext .ts,.tsx",
+    "generate-docs": "node scripts/generate-architecture.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@ai-sdk/google": "^2.0.44",

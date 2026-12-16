@@ -13,7 +13,6 @@ interface PDFDownloadButtonProps {
 export default function PDFDownloadButton({ document, fileName, className, children }: PDFDownloadButtonProps) {
     return (
         <PDFDownloadLink document={document} fileName={fileName} className={className}>
-            {/* @ts-ignore */}
             {children}
         </PDFDownloadLink>
     );

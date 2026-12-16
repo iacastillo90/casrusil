@@ -47,7 +47,7 @@ api.interceptors.response.use(
 
         // Format error message
         const message =
-            (error.response?.data as any)?.message ||
+            (error.response?.data as { message?: string } | undefined)?.message ||
             error.message ||
             'Ocurrió un error inesperado';
 
@@ -58,7 +58,7 @@ api.interceptors.response.use(
 export default api;
 
 // Helper types
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
     data: T;
     message?: string;
     success: boolean;
@@ -67,5 +67,5 @@ export interface ApiResponse<T = any> {
 export interface ApiError {
     message: string;
     code?: string;
-    details?: Record<string, any>;
+    details?: Record<string, unknown>;
 }
