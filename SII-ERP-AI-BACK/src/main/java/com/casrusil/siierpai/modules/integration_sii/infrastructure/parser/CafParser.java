@@ -38,8 +38,7 @@ public class CafParser {
 
     public Caf parse(String xmlContent) {
         try {
-            DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-            dbf.setNamespaceAware(true);
+            DocumentBuilderFactory dbf = com.casrusil.siierpai.shared.infrastructure.xml.SecureXml.documentBuilderFactory();
             DocumentBuilder db = dbf.newDocumentBuilder();
             Document doc = db.parse(new InputSource(new StringReader(xmlContent)));
 
@@ -52,13 +51,14 @@ public class CafParser {
             Element rngElement = (Element) daElement.getElementsByTagName("RNG").item(0);
 
             String tipoDte = getTagValue(daElement, "TD");
+            String rutEmisor = getTagValue(daElement, "RE");
             Long rangoDesde = Long.parseLong(getTagValue(rngElement, "D"));
             Long rangoHasta = Long.parseLong(getTagValue(rngElement, "H"));
 
             String rsask = getTagValue(daElement, "RSASK");
             PrivateKey privateKey = parsePrivateKey(rsask);
 
-            return new Caf(xmlContent, rangoDesde, rangoHasta, privateKey, tipoDte);
+            return new Caf(xmlContent, rangoDesde, rangoHasta, privateKey, tipoDte, rutEmisor);
 
         } catch (Exception e) {
             throw new SiiParsingException("Error parsing CAF XML", e);

@@ -37,16 +37,17 @@ public class CafJpaAdapter implements CafRepository {
 
     @Override
     public Optional<Caf> findActiveForFolio(CompanyId companyId, String tipoDte, Long folio) {
-        return jpaRepo.findAll().stream()
-            .filter(e -> e.getCompanyId().equals(companyId.value().toString()))
+        // Solo los CAF de la empresa, del tipo de documento pedido y que cubran el folio.
+        return jpaRepo.findByCompanyId(companyId.value().toString()).stream()
             .filter(e -> folio >= e.getInitialFolio() && folio <= e.getFinalFolio())
-            .findFirst()
             .map(e -> {
                 try {
                     return cafParser.parse(e.getXmlContent());
                 } catch (Exception ex) {
                     throw new RuntimeException("Error deserializing CAF from DB", ex);
                 }
-            });
+            })
+            .filter(caf -> tipoDte == null || tipoDte.equals(caf.tipoDte()))
+            .findFirst();
     }
 }

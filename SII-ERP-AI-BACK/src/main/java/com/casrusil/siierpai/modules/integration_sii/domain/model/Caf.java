@@ -11,7 +11,8 @@ public record Caf(
         Long rangoDesde,
         Long rangoHasta,
         PrivateKey privateKey, // Llave RSA extraída del CAF para firmar el TED
-        String tipoDte // "33", "34", etc.
+        String tipoDte, // "33", "34", etc.
+        String rutEmisor // RUT de la empresa a la que el SII autorizó los folios (<RE>)
 ) {
     public boolean containsFolio(Long folio) {
         return folio >= rangoDesde && folio <= rangoHasta;
