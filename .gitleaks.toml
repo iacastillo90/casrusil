@@ -31,4 +31,6 @@ regexes = [
   '''__GENERAR_CON_openssl_rand_hex_64__''',
   '''__APP_PASSWORD_DE_CORREO__''',
   '''REEMPLAZA-CON-TU-.*''',
+  # Llave de pruebas de app.crypto.secret-key (Base64 de "casrusil-test-key-not-a-secret!!").
+  '''Y2FzcnVzaWwtdGVzdC1rZXktbm90LWEtc2VjcmV0ISE=''',
 ]
